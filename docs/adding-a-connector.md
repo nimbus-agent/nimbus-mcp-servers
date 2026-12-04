@@ -49,6 +49,24 @@ false under an import, so the gateway and the launcher start the connector by ca
 `startConnector()`; `bun run audit:connector-entrypoints` fails a guarded entry point that does not
 export it.
 
+## Generating one
+
+[`create-nimbus-connector`](https://github.com/nimbus-agent/create-nimbus-connector) 0.14.0 and
+later writes this layout from a JSON spec. Run it from inside a checkout of this repository:
+
+```bash
+bunx create-nimbus-connector --spec ./<id>.spec.json
+```
+
+It writes `connectors/<id>/`, adds the root `exports` entry, and prints every other edit this
+guide asks for (the count in `scripts/connector-gates.test.ts`, the eligibility counts in
+`docs/standalone-launcher.md`, and a `WRITES` entry in `scripts/connector-write-scope.test.ts` for a
+connector with write tools) as exact text to apply. A spec with write tools declares their write
+safety (`writeScope.kinds`, and `mutates`, `recoverable` and `scopeTarget` on each write tool, plus
+`preState` when the write is not recoverable), and they register through the consent kit. Its release gate generates every one of
+its fixtures into a copy of this repository and runs `bun run check` over the result. Then run
+[the checks below](#before-you-push) as for a connector written by hand.
+
 ## The manifest
 
 `nimbus.extension.json` needs `id` (reverse-domain, e.g. `com.nimbus.acme`), `displayName`,
