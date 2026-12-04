@@ -62,8 +62,8 @@ It writes `connectors/<id>/`, adds the root `exports` entry, and prints every ot
 guide asks for (the count in `scripts/connector-gates.test.ts`, the eligibility counts in
 `docs/standalone-launcher.md`, and a `WRITES` entry in `scripts/connector-write-scope.test.ts` for a
 connector with write tools) as exact text to apply. A spec with write tools declares their write
-safety (`writeScope.kinds`, and `mutates`, `recoverable`, `scopeTarget` and `preState` on each
-write tool), and they register through the consent kit. Its release gate generates every one of
+safety (`writeScope.kinds`, and `mutates`, `recoverable` and `scopeTarget` on each write tool, plus
+`preState` when the write is not recoverable), and they register through the consent kit. Its release gate generates every one of
 its fixtures into a copy of this repository and runs `bun run check` over the result. Then run
 [the checks below](#before-you-push) as for a connector written by hand.
 
