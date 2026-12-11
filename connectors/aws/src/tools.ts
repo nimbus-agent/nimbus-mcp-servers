@@ -130,18 +130,27 @@ function lambdaFields(
     if (v !== undefined) out[style === "aws" ? from : to] = v;
   }
   const extras = lambdaExtras(raw);
-  if (style === "aws") {
-    if (extras.tracing !== undefined) out["TracingConfig"] = { Mode: extras.tracing };
-    if (extras.storage !== undefined) out["EphemeralStorage"] = { Size: extras.storage };
-    out["Layers"] = extras.layers.map((Arn) => ({ Arn }));
-    out["EnvironmentVariableNames"] = extras.envNames;
-  } else {
-    if (extras.tracing !== undefined) out["tracingMode"] = extras.tracing;
-    if (extras.storage !== undefined) out["ephemeralStorageSize"] = extras.storage;
-    out["layers"] = extras.layers;
-    out["environmentVariableNames"] = extras.envNames;
-  }
+  if (style === "aws") putAwsExtras(out, extras);
+  else putCamelExtras(out, extras);
   return out;
+}
+
+type LambdaExtras = ReturnType<typeof lambdaExtras>;
+
+/** The nested parts in the AWS key style, with the AWS nesting `aws_lambda_list` has always returned. */
+function putAwsExtras(out: Record<string, unknown>, extras: LambdaExtras): void {
+  if (extras.tracing !== undefined) out["TracingConfig"] = { Mode: extras.tracing };
+  if (extras.storage !== undefined) out["EphemeralStorage"] = { Size: extras.storage };
+  out["Layers"] = extras.layers.map((Arn) => ({ Arn }));
+  out["EnvironmentVariableNames"] = extras.envNames;
+}
+
+/** The nested parts in the camel key style `aws_lambda_get` returns, flattened. */
+function putCamelExtras(out: Record<string, unknown>, extras: LambdaExtras): void {
+  if (extras.tracing !== undefined) out["tracingMode"] = extras.tracing;
+  if (extras.storage !== undefined) out["ephemeralStorageSize"] = extras.storage;
+  out["layers"] = extras.layers;
+  out["environmentVariableNames"] = extras.envNames;
 }
 
 /** The nested parts of a Lambda configuration the projection keeps, before they are keyed. */
