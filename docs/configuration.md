@@ -138,7 +138,7 @@ though, so a temp directory whose path holds one of these characters is refused 
 
 ## Optional dependencies
 
-Four connectors need libraries the other 92 do not: `apple` (`imapflow`, `nodemailer`, `tsdav`),
+Four connectors need libraries the other 96 do not: `apple` (`imapflow`, `nodemailer`, `tsdav`),
 `imap` and `protonmail` (`imapflow`, `nodemailer`), and `dataprofile` (`hyparquet`). They are
 declared as **optional** dependencies, so a normal install fetches them and all 100 connectors work
 out of the box, while a platform that cannot build one does not break the other 99.
