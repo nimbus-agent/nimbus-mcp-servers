@@ -185,7 +185,7 @@ const issueKeyInPathSchema = z
   .string()
   .max(255)
   .regex(
-    /^(?:[A-Za-z]\w*-[1-9]\d*|[1-9]\d*)$/,
+    /^(?:[A-Za-z][A-Za-z0-9_]*-[1-9]\d*|[1-9]\d*)$/,
     "issueKey is an issue key like ENG-7 or a numeric issue id",
   );
 

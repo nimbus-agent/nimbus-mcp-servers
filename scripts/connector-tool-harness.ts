@@ -657,11 +657,9 @@ export function stubFetch(
     });
   };
   // Real fetch rejects and never throws, so a throw from `answer` (an unexpected request, a
-  // throwing reply, a bad status) is turned into that same rejection by the executor.
+  // throwing reply, a bad status) is turned into that same rejection by the `.then`.
   const stub = (input: FetchInput, init?: RequestInit) =>
-    new Promise<Response>((resolve) => {
-      resolve(answer(input, init));
-    });
+    Promise.resolve().then(() => answer(input, init));
   globalThis.fetch = stub as typeof globalThis.fetch;
 
   return {
