@@ -65,6 +65,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  resetConnectorModeForTests();
   setConnectorMode("gateway");
   tools = captureTools(registerTestflightTools);
 });

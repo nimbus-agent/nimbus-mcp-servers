@@ -27,6 +27,7 @@ const withToken = (fn: () => Promise<void>): Promise<void> =>
   withEnv({ NETLIFY_TOKEN: "nl-token" }, fn);
 
 beforeEach(() => {
+  resetConnectorModeForTests();
   setConnectorMode("gateway");
   tools = captureTools(registerNetlifyTools);
 });

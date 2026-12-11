@@ -26,6 +26,7 @@ const withToken = (fn: () => Promise<void>): Promise<void> =>
   withEnv({ CODEMAGIC_TOKEN: "cm-token" }, fn);
 
 beforeEach(() => {
+  resetConnectorModeForTests();
   setConnectorMode("gateway");
   tools = captureTools(registerCodemagicTools);
 });

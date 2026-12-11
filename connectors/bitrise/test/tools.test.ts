@@ -50,6 +50,7 @@ async function urlOf(name: string, args: Record<string, unknown>): Promise<strin
 }
 
 beforeEach(() => {
+  resetConnectorModeForTests();
   setConnectorMode("gateway");
   tools = captureTools(registerBitriseTools);
 });
