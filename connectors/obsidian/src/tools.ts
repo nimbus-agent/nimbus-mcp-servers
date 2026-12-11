@@ -289,14 +289,14 @@ function findVaultByIdOrPathPrefix(
  * Adapt a synchronous tool body — every obsidian tool works the vault with synchronous file I/O —
  * to the registrars' Promise-returning handler contract.
  *
- * Async with nothing to await, ON PURPOSE: a body that throws (a malformed id, an unknown vault, an
+ * Run inside `Promise.resolve().then`, ON PURPOSE: a body that throws (a malformed id, an unknown vault, an
  * unreadable note) must REJECT, as every other tool call does. `Promise.resolve(body(parsed))`
  * would throw at the call site instead.
  */
 function syncToolHandler<T>(
   body: (parsed: T) => McpListResult,
 ): (parsed: T) => Promise<McpListResult> {
-  return async (parsed) => body(parsed); // NOSONAR S7503: the async is the adapter — it turns a synchronous body's throw into the rejection the handler contract promises.
+  return (parsed) => Promise.resolve().then(() => body(parsed));
 }
 
 /** Tool names exposed by this connector — for contract/introspection tests. */

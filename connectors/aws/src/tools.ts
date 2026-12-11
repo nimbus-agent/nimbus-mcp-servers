@@ -48,8 +48,11 @@ const ec2InstanceId = awsCliArg.regex(/^i-[0-9a-f]{8,17}$/, "not an EC2 instance
  * https://docs.aws.amazon.com/lambda/latest/api/API_GetFunctionConfiguration.html, narrowed to one
  * function: no list, no space, no other service's ARN.
  */
+const LAMBDA_ARN_PREFIX = String.raw`(?:arn:aws[a-z-]*:lambda:[a-z]{2}(?:-[a-z]+)+-\d{1,2}:)`;
+const LAMBDA_NAME_PART = String.raw`(?:${LAMBDA_ARN_PREFIX}?\d{12}:function:)?[\w-]{1,64}`;
+const LAMBDA_QUALIFIER = String.raw`(?::(?:\$LATEST|[\w-]{1,128}))?`;
 const lambdaFunctionName = awsCliArg.regex(
-  /^(?:(?:arn:aws[a-z-]*:lambda:[a-z]{2}(?:-[a-z]+)+-\d{1,2}:)?\d{12}:function:)?[A-Za-z0-9_-]{1,64}(?::(?:\$LATEST|[A-Za-z0-9_-]{1,128}))?$/,
+  new RegExp(`^${LAMBDA_NAME_PART}${LAMBDA_QUALIFIER}$`),
   "not a Lambda function name or ARN",
 );
 
@@ -126,6 +129,28 @@ function lambdaFields(
     const v = lambdaScalar(raw[from]);
     if (v !== undefined) out[style === "aws" ? from : to] = v;
   }
+  const extras = lambdaExtras(raw);
+  if (style === "aws") {
+    if (extras.tracing !== undefined) out["TracingConfig"] = { Mode: extras.tracing };
+    if (extras.storage !== undefined) out["EphemeralStorage"] = { Size: extras.storage };
+    out["Layers"] = extras.layers.map((Arn) => ({ Arn }));
+    out["EnvironmentVariableNames"] = extras.envNames;
+  } else {
+    if (extras.tracing !== undefined) out["tracingMode"] = extras.tracing;
+    if (extras.storage !== undefined) out["ephemeralStorageSize"] = extras.storage;
+    out["layers"] = extras.layers;
+    out["environmentVariableNames"] = extras.envNames;
+  }
+  return out;
+}
+
+/** The nested parts of a Lambda configuration the projection keeps, before they are keyed. */
+function lambdaExtras(raw: Record<string, unknown>): {
+  readonly tracing: string | undefined;
+  readonly storage: number | undefined;
+  readonly layers: string[];
+  readonly envNames: string[];
+} {
   const tracing = isRecord(raw["TracingConfig"]) ? raw["TracingConfig"]["Mode"] : undefined;
   const storage = isRecord(raw["EphemeralStorage"]) ? raw["EphemeralStorage"]["Size"] : undefined;
   const layers = (Array.isArray(raw["Layers"]) ? raw["Layers"] : []).flatMap((l: unknown) =>
@@ -133,18 +158,12 @@ function lambdaFields(
   );
   const env = isRecord(raw["Environment"]) ? raw["Environment"]["Variables"] : undefined;
   const envNames = isRecord(env) ? Object.keys(env).sort((a, b) => a.localeCompare(b)) : [];
-  if (style === "aws") {
-    if (typeof tracing === "string") out["TracingConfig"] = { Mode: tracing };
-    if (typeof storage === "number") out["EphemeralStorage"] = { Size: storage };
-    out["Layers"] = layers.map((Arn) => ({ Arn }));
-    out["EnvironmentVariableNames"] = envNames;
-  } else {
-    if (typeof tracing === "string") out["tracingMode"] = tracing;
-    if (typeof storage === "number") out["ephemeralStorageSize"] = storage;
-    out["layers"] = layers;
-    out["environmentVariableNames"] = envNames;
-  }
-  return out;
+  return {
+    tracing: typeof tracing === "string" ? tracing : undefined,
+    storage: typeof storage === "number" ? storage : undefined,
+    layers,
+    envNames,
+  };
 }
 
 /**

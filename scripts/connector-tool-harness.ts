@@ -656,7 +656,10 @@ export function stubFetch(
       ...(spec.headers === undefined ? {} : { headers: spec.headers }),
     });
   };
-  const stub = async (input: FetchInput, init?: RequestInit) => answer(input, init); // NOSONAR S7503: real fetch rejects and never throws, so the stub is async only to turn answer's throws (an unexpected request, a throwing reply, a bad status) into that same rejection.
+  // Real fetch rejects and never throws, so a throw from `answer` (an unexpected request, a
+  // throwing reply, a bad status) is turned into that same rejection by the `.then`.
+  const stub = (input: FetchInput, init?: RequestInit) =>
+    Promise.resolve().then(() => answer(input, init));
   globalThis.fetch = stub as typeof globalThis.fetch;
 
   return {

@@ -50,6 +50,7 @@ async function request(
 }
 
 beforeEach(() => {
+  resetConnectorModeForTests();
   setConnectorMode("gateway");
   tools = captureTools(registerVercelTools);
 });

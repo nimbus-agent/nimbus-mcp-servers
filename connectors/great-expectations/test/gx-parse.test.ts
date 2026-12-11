@@ -317,6 +317,31 @@ describe("clampId (via externalId)", () => {
     expect(id).toContain("#");
     expect(id.startsWith("s".repeat(240))).toBe(true);
   });
+
+  it("hashes an over-long id exactly as the 32-bit Java hashCode does", () => {
+    // The reference is the `| 0` form this replaced: every step wraps to a signed 32-bit integer.
+    const reference = (id: string): string => {
+      let h = 0;
+      for (let i = 0; i < id.length; i += 1) h = (h * 31 + (id.codePointAt(i) ?? 0)) | 0;
+      return `${id.slice(0, 240)}#${(h >>> 0).toString(16)}`;
+    };
+    for (const suite of ["s".repeat(300), "zZ9~".repeat(200), `${"\u{1F600}x".repeat(150)}`]) {
+      const [row] = parseValidationResult(
+        {
+          meta: { expectation_suite_name: suite, batch_id: "b" },
+          results: [
+            {
+              success: true,
+              expectation_config: { expectation_type: "t", kwargs: {} },
+              result: {},
+            },
+          ],
+        },
+        "x.json",
+      );
+      expect(row?.externalId).toBe(reference(`${suite}::b::t::_`));
+    }
+  });
 });
 
 describe("assertWithinResultsDir", () => {

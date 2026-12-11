@@ -374,6 +374,20 @@ describe("jira JSM Operations alerts (standalone mode)", () => {
     responders: [{ id: "x" }],
   };
 
+  it("an alert read the site refuses is audited as a failed capture, and the write still goes", async () => {
+    const tools = await standalone("alert:A1");
+    const stub = serve((req) =>
+      req.method === "GET"
+        ? { status: 404, body: "no such alert" }
+        : { status: 202, body: ACCEPTED },
+    );
+    await withCloudId(async () => {
+      await tools.call("jira_ops_alert_close", { alertId: "A1" });
+    });
+    expect(stub.calls.map((c) => c.method)).toEqual(["GET", "POST"]);
+    expect(executedPreState()).toEqual({ captureFailed: "Jira Operations 404: no such alert" });
+  });
+
   for (const [tool, action] of [
     ["jira_ops_alert_acknowledge", "acknowledge"],
     ["jira_ops_alert_close", "close"],

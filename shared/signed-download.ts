@@ -28,6 +28,20 @@ export interface SignedDownloadOptions {
   readonly fetch?: Transport;
 }
 
+/** Where `res` redirects to from `current`; a redirect that names nowhere, loops on, or is not a URL is refused. */
+function redirectTarget(label: string, res: Response, current: URL, hop: number): URL {
+  const location = res.headers.get("location");
+  if (location === null || location === "") {
+    throw new Error(`${label} sent a redirect without a Location; refused`);
+  }
+  if (hop >= MAX_REDIRECT_HOPS) throw new Error(`${label} sent too many redirects; refused`);
+  try {
+    return new URL(location, current);
+  } catch {
+    throw new Error(`${label} redirected to an invalid URL; refused`);
+  }
+}
+
 /** `fetch(url, init)` for a GET against an https API origin that may hand off to signed storage. */
 export async function fetchWithSignedHandoff(
   label: string,
@@ -44,17 +58,7 @@ export async function fetchWithSignedHandoff(
   for (let hop = 0; ; hop += 1) {
     const res = await doFetch(current.toString(), { ...init, redirect: "manual" });
     if (!REDIRECT_STATUSES.has(res.status)) return res;
-    const location = res.headers.get("location");
-    if (location === null || location === "") {
-      throw new Error(`${label} sent a redirect without a Location; refused`);
-    }
-    if (hop >= MAX_REDIRECT_HOPS) throw new Error(`${label} sent too many redirects; refused`);
-    let next: URL;
-    try {
-      next = new URL(location, current);
-    } catch {
-      throw new Error(`${label} redirected to an invalid URL; refused`);
-    }
+    const next = redirectTarget(label, res, current, hop);
     if (isSameOriginOrUpgrade(current, next)) {
       current = next;
       continue;

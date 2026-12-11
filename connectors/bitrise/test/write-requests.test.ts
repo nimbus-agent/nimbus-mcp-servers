@@ -35,6 +35,7 @@ async function buildSlugFor(reply: unknown): Promise<unknown> {
 }
 
 beforeEach(() => {
+  resetConnectorModeForTests();
   setConnectorMode("gateway");
   tools = captureTools(registerBitriseTools);
 });

@@ -644,7 +644,7 @@ export function registerJiraTools(
     projectKey: z
       .string()
       .min(1)
-      .refine((key) => /^(?:[A-Za-z][A-Za-z0-9_]{0,254}|[0-9]{1,18})$/.test(key), {
+      .refine((key) => /^(?:[A-Za-z]\w{0,254}|\d{1,18})$/.test(key), {
         message:
           "a Jira project key is a letter then letters, digits or '_', or a numeric project id",
       }),

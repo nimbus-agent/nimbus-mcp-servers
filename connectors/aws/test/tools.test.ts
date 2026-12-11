@@ -615,6 +615,12 @@ describe("aws_lambda_get", () => {
       ["fn,other", "not a Lambda function name or ARN"],
       ["x".repeat(65), "not a Lambda function name or ARN"],
       ["arn:aws:s3:::bucket", "not a Lambda function name or ARN"],
+      ["resize:", "not a Lambda function name or ARN"],
+      ["resize:a:b", "not a Lambda function name or ARN"],
+      ["123456789012:function:", "not a Lambda function name or ARN"],
+      ["12345678901:function:resize", "not a Lambda function name or ARN"],
+      ["arn:aws:lambda:us-east-1:123:function:resize", "not a Lambda function name or ARN"],
+      ["resize:v".padEnd(140, "x"), "not a Lambda function name or ARN"],
     ] as const) {
       await expect(tools.call("aws_lambda_get", { functionName })).rejects.toThrow(
         refusalSaying(refusal),

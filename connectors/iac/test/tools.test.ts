@@ -687,6 +687,8 @@ type World = {
   pages: Record<string, Reply>;
   summaries: unknown[];
   describeChangeSetMissing?: boolean;
+  /** `create-change-set` succeeds but answers with no `Id`. */
+  createWithoutId?: boolean;
   templatesSeen: string[];
 };
 
@@ -718,6 +720,7 @@ function aws(w: World): SpawnStub {
       case "create-change-set": {
         const tb = flag("--template-body") ?? "";
         w.templatesSeen.push(readFileSync(tb.replace("file://", ""), "utf8"));
+        if (w.createWithoutId === true) return { stdout: "{}" };
         return {
           stdout: JSON.stringify({
             Id: arnOf(flag("--change-set-name") ?? ""),
@@ -905,6 +908,24 @@ describe("iac cloudformation (gateway mode)", () => {
           (stub.calls[1]?.command ?? []).indexOf("--change-set-name") + 1
         ] ?? "",
       ),
+    ]);
+  });
+
+  it("create deletes the change set by name when the answer carries no Id, then throws", async () => {
+    const stub = aws(newWorld({ createWithoutId: true }));
+    await expect(create()).rejects.toThrow("unexpected reply from aws create-change-set");
+    expect(subs(stub)).toEqual(["describe-stacks", "create-change-set", "delete-change-set"]);
+    const created = stub.calls[1]?.command ?? [];
+    const name = created[created.indexOf("--change-set-name") + 1];
+    const stack = created[created.indexOf("--stack-name") + 1];
+    expect(stub.calls[2]?.command).toEqual([
+      "aws",
+      "cloudformation",
+      "delete-change-set",
+      "--change-set-name",
+      name ?? "",
+      "--stack-name",
+      stack ?? "",
     ]);
   });
 

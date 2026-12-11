@@ -89,6 +89,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   __resetFirebaseTokenCacheForTests();
+  resetConnectorModeForTests();
   setConnectorMode("gateway");
   tools = captureTools(registerFirebaseTools);
 });

@@ -73,7 +73,49 @@ describe("recipientScopeTargets", () => {
     ]);
   });
 
+  test("an escaped quote inside a quoted display name does not end it or split the entry", () => {
+    expect(
+      values({ to: String.raw`"Ada \", Lovelace" <ada@example.com>, bob@example.com` }),
+    ).toEqual(["ada@example.com", "bob@example.com"]);
+  });
+
   test("a repeated address is checked once", () => {
     expect(values({ to: "ada@example.com", cc: "ada@example.com" })).toEqual(["ada@example.com"]);
+  });
+});
+
+// The named-address pattern before the S8786 rewrite: whitespace was matched by both the plain name
+// and the `\s*` after it, so a long run of it backtracked quadratically.
+const OLD_NAMED = /^(?:"(?:[^"\\]|\\.)*"|[^"<>@,;]*)\s*<([^<>]*)>$/;
+
+describe("recipientScopeTargets named entries", () => {
+  test("a named entry is read as the original pattern read it", () => {
+    for (const entry of [
+      "Ada <ada@example.com>",
+      "Ada<ada@example.com>",
+      '"Lovelace, Ada" <ada@example.com>',
+      '"Ada"<ada@example.com>',
+      '"Ada"   <ada@example.com>',
+      '"Ada" x <ada@example.com>',
+      "Ada Lovelace  \t <ada@example.com>",
+      "<ada@example.com>",
+      "Ada <ada@example.com> trailing",
+      "Ada <a@x.com><b@x.com>",
+      "Ada@home <ada@example.com>",
+    ]) {
+      const old = OLD_NAMED.exec(entry)?.[1]?.trim();
+      const expected =
+        old !== undefined && /^[^\s@<>",;:()[\]\\]+@[^\s@<>",;:()[\]\\]+$/.test(old)
+          ? old
+          : entry.trim();
+      expect(values({ to: entry })).toEqual([expected]);
+    }
+  });
+
+  test("a long run of whitespace before a failing entry is not quadratic", () => {
+    const entry = `Ada${" ".repeat(50_000)}x`;
+    const started = performance.now();
+    expect(values({ to: entry })).toEqual([entry.trim()]);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 });

@@ -152,6 +152,22 @@ const eventTime = z
 
 type EventTime = z.infer<typeof eventTime>;
 
+/** The characters a recurrence line may not hold: C0 and C1 controls, and the Unicode line separators. */
+const RECURRENCE_CONTROL = String.raw`\u0000-\u001f\u007f-\u009f\u2028\u2029`;
+/** RRULE or EXRULE: no parameters. */
+const RULE_HEAD = /^(?:RRULE|EXRULE):/;
+/** RDATE or EXDATE: optional `TZID=` and `VALUE=` parameters. The one colon ends the head, as no parameter holds one. */
+const DATE_HEAD = new RegExp(
+  `^(?:RDATE|EXDATE)(?:;(?:TZID=[^;:${RECURRENCE_CONTROL}]+|VALUE=(?:DATE|DATE-TIME|PERIOD)))*:`,
+);
+/** What follows the head: a value of at least one character, none of them a control. */
+const RECURRENCE_VALUE = new RegExp(`^[^${RECURRENCE_CONTROL}]+$`);
+
+function isRecurrenceLine(line: string): boolean {
+  const head = RULE_HEAD.exec(line) ?? DATE_HEAD.exec(line);
+  return head !== null && RECURRENCE_VALUE.test(line.slice(head[0].length));
+}
+
 /**
  * An RFC 5545 recurrence line Google accepts in `recurrence`: RRULE or EXRULE with a value and no
  * parameters, or RDATE or EXDATE with optional `TZID=` and `VALUE=DATE|DATE-TIME|PERIOD` parameters
@@ -163,11 +179,7 @@ const recurrenceLine = z
   .max(1024)
   .refine((line) => !/[\r\n]/.test(line), "must not contain a line break")
   .refine(
-    (line) =>
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this refuses.
-      /^(?:(?:RRULE|EXRULE)|(?:RDATE|EXDATE)(?:;(?:TZID=[^;:\u0000-\u001f\u007f-\u009f\u2028\u2029]+|VALUE=(?:DATE|DATE-TIME|PERIOD)))*):[^\u0000-\u001f\u007f-\u009f\u2028\u2029]+$/.test(
-        line,
-      ),
+    isRecurrenceLine,
     "must start with RRULE:, EXRULE:, RDATE or EXDATE (only RDATE and EXDATE take TZID or VALUE parameters) and hold no control character",
   );
 
