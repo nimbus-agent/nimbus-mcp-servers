@@ -33,12 +33,15 @@ describe("captureStandaloneTools when registration fails", () => {
   });
 
   it("rethrows the first failure when every failure is the probe's", () => {
+    let attempt = 0;
     const register = (() => {
-      throw new Error("expected MCP server with .tool (attempt)");
+      attempt += 1;
+      throw new Error(`expected MCP server with .tool (attempt ${attempt})`);
     }) as ConnectorRegistrar;
     expect(() => captureStandaloneTools(register, { elicitation: true })).toThrow(
-      "expected MCP server with .tool (attempt)",
+      "expected MCP server with .tool (attempt 1)",
     );
+    expect(attempt).toBe(2);
   });
 });
 
@@ -54,6 +57,6 @@ describe("StandaloneTools.call", () => {
       }) as unknown as ConnectorRegistrar,
       { elicitation: true },
     );
-    await expect(tools.call("stale")).rejects.toThrow(/^MCP error -?\d+: .+/);
+    await expect(tools.call("stale")).rejects.toThrow(/^MCP error -32602: Invalid request state$/);
   });
 });
