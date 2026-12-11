@@ -16,8 +16,9 @@ import { generateKeyPairSync } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-// NOSONAR S1874: deprecated with no shipped replacement; `signManifest` IS the contract the
-// gateway verifies (flat `publisher.key` + `signature`), as in the Nimbus CLI's signing seam.
+// NOSONAR S1874: deprecated since SDK 1.32.0, and the replacement (`@nimbus-dev/sdk/signing`) is a
+// different contract (a detached JWS envelope, not the flat `publisher.key` + `signature` shape
+// this fixture must carry, as in the Nimbus CLI's signing seam), so the move is a format change.
 import { signManifest } from "@nimbus-dev/sdk"; // NOSONAR S1874
 import { buildExtension } from "./build-extension.ts";
 
