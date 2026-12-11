@@ -180,3 +180,116 @@ describe("scrubErrorText", () => {
     expect(scrubErrorText("GitHub 404")).toBe("GitHub 404");
   });
 });
+
+// The regexes as they were before the S5843/S8786 rewrite, kept as the reference: the rewritten
+// shapes must accept and reject exactly what these did.
+const OLD_CREDENTIAL_NAME =
+  /TOKEN|SECRET|PASSWORD|PASSWD|(?:^|_)PASS$|API_?KEY|(?:^|_)KEY$|PRIVATE|CREDENTIAL|(?:^|_)PAT$|COOKIE|SESSION|(?:^|_)DSN$|CONNECTION_STRING/i;
+const OLD_QUERY =
+  /([?&;](?:access_token|refresh_token|id_token|token|api_?key|apikey|key|client_secret|client_assertion|secret|password|passwd|pwd|signature|sig|code|x-amz-signature|x-amz-credential|x-amz-security-token)=)[^&#\s"'<>]+/gi;
+const OLD_USERINFO = /([a-z][a-z0-9+.-]*:\/\/)[^/\s@:]+:[^/\s@]*@/gi;
+const OLD_PREFIXES =
+  /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[abposr]-[A-Za-z0-9-]{10,}|[sr]k_(?:live|test)_[A-Za-z0-9]{10,}|(?:AKIA|ASIA)[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})/g;
+
+describe("scrubErrorText rewritten shapes match the originals", () => {
+  test("a credential variable name is recognised exactly as before", () => {
+    for (const name of [
+      "GITHUB_TOKEN",
+      "PASS",
+      "IMAP_PASS",
+      "MYPASS",
+      "KEY",
+      "STRIPE_KEY",
+      "MONKEY",
+      "GITLAB_PAT",
+      "PATH",
+      "POSTGRES_DSN",
+      "DSN",
+      "XDSN",
+      "SESSION_ID",
+      "api_key",
+      "apikey",
+      "HOME",
+      "",
+    ]) {
+      const value = "zz-credential-value-42";
+      const redacted = scrub(`x ${value}`, { [name]: value }) === "x [redacted]";
+      expect({ name, redacted }).toEqual({ name, redacted: OLD_CREDENTIAL_NAME.test(name) });
+    }
+  });
+
+  test("every query key, in either case, is redacted as before", () => {
+    const keys = [
+      "access_token",
+      "refresh_token",
+      "id_token",
+      "token",
+      "api_key",
+      "apikey",
+      "key",
+      "client_secret",
+      "client_assertion",
+      "secret",
+      "password",
+      "passwd",
+      "pwd",
+      "signature",
+      "sig",
+      "code",
+      "x-amz-signature",
+      "x-amz-credential",
+      "x-amz-security-token",
+      "page",
+      "keys",
+    ];
+    for (const key of keys) {
+      for (const sep of ["?", "&", ";"]) {
+        for (const k of [key, key.toUpperCase()]) {
+          const text = `GET /v1/x${sep}${k}=V4lue&page=2`;
+          expect(scrub(text)).toBe(text.replace(OLD_QUERY, "$1[redacted]"));
+        }
+      }
+    }
+  });
+
+  test("userinfo is redacted for the same schemes, and a long word is linear", () => {
+    for (const text of [
+      "postgres://admin:hunter2@db:5432/app",
+      "a+b.c-d://u:p@h",
+      "1http://u:p@h",
+      ".http://u:p@h",
+      "://u:p@h",
+      "http://u@h",
+      "http://u:p",
+      "see https://u:p@h and ftp://x:y@z",
+    ]) {
+      const expected = text.replace(OLD_USERINFO, "$1[redacted]@");
+      expect(scrub(text)).toBe(expected);
+    }
+    // The old pattern was quadratic here: every letter of the run began a scan to its end.
+    const long = `${"a".repeat(50_000)}!`;
+    const started = performance.now();
+    expect(scrub(long)).toBe(long);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  test("every token prefix is redacted as before, and a near-miss is not", () => {
+    for (const text of [
+      `ghp_${"a".repeat(20)}`,
+      `ghp_${"a".repeat(19)}`,
+      `github_pat_${"A1_".repeat(8)}`,
+      `glpat-${"a-_".repeat(7)}`,
+      `xoxb-${"1-".repeat(5)}`,
+      `sk_test_${"a".repeat(10)}`,
+      `rk_live_${"a".repeat(9)}`,
+      `ASIA${"A".repeat(16)}`,
+      `AKIA${"a".repeat(16)}`,
+      `eyJ${"a_-".repeat(3)}.${"b".repeat(8)}.${"c".repeat(8)}`,
+      `xghp_${"a".repeat(20)}`,
+    ]) {
+      expect(scrub(`got ${text} here`)).toBe(
+        `got ${text} here`.replace(OLD_PREFIXES, "[redacted]").replace(/\s+$/, ""),
+      );
+    }
+  });
+});

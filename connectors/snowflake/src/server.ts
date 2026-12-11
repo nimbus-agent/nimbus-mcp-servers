@@ -85,35 +85,43 @@ export function scopeObjectName(name: string): string {
   const parts: string[] = [];
   let i = 0;
   for (;;) {
-    let part = "";
-    if (name[i] === '"') {
-      i++;
-      for (;;) {
-        const ch = name[i];
-        if (ch === undefined) return name; // unterminated quote
-        i++;
-        if (ch !== '"') {
-          part += ch;
-        } else if (name[i] === '"') {
-          part += '"';
-          i++;
-        } else {
-          break;
-        }
-      }
-      if (part === "") return name;
-    } else {
-      const start = i;
-      while (i < name.length && name[i] !== "." && name[i] !== '"') i++;
-      const raw = name.slice(start, i);
-      if (!/^[A-Za-z_][A-Za-z0-9_$]*$/.test(raw)) return name;
-      part = raw.toUpperCase();
-    }
-    parts.push(part);
+    const read = name[i] === '"' ? readQuotedPart(name, i) : readBarePart(name, i);
+    if (read === undefined) return name;
+    parts.push(read.part);
+    i = read.next;
     if (i >= name.length) return parts.join(".");
     if (name[i] !== ".") return name;
     i++;
   }
+}
+
+/** A part opened by `"` at `start`: its text with `""` read as `"`, and where it ends; undefined if unterminated or empty. */
+function readQuotedPart(name: string, start: number): { part: string; next: number } | undefined {
+  let i = start + 1;
+  let part = "";
+  for (;;) {
+    const ch = name[i];
+    if (ch === undefined) return undefined; // unterminated quote
+    i++;
+    if (ch !== '"') {
+      part += ch;
+    } else if (name[i] === '"') {
+      part += '"';
+      i++;
+    } else {
+      break;
+    }
+  }
+  return part === "" ? undefined : { part, next: i };
+}
+
+/** An unquoted part at `start`: upper-cased, and where it ends; undefined if it is not a plain identifier. */
+function readBarePart(name: string, start: number): { part: string; next: number } | undefined {
+  let i = start;
+  while (i < name.length && name[i] !== "." && name[i] !== '"') i++;
+  const raw = name.slice(start, i);
+  if (!/^[A-Za-z_][A-Za-z0-9_$]*$/.test(raw)) return undefined;
+  return { part: raw.toUpperCase(), next: i };
 }
 
 const TABLES_SQL =

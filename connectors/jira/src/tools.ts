@@ -185,7 +185,7 @@ const issueKeyInPathSchema = z
   .string()
   .max(255)
   .regex(
-    /^(?:[A-Za-z][A-Za-z0-9_]*-[1-9]\d*|[1-9]\d*)$/,
+    /^(?:[A-Za-z]\w*-[1-9]\d*|[1-9]\d*)$/,
     "issueKey is an issue key like ENG-7 or a numeric issue id",
   );
 
@@ -644,7 +644,7 @@ export function registerJiraTools(
     projectKey: z
       .string()
       .min(1)
-      .refine((key) => /^(?:[A-Za-z][A-Za-z0-9_]{0,254}|[0-9]{1,18})$/.test(key), {
+      .refine((key) => /^(?:[A-Za-z]\w{0,254}|\d{1,18})$/.test(key), {
         message:
           "a Jira project key is a letter then letters, digits or '_', or a numeric project id",
       }),

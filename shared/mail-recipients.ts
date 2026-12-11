@@ -21,7 +21,7 @@
 const ADDRESS = /^[^\s@<>",;:()[\]\\]+@[^\s@<>",;:()[\]\\]+$/;
 
 /** `Display Name <address>`: an optional name (quoted, or plain words), then ONE `<address>`. */
-const NAMED = /^(?:"(?:[^"\\]|\\.)*"|[^"<>@,;]*)\s*<([^<>]*)>$/;
+const NAMED = /^(?:"(?:[^"\\]|\\.)*"\s*|[^"<>@,;]*)<([^<>]*)>$/;
 
 /** `field` cut at each comma that is outside a quoted string and outside `<...>`. */
 function entriesOf(field: string): string[] {

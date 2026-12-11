@@ -28,15 +28,61 @@ export const REDACTED = "[redacted]";
 /** Shorter than this, a value is not a credential and redacting it would shred ordinary text. */
 const MIN_SECRET_LENGTH = 8;
 
-/** A variable whose value is a credential, by the names connectors give them. */
-const CREDENTIAL_NAME =
-  /TOKEN|SECRET|PASSWORD|PASSWD|(?:^|_)PASS$|API_?KEY|(?:^|_)KEY$|PRIVATE|CREDENTIAL|(?:^|_)PAT$|COOKIE|SESSION|(?:^|_)DSN$|CONNECTION_STRING/i;
+/** A variable whose value is a credential, by the names connectors give them: a word inside the name... */
+const CREDENTIAL_NAME_WORD =
+  /TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE|CREDENTIAL|COOKIE|SESSION|CONNECTION_STRING/i;
+
+/** ...or a whole trailing word (`IMAP_PASS`, `STRIPE_KEY`, `GITLAB_PAT`, `POSTGRES_DSN`). */
+const CREDENTIAL_NAME_SUFFIX = /(?:^|_)(?:PASS|KEY|PAT|DSN)$/i;
+
+function isCredentialName(name: string): boolean {
+  return CREDENTIAL_NAME_WORD.test(name) || CREDENTIAL_NAME_SUFFIX.test(name);
+}
 
 /**
  * A word that looks like a credential, not prose: it has a digit or one of `+ / = . _ -`, or a
  * capital after a lower-case letter. "authentication" has neither; base64 and JWTs have one.
  */
 const CREDENTIAL_WORD = String.raw`(?=[^\s"']*(?:[0-9+/=._-]|[a-z][^\s"']*[A-Z]))[A-Za-z0-9+/=._~-]{8,}`;
+
+/** A secret query parameter's name, or one repeated later in a form body. */
+const QUERY_SECRET_KEYS = [
+  "access_token",
+  "refresh_token",
+  "id_token",
+  "token",
+  "api_?key",
+  "apikey",
+  "key",
+  "client_secret",
+  "client_assertion",
+  "secret",
+  "password",
+  "passwd",
+  "pwd",
+  "signature",
+  "sig",
+  "code",
+  "x-amz-signature",
+  "x-amz-credential",
+  "x-amz-security-token",
+];
+const QUERY_SECRET = new RegExp(
+  String.raw`([?&;](?:${QUERY_SECRET_KEYS.join("|")})=)[^&#\s"'<>]+`,
+  "gi",
+);
+
+/** The published token prefixes: GitHub, GitLab, Slack, Stripe, AWS access key ids, and JWTs. */
+const TOKEN_PREFIX_FORMS = [
+  "gh[pousr]_[A-Za-z0-9]{20,}",
+  String.raw`github_pat_\w{20,}`,
+  String.raw`glpat-[\w-]{20,}`,
+  "xox[abposr]-[A-Za-z0-9-]{10,}",
+  "[sr]k_(?:live|test)_[A-Za-z0-9]{10,}",
+  "(?:AKIA|ASIA)[0-9A-Z]{16}",
+  String.raw`eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}`,
+];
+const TOKEN_PREFIXES = new RegExp(String.raw`\b(?:${TOKEN_PREFIX_FORMS.join("|")})`, "g");
 
 const SHAPES: ReadonlyArray<readonly [RegExp, string]> = [
   // A PEM private key, whole.
@@ -50,27 +96,22 @@ const SHAPES: ReadonlyArray<readonly [RegExp, string]> = [
   // A secret member of a JSON body a kit quoted, by any key that names one: `client_secret`,
   // `refresh_token`, Tableau's `personalAccessTokenSecret`.
   [
-    /("[A-Za-z0-9_-]*(?:secret|password|passwd|token|api_?key|private_?key|assertion)[A-Za-z0-9_-]*"\s*:\s*")(?:[^"\\]|\\.)*"/gi,
+    /("[\w-]*(?:secret|password|passwd|token|api_?key|private_?key|assertion)[\w-]*"\s*:\s*")(?:[^"\\]|\\.)*"/gi,
     `$1${REDACTED}"`,
   ],
   // A secret query parameter, or the same pair later in a form body.
-  [
-    /([?&;](?:access_token|refresh_token|id_token|token|api_?key|apikey|key|client_secret|client_assertion|secret|password|passwd|pwd|signature|sig|code|x-amz-signature|x-amz-credential|x-amz-security-token)=)[^&#\s"'<>]+/gi,
-    `$1${REDACTED}`,
-  ],
+  [QUERY_SECRET, `$1${REDACTED}`],
   // The first pair of a form body an OAuth token endpoint echoed. Narrower than the query list:
   // after a space, "exit code=2" is a diagnostic, not an authorization code.
   [
     /((?:^|\s)(?:access_token|refresh_token|id_token|client_secret|client_assertion|password|passwd|api_?key|apikey|secret|token)=)[^&#\s"'<>]+/gi,
     `$1${REDACTED}`,
   ],
-  // URL userinfo: scheme://user:password@host.
-  [/([a-z][a-z0-9+.-]*:\/\/)[^/\s@:]+:[^/\s@]*@/gi, `$1${REDACTED}@`],
+  // URL userinfo: scheme://user:password@host. The scheme is a lookbehind, so the scan starts at a
+  // "://" and not at every letter of a long word (which was quadratic on a long run of one).
+  [/(?<=[a-z][a-z0-9+.-]*:\/\/)[^/\s@:]+:[^/\s@]*@/gi, `${REDACTED}@`],
   // Published token prefixes: GitHub, GitLab, Slack, Stripe, AWS access key ids, and JWTs.
-  [
-    /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[abposr]-[A-Za-z0-9-]{10,}|[sr]k_(?:live|test)_[A-Za-z0-9]{10,}|(?:AKIA|ASIA)[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})/g,
-    REDACTED,
-  ],
+  [TOKEN_PREFIXES, REDACTED],
 ];
 
 export interface ScrubContext {
@@ -146,7 +187,7 @@ function configuredPaths(
 function credentialValues(env: Readonly<Record<string, string | undefined>>): string[] {
   const values = new Set<string>();
   for (const [name, raw] of Object.entries(env)) {
-    if (!CREDENTIAL_NAME.test(name)) continue;
+    if (!isCredentialName(name)) continue;
     const value = (raw ?? "").trim();
     if (value.length >= MIN_SECRET_LENGTH) values.add(value);
   }

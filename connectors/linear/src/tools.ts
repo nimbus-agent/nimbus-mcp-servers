@@ -77,6 +77,28 @@ export const LINEAR_TOOL_NAMES = [
   "linear_member_list",
 ] as const;
 
+/** `issueUpdate` with `field` only: the label set changes by the named ids, never replaced. */
+async function changeIssueLabels(
+  field: "addedLabelIds" | "removedLabelIds",
+  parsed: { issueId: string; labelIds: readonly string[] },
+): Promise<ReturnType<typeof jsonResult>> {
+  const apiKey = requireProcessEnv("LINEAR_API_KEY");
+  const q = `
+      mutation IssueLabels($id: String!, $labelIds: [String!]!) {
+        issueUpdate(id: $id, input: { ${field}: $labelIds }) {
+          success
+          issue { id identifier url labels { nodes { id name } } }
+        }
+      }
+    `;
+  type Out = { issueUpdate: { success: boolean; issue: Record<string, unknown> | null } };
+  const res = await linearGraphql<Out>(apiKey, q, {
+    id: parsed.issueId,
+    labelIds: parsed.labelIds,
+  });
+  return jsonResult(linearGqlData(res));
+}
+
 export function registerLinearTools(
   server: ConsentServer & { tool: (...args: never) => unknown },
 ): void {
@@ -346,27 +368,6 @@ export function registerLinearTools(
       .max(50)
       .refine((ids) => new Set(ids).size === ids.length, "a label id is named twice"),
   });
-
-  async function changeIssueLabels(
-    field: "addedLabelIds" | "removedLabelIds",
-    parsed: { issueId: string; labelIds: readonly string[] },
-  ): Promise<ReturnType<typeof jsonResult>> {
-    const apiKey = requireProcessEnv("LINEAR_API_KEY");
-    const q = `
-        mutation IssueLabels($id: String!, $labelIds: [String!]!) {
-          issueUpdate(id: $id, input: { ${field}: $labelIds }) {
-            success
-            issue { id identifier url labels { nodes { id name } } }
-          }
-        }
-      `;
-    type Out = { issueUpdate: { success: boolean; issue: Record<string, unknown> | null } };
-    const res = await linearGraphql<Out>(apiKey, q, {
-      id: parsed.issueId,
-      labelIds: parsed.labelIds,
-    });
-    return jsonResult(linearGqlData(res));
-  }
 
   registerWriteTool(
     "linear_issue_labels_add",
