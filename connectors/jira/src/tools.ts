@@ -185,7 +185,7 @@ const issueKeyInPathSchema = z
   .string()
   .max(255)
   .regex(
-    /^(?:[A-Za-z][A-Za-z0-9_]*-[1-9]\d*|[1-9]\d*)$/, // NOSONAR S6353: this pattern is serialized into the tool's inputSchema, which the gateway hashes into each approval; `\w` would change the bytes and suspend every approved Jira write tool
+    /^(?:[A-Za-z][A-Za-z0-9_]*-[1-9]\d*|[1-9]\d*)$/, // NOSONAR S6353: this pattern is serialized into the tool's inputSchema, which the gateway hashes into each approval; `\w` would change the bytes and suspend each approved tool whose inputSchema uses it
     "issueKey is an issue key like ENG-7 or a numeric issue id",
   );
 
