@@ -85,6 +85,14 @@ describe("fetchWithSignedHandoff", () => {
     );
   });
 
+  it("refuses a redirect whose Location is not a URL, sending nothing further", async () => {
+    const t = transport(() => redirectTo("http://[::1"));
+    await expect(fetchWithSignedHandoff("Svc", API, init, { fetch: t.fetch })).rejects.toThrow(
+      "Svc redirected to an invalid URL; refused",
+    );
+    expect(t.seen.map((s) => s.url)).toEqual([API]);
+  });
+
   it("refuses a plain-http API URL before sending anything", async () => {
     const t = transport(() => new Response("x"));
     await expect(

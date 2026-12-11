@@ -73,6 +73,12 @@ describe("recipientScopeTargets", () => {
     ]);
   });
 
+  test("an escaped quote inside a quoted display name does not end it or split the entry", () => {
+    expect(
+      values({ to: String.raw`"Ada \", Lovelace" <ada@example.com>, bob@example.com` }),
+    ).toEqual(["ada@example.com", "bob@example.com"]);
+  });
+
   test("a repeated address is checked once", () => {
     expect(values({ to: "ada@example.com", cc: "ada@example.com" })).toEqual(["ada@example.com"]);
   });

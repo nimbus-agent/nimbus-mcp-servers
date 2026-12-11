@@ -170,6 +170,12 @@ describe("scrubErrorText", () => {
     );
   });
 
+  test("a path variable holding broken JSON, or a JSON array with no paths, names nothing", () => {
+    for (const value of ["[not json", '[1,{"a":"/x"}]']) {
+      expect(scrub("open /srv/vault/x", { SOME_PATHS_JSON: value })).toBe("open /srv/vault/x");
+    }
+  });
+
   test("a root or blank home is never used as a pattern", () => {
     expect(scrubErrorText("/usr/lib/x failed", { env: {}, home: "/", tmp: "" })).toBe(
       "/usr/lib/x failed",
