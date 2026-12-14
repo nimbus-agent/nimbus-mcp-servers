@@ -21,7 +21,7 @@ Run `npm view <name>` before documenting any install command.
 asking `npm pack --dry-run` rather than reimplementing the glob semantics. It enforces:
 
 - every connector's `src/server.ts` and `nimbus.extension.json` are present;
-- `shared/` is present, because 212 shipped connector source files import it by relative path;
+- `shared/` is present, because 265 shipped connector source files import it by relative path;
 - the `bin` target is present;
 - **no test files** ship;
 - **no nested `package.json`** ships — `standalone/package.json` declares a second package identity

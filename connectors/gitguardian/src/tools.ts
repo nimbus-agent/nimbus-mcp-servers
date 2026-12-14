@@ -109,16 +109,22 @@ export function registerGitguardianTools(reg: ZodToolRegistrar): void {
     "Substring search over the open GitGuardian incidents (status TRIGGERED or ASSIGNED, one page of up to 100 of each). Matches `incident_name` and the detector's display name, case-insensitively. Returns a `{ matches: [...] }` envelope.",
     searchToolInputSchema(100),
     async (p) => {
-      const byId = new Map<number | null, Record<string, unknown>>();
+      // Rows with a numeric id are merged by id; a row without one is kept as it arrived.
+      const merged: Record<string, unknown>[] = [];
+      const seen = new Set<number>();
       for (const status of SEARCH_STATUSES) {
         const q = new URLSearchParams({ status, per_page: String(SEARCH_PER_PAGE) });
         for (const row of (await getList(INCIDENTS, q)).rows) {
           const shaped = shapeIncident(row);
-          const id = shaped["id"] as number | null;
-          if (!byId.has(id)) byId.set(id, shaped);
+          const id = shaped["id"];
+          if (typeof id === "number") {
+            if (seen.has(id)) continue;
+            seen.add(id);
+          }
+          merged.push(shaped);
         }
       }
-      return matchesResult([...byId.values()], filterIncidents, p);
+      return matchesResult(merged, filterIncidents, p);
     },
   );
 }

@@ -32,11 +32,21 @@ function resolveBase(): { text: string; url: URL } {
   if (text.includes("?") || text.includes("#")) {
     throw new Error(`${URL_VAR} must not contain a query or fragment`);
   }
+  let url: URL;
   try {
-    return { text, url: new URL(text) };
+    url = new URL(text);
   } catch {
     throw new Error(`${URL_VAR} is not a valid URL`);
   }
+  // First layer: refused here, naming the variable, before guardedFetch (its own check stays as the second).
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && isLoopback(url.hostname))) {
+    throw new Error(`${URL_VAR} must be an https URL (plain http only to a loopback host)`);
+  }
+  return { text, url };
+}
+
+function isLoopback(hostname: string): boolean {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
 }
 
 /** Splits `s` on `sep`, but not inside `<...>` or a quoted string (RFC 8288 entries and params). */
@@ -45,10 +55,17 @@ function splitOutside(s: string, sep: string): string[] {
   let current = "";
   let inAngle = false;
   let inQuote = false;
-  for (const ch of s) {
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s.charAt(i);
     if (ch === sep && !inAngle && !inQuote) {
       parts.push(current);
       current = "";
+      continue;
+    }
+    if (ch === "\\" && inQuote && i + 1 < s.length) {
+      // A quoted-pair (RFC 7230): the next character is data, so an escaped quote does not close.
+      current += ch + s.charAt(i + 1);
+      i += 1;
       continue;
     }
     if (ch === '"' && !inAngle) inQuote = !inQuote;

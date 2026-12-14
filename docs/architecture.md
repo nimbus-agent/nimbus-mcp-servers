@@ -35,7 +35,7 @@ was first extracted from the Nimbus monorepo, which put **107 entries** at the t
 
 Everything here publishes as a single npm package, `@nimbus-dev/connectors`. The alternative — a
 package per connector — was rejected because it means 101 releases per change to `shared/`, and it
-forces `shared/` to become a versioned dependency that 212 shipped connector source files currently
+forces `shared/` to become a versioned dependency that 265 shipped connector source files currently
 import by relative path.
 
 The per-connector `package.json` files are kept for their metadata but are **not published** and are

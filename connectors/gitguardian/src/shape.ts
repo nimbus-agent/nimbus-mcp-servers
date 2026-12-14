@@ -25,7 +25,7 @@ function text(v: unknown, max: number = MAX_DEFAULT): string | null {
 }
 
 function int(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
+  return typeof v === "number" && Number.isInteger(v) ? v : null;
 }
 
 function flag(v: unknown): boolean | null {

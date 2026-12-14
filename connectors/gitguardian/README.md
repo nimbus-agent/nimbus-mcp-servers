@@ -8,17 +8,18 @@ intentionally empty: nothing here writes to GitGuardian.
 
 ## Install
 
-Bundled with Nimbus — no separate install required. Standalone: `npx @nimbus-dev/connectors gitguardian`.
+Today this is a standalone MCP connector. It is not yet known to the Nimbus gateway: run it through
+the `nimbus-connector` launcher, or point any MCP client at it, with `GITGUARDIAN_API_KEY` set.
 
 ## Quickstart
 
 ```bash
-nimbus vault set gitguardian.api_key <your-gitguardian-api-key>
-nimbus ask "Which GitGuardian incidents are still triggered and valid?"
+GITGUARDIAN_API_KEY=<your-gitguardian-api-key> npx @nimbus-dev/connectors gitguardian
 ```
 
-The Gateway injects the key as `GITGUARDIAN_API_KEY` at spawn time; the connector itself never
-touches the vault.
+Nimbus indexing of GitGuardian incidents arrives in a later Nimbus release. There the key will be the
+Vault item `gitguardian.api_key`, which the gateway will inject as `GITGUARDIAN_API_KEY` at spawn
+time; this connector itself never touches the vault.
 
 ## Configuration
 

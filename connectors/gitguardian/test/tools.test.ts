@@ -249,9 +249,37 @@ describe("gitguardian_search", () => {
     expect(out.matches).toHaveLength(1);
   });
 
+  it("keeps a row whose id is not a number once each, and merges the rest by id", async () => {
+    serve((req) =>
+      params(req)["status"] === "TRIGGERED"
+        ? json([
+            plantedIncident({ id: "x", incident_name: "alpha one" }),
+            plantedIncident({ id: null, incident_name: "alpha two" }),
+            plantedIncident({ id: 5, incident_name: "alpha five" }),
+          ])
+        : json([
+            plantedIncident({ id: 5, incident_name: "alpha five" }),
+            plantedIncident({ id: "x", incident_name: "alpha three" }),
+          ]),
+    );
+    const out = (await configured(() =>
+      tools.callJson("gitguardian_search", { query: "alpha" }),
+    )) as {
+      matches: { incident_name: string }[];
+    };
+    expect(out.matches.map((m) => m.incident_name)).toEqual([
+      "alpha one",
+      "alpha two",
+      "alpha five",
+      "alpha three",
+    ]);
+  });
+
   it("cannot match a dropped field", async () => {
-    serve(json([plantedIncident()]));
-    for (const query of ["PLANT-HASH-1", "PLANT-SHARE-4", "PLANT-ID-3", "PLANT-7"]) {
+    // The name is over the 200 cap, with a planted tail the shaped object no longer holds.
+    const longName = "n".repeat(250) + "PLANT-TAIL";
+    serve(json([plantedIncident({ incident_name: longName })]));
+    for (const query of ["PLANT-HASH-1", "PLANT-SHARE-4", "PLANT-ID-3", "PLANT-7", "PLANT-TAIL"]) {
       const out = await configured(() => tools.callJson("gitguardian_search", { query }));
       expect(out).toEqual({ matches: [] });
     }
@@ -274,6 +302,8 @@ describe("no planted value reaches any tool result", () => {
       await text("gitguardian_search", { query: "Slack" }),
     ]);
     expect(outputs[0]).toContain("Slack Bot Token in acme/api");
+    expect(outputs[1]).toContain('"id": 4242');
+    expect(outputs[2]).toContain("config.py");
     expect(outputs[3]).toContain("Slack Bot Token in acme/api");
     for (const out of outputs) {
       expect(out).not.toContain("PLANT-");

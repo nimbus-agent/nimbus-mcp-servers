@@ -84,6 +84,23 @@ describe("the Link header cursor", () => {
     ).toBeNull();
   });
 
+  it("treats an explicit default port as the same port, and http on 443 as another", async () => {
+    expect(
+      await nextCursorFor('<https://api.gitguardian.com:443/v1/x?cursor=P443>; rel="next"'),
+    ).toBe("P443");
+    expect(
+      await nextCursorFor('<http://api.gitguardian.com:443/v1/x?cursor=P443>; rel="next"'),
+    ).toBeNull();
+  });
+
+  it("honours a backslash-escaped quote inside a quoted param", async () => {
+    // One entry, rel="prev": the title holds an escaped quote, a comma and what looks like a next entry.
+    const hidden = String.raw`<${API}/x?cursor=P>; title="a \", <${API}/x?cursor=E>; rel=next, b"; rel="prev"`;
+    expect(await nextCursorFor(hidden)).toBeNull();
+    const real = String.raw`<${API}/x?cursor=P>; title="a \" , b"; rel="prev", <${API}/x?cursor=N>; rel="next"`;
+    expect(await nextCursorFor(real)).toBe("N");
+  });
+
   it("gives null for ftp: on the API host, and for any other scheme", async () => {
     expect(
       await nextCursorFor('<ftp://api.gitguardian.com/v1/incidents/secrets?cursor=X>; rel="next"'),
@@ -224,7 +241,6 @@ describe("errors carry no body", () => {
       serve(body);
       const err = await configured(() => tools.call(tool, args)).catch((e: unknown) => e);
       expect((err as Error).message).toBe("GitGuardian: malformed response");
-      expect(String((err as Error).message)).not.toContain("PLANT-");
     });
   }
 });
@@ -271,7 +287,9 @@ describe("GITGUARDIAN_API_URL", () => {
       () => tools.call("gitguardian_list", {}),
       "http://example.com/v1",
     ).catch((e: unknown) => e);
-    expect((err as Error).message).toContain("must be https");
+    const message = (err as Error).message;
+    expect(message).toContain("GITGUARDIAN_API_URL");
+    expect(message).not.toContain("example.com");
     expect(stub.calls).toHaveLength(0);
   });
 

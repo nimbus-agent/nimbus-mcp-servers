@@ -117,6 +117,15 @@ describe("shapeIncident", () => {
     expect(tags[49]).toBe("t49");
   });
 
+  it("accepts only integers as numbers", () => {
+    const shaped = shapeIncident(
+      plantedIncident({ id: 4242.5, risk_score: Infinity, occurrences_count: 3 }),
+    );
+    expect(shaped["id"]).toBeNull();
+    expect(shaped["risk_score"]).toBeNull();
+    expect(shaped["occurrences_count"]).toBe(3);
+  });
+
   it("caps over-long strings", () => {
     const shaped = shapeIncident(
       plantedIncident({
