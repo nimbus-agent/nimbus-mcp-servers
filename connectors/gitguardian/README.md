@@ -1,0 +1,84 @@
+# GitGuardian Connector
+
+## What this is
+
+First-party Nimbus MCP connector for GitGuardian secret-incident monitoring. It exposes four
+**read-only** tools over a workspace's secret incidents and where they were found. `hitlRequired` is
+intentionally empty: nothing here writes to GitGuardian.
+
+## Install
+
+Bundled with Nimbus — no separate install required. Standalone: `npx @nimbus-dev/connectors gitguardian`.
+
+## Quickstart
+
+```bash
+nimbus vault set gitguardian.api_key <your-gitguardian-api-key>
+nimbus ask "Which GitGuardian incidents are still triggered and valid?"
+```
+
+The Gateway injects the key as `GITGUARDIAN_API_KEY` at spawn time; the connector itself never
+touches the vault.
+
+## Configuration
+
+| Variable | Required | Meaning |
+| --- | --- | --- |
+| `GITGUARDIAN_API_KEY` | yes | A GitGuardian API key, sent as `Authorization: Token <key>`. Needed scope: `incidents:read`. |
+| `GITGUARDIAN_API_URL` | no | The API base. Default `https://api.gitguardian.com/v1`; EU `https://api.eu1.gitguardian.com/v1`; self-hosted `https://<host>/exposed/v1`. |
+
+`GITGUARDIAN_API_URL` must be HTTPS (plain HTTP only to a loopback host), must not carry credentials,
+and must not contain a `?` or `#`. A value that breaks one of these is refused before any request,
+with a message that names the variable and never its value. A redirect to another origin is not
+followed, and the key is never sent to it.
+
+## Tools
+
+| Tool | Purpose |
+| --- | --- |
+| `gitguardian_list` | List incidents. Filters `status`, `severity`, `validity` (each ONE value, as the API takes them), `date_after`, `date_before`, `ordering`; `per_page` 1-100 (default 50), `cursor`. Returns `{ incidents, next_cursor }`. |
+| `gitguardian_get` | One incident by integer id, without its occurrences. |
+| `gitguardian_occurrence_list` | The occurrences of one incident (`incident_id` required): source, commit, file path. `per_page`, `cursor`. Returns `{ occurrences, next_cursor }`. |
+| `gitguardian_search` | Substring match over the open incidents (status `TRIGGERED` and `ASSIGNED`, one page of up to 100 each, merged by id) on `incident_name` and the detector's display name. |
+
+`next_cursor` is a cursor value read from the response's `Link: rel="next"` header, never a URL. It
+is `null` when there is no next page, or when the link names another host or port. Pass it back as
+`cursor`; it is sent only as an encoded query value on the tool's fixed path.
+
+## What never leaves the server
+
+Every result is built from a named allow-list of fields; nothing in the response is passed through,
+so a field GitGuardian adds later is dropped until it is listed here.
+
+- Incident: `id`, `date`, `status`, `severity`, `validity`, `secret_revoked`, `occurrences_count`,
+  `regression`, `incident_name`, `risk_score`, `triggered_at`, `resolved_at`, `ignored_at`,
+  `ignore_reason`, `assignee_email`, `gitguardian_url` (the dashboard link, which needs a login),
+  `tags`, and `detector` reduced to `name`, `display_name`, `nature`, `family`.
+- Occurrence: `id`, `incident_id`, `kind`, `sha`, `date`, `filepath`, `presence`, `change_type`,
+  `url`, `author_name`, and `source` reduced to `id`, `type`, `full_name`, `url`.
+
+Secret-derived fields are dropped by construction: `secret_hash`, `hmsl_hash`, `secret_id`, the
+`matches` that locate a secret, and `share_url`, a public link that shows it. So are `feedback_list`,
+`secret_presence`, `author_info`, `custom_tags`, `destination_tickets`, and the occurrences embedded
+in an incident (use `gitguardian_occurrence_list`). The occurrence-content endpoint is not exposed.
+Strings are length-capped and a field of an unexpected type becomes `null`.
+
+An error carries the HTTP status only (`GitGuardian 401`, plus `rate limited` on 429), never the
+response body; a successful response of the wrong shape is `GitGuardian: malformed response`.
+
+## Known bound
+
+Self-hosted GitGuardian hosts work when you run the connector yourself with `GITGUARDIAN_API_URL`
+set, but the static sandbox manifest lists only `api.gitguardian.com` and `api.eu1.gitguardian.com`.
+Merging a self-hosted host into the sandbox's network allow-list at runtime is a follow-up, as for
+Semgrep.
+
+## See also
+
+- [Nimbus Connectors Overview](https://nimbus-agent.dev/user-guide/connectors/)
+- [Nimbus Architecture Overview](https://nimbus-agent.dev/architecture-overview/)
+- [HITL and Safety](https://nimbus-agent.dev/user-guide/hitl-and-safety/)
+
+## License
+
+AGPL-3.0
