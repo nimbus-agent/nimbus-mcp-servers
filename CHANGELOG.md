@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.23.4...connectors-v0.24.0) (2026-12-14)
+
+
+### Features
+
+* **gitguardian:** a read-only GitGuardian secret-incidents connector ([#147](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/147)) ([a0cbd02](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/a0cbd028a411c0625bb401e381c21e7017f1d346))
+
 ## [0.23.4](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.23.3...connectors-v0.23.4) (2026-11-28)
 
 
