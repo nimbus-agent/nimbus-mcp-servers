@@ -1,12 +1,12 @@
 {
   "format": 1,
   "livenessKey": "SDmbdq5LPTH/r7jfCBod2L/igvNQdFeBiiDRnWI53qc=",
-  "sequence": 6,
-  "generatedAt": "2026-12-07T17:12:49.096Z",
-  "nimbusVersion": "12.3.0",
+  "sequence": 7,
+  "generatedAt": "2026-12-14T22:55:03.848Z",
+  "nimbusVersion": "12.7.4",
   "extensions": {
     "com.nimbus.readwise@0.2.1": {
-      "checkedAt": "2026-12-07T17:12:21.695Z",
+      "checkedAt": "2026-12-14T22:54:37.117Z",
       "hosts": {
         "declared": 1,
         "answered": 1
@@ -22,5 +22,5 @@
       }
     }
   },
-  "signature": "ggUfXcFpPLHHzXid0lxARvkf0p4z/On/od8YxjJDAtaXi3L1oW8v0BSNerk/Y0tiedvrMf+nPx/uNLQm4wgzBw=="
+  "signature": "UcN5R/KJH9Vwt5hv7LM4K/wZZpIlqo9tv43Zyg5A4fTUomgOI3RoEbgOF2Aj0WLMA/lZoJ3T/jHWAAHJfkd9Cg=="
 }
