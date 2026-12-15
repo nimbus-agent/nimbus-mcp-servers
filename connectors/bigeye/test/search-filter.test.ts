@@ -4,13 +4,13 @@ import { filterBigeyeIssues } from "../src/search-filter.ts";
 
 function issue(over: {
   summary?: string;
-  title?: string | null;
+  name?: string | null;
   description?: string | null;
 }): Record<string, unknown> {
   return {
     id: "issue-1",
     summary: over.summary ?? "Null rate anomaly detected",
-    title: over.title === undefined ? "Data quality alert" : over.title,
+    name: over.name === undefined ? "Data quality alert" : over.name,
     description:
       over.description === undefined ? "Row count dropped below threshold" : over.description,
   };
@@ -22,9 +22,9 @@ describe("filterBigeyeIssues", () => {
     expect(filterBigeyeIssues([issue({})], { query: "null rate" })).toHaveLength(1);
   });
 
-  test("matches against title", () => {
+  test("matches against name", () => {
     expect(
-      filterBigeyeIssues([issue({ title: "Schema drift detected" })], { query: "schema" }),
+      filterBigeyeIssues([issue({ name: "Schema drift detected" })], { query: "schema" }),
     ).toHaveLength(1);
   });
 
@@ -44,8 +44,8 @@ describe("filterBigeyeIssues", () => {
     expect(filterBigeyeIssues([null, 42, "x", issue({})], { query: "anomaly" })).toHaveLength(1);
   });
 
-  test("tolerates null title/description without throwing", () => {
-    const minimal = { id: "2", summary: "Volume drop", title: null, description: null };
+  test("tolerates null name/description without throwing", () => {
+    const minimal = { id: "2", summary: "Volume drop", name: null, description: null };
     expect(filterBigeyeIssues([minimal], { query: "volume" })).toHaveLength(1);
     expect(filterBigeyeIssues([minimal], { query: "missing" })).toHaveLength(0);
   });

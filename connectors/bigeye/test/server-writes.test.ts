@@ -80,35 +80,52 @@ describe("bigeye write tools", () => {
     delete process.env["BIGEYE_API_KEY"];
   });
 
-  it("bigeye_issue_acknowledge POSTs to /api/v1/issues with ACKNOWLEDGED status and Bearer auth", async () => {
+  // `POST /api/v1/issues` is CREATE issue (docs.bigeye.com IssueService_CreateIssue); a status
+  // change is `PUT /api/v1/issues/{issueId}` with `{ statusUpdate: { newStatus } }`
+  // (IssueService_UpdateIssue).
+  it("bigeye_issue_acknowledge PUTs statusUpdate ACKNOWLEDGED to /api/v1/issues/{issueId} with apikey auth", async () => {
     const out = payload(
-      await (captureTools().get("bigeye_issue_acknowledge") as Handler)({ issueId: "i1" }),
+      await (captureTools().get("bigeye_issue_acknowledge") as Handler)({ issueId: "41" }),
     );
 
-    expect(out).toEqual({ status: "ok", issueId: "i1" });
+    expect(out).toEqual({ status: "ok", issueId: "41" });
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.method).toBe("POST");
-    expect(calls[0]?.url).toBe("https://bigeye.example.com/api/v1/issues");
-    expect(calls[0]?.headers["Authorization"]).toBe("Bearer test-api-key");
+    expect(calls[0]?.method).toBe("PUT");
+    expect(calls[0]?.url).toBe("https://bigeye.example.com/api/v1/issues/41");
+    expect(calls[0]?.headers["Authorization"]).toBe("apikey test-api-key");
     expect(JSON.parse(calls[0]?.body ?? "{}")).toEqual({
-      issueId: "i1",
-      status: "ISSUE_STATUS_ACKNOWLEDGED",
+      statusUpdate: { newStatus: "ISSUE_STATUS_ACKNOWLEDGED" },
     });
   });
 
-  it("bigeye_issue_resolve POSTs to /api/v1/issues with CLOSED status", async () => {
+  it("bigeye_issue_resolve PUTs statusUpdate CLOSED to /api/v1/issues/{issueId}", async () => {
     const out = payload(
-      await (captureTools().get("bigeye_issue_resolve") as Handler)({ issueId: "i2" }),
+      await (captureTools().get("bigeye_issue_resolve") as Handler)({ issueId: "42" }),
     );
 
-    expect(out).toEqual({ status: "ok", issueId: "i2" });
+    expect(out).toEqual({ status: "ok", issueId: "42" });
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.method).toBe("POST");
-    expect(calls[0]?.url).toBe("https://bigeye.example.com/api/v1/issues");
+    expect(calls[0]?.method).toBe("PUT");
+    expect(calls[0]?.url).toBe("https://bigeye.example.com/api/v1/issues/42");
     expect(JSON.parse(calls[0]?.body ?? "{}")).toEqual({
-      issueId: "i2",
-      status: "ISSUE_STATUS_CLOSED",
+      statusUpdate: { newStatus: "ISSUE_STATUS_CLOSED" },
     });
+  });
+
+  it("never POSTs to the create-issue route", async () => {
+    const tools = captureTools();
+    await (tools.get("bigeye_issue_acknowledge") as Handler)({ issueId: "41" });
+    await (tools.get("bigeye_issue_resolve") as Handler)({ issueId: "41" });
+    expect(calls.filter((c) => c.method === "POST")).toEqual([]);
+  });
+
+  it("refuses an issueId that is not an int32 without sending anything", async () => {
+    for (const issueId of ["i1", "1/../2", "99999999999"]) {
+      await expect(
+        (captureTools().get("bigeye_issue_acknowledge") as Handler)({ issueId }),
+      ).rejects.toThrow(`Bigeye issue id must be an int32: ${issueId}`);
+    }
+    expect(calls).toEqual([]);
   });
 
   it("propagates non-ok response as a thrown error", async () => {
@@ -117,7 +134,7 @@ describe("bigeye write tools", () => {
     }) as unknown as typeof fetch;
 
     await expect(
-      (captureTools().get("bigeye_issue_acknowledge") as Handler)({ issueId: "bad" }),
+      (captureTools().get("bigeye_issue_acknowledge") as Handler)({ issueId: "7" }),
     ).rejects.toThrow("401");
   });
 });
@@ -133,12 +150,13 @@ describe("bigeye write tools in STANDALONE mode", () => {
     // The file-level hook has just set gateway mode, and the setter refuses a conflicting change.
     resetConnectorModeForTests();
     setConnectorMode("standalone");
-    process.env["NIMBUS_MCP_BIGEYE_WRITE_SCOPE"] = "issue:i1";
+    process.env["NIMBUS_MCP_BIGEYE_WRITE_SCOPE"] = "issue:41";
     process.env["BIGEYE_BASE_URL"] = "https://bigeye.example.com";
     process.env["BIGEYE_API_KEY"] = "test-api-key";
     statusSent = [];
     globalThis.fetch = (async (_url: string, init?: RequestInit) => {
-      statusSent.push((JSON.parse(String(init?.body)) as Record<string, unknown>)["status"]);
+      const body = JSON.parse(String(init?.body)) as { statusUpdate?: { newStatus?: unknown } };
+      statusSent.push(body.statusUpdate?.newStatus);
       return new Response(JSON.stringify({ success: true }), { status: 200 });
     }) as unknown as typeof fetch;
   });
@@ -177,8 +195,8 @@ describe("bigeye write tools in STANDALONE mode", () => {
   it("each tool asks approval for its own action type and sends its own status", async () => {
     const prompts: string[] = [];
     const tools = approvingStandaloneTools(prompts);
-    await tool(tools, "bigeye_issue_acknowledge")({ issueId: "i1" });
-    await tool(tools, "bigeye_issue_resolve")({ issueId: "i1" });
+    await tool(tools, "bigeye_issue_acknowledge")({ issueId: "41" });
+    await tool(tools, "bigeye_issue_resolve")({ issueId: "41" });
     expect(prompts).toEqual([
       "Nimbus is about to perform bigeye.issue.acknowledge with:",
       "Nimbus is about to perform bigeye.issue.resolve with:",
