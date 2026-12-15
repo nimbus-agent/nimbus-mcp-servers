@@ -11,9 +11,9 @@ const MAX_ERROR_MESSAGE = 200;
 const MAX_ERROR_BODY_BYTES = 64 * 1024;
 
 const ISSUE_PERMISSION =
-  'the token needs "Administer Issues" and must be a user token, because SonarCloud\'s scoped organization tokens are not accepted';
+  'the token needs "Administer Issues" and must be a user token, because SonarQube Cloud\'s scoped organization tokens are not accepted';
 const HOTSPOT_PERMISSION =
-  'the token needs "Administer Security Hotspots" and must be a user token, because SonarCloud\'s scoped organization tokens are not accepted';
+  'the token needs "Administer Security Hotspots" and must be a user token, because SonarQube Cloud\'s scoped organization tokens are not accepted';
 
 const sonarHeaders = envAuthHeaders({ env: "SONARQUBE_TOKEN" });
 
@@ -257,7 +257,7 @@ export async function handleHotspotGet(p: z.infer<typeof hotspotGetArgs>): Promi
 }
 
 export const HOTSPOT_GET_DESCRIPTION =
-  "Fetch one SonarQube security hotspot by key (`api/hotspots/show`). Returns { key, status, resolution, rule { key, name, securityCategory, vulnerabilityProbability }, projectKey, path, line, message, creationDate, updateDate }; changelog, comments, assignee and author are dropped. The hotspot API is deprecated on SonarCloud (since 16 June 2026) but still works there and on SonarQube Server.";
+  "Fetch one SonarQube security hotspot by key (`api/hotspots/show`). Returns { key, status, resolution, rule { key, name, securityCategory, vulnerabilityProbability }, projectKey, path, line, message, creationDate, updateDate }; changelog, comments, assignee and author are dropped. The hotspot API is deprecated on SonarQube Cloud (since 16 June 2026) but still works there and on SonarQube Server.";
 
 // ---------------------------------------------------------------------------------------------
 // sonarqube_issue_transition
@@ -273,7 +273,7 @@ export const issueTransitionArgs = z.object({
 type IssueTransitionArgs = z.infer<typeof issueTransitionArgs>;
 
 export const ISSUE_TRANSITION_DESCRIPTION =
-  'Transition one SonarQube issue (`POST api/issues/do_transition`): accept, falsepositive or reopen, with an optional comment of 1 to 1000 characters. `reopen` undoes accept and falsepositive, but leaves the issue OPEN, which may differ from the state before (CONFIRMED, for example): the exact prior issueStatus, status and resolution are recorded in the audit pre-state. Works on SonarCloud and SonarQube Server. Needs the "Administer Issues" permission and a user token; SonarCloud\'s scoped organization tokens are not accepted.';
+  'Transition one SonarQube issue (`POST api/issues/do_transition`): accept, falsepositive or reopen, with an optional comment of 1 to 1000 characters. `reopen` undoes accept and falsepositive, but leaves the issue OPEN, which may differ from the state before (CONFIRMED, for example): the exact prior issueStatus, status and resolution are recorded in the audit pre-state. Works on SonarQube Cloud and SonarQube Server. Needs the "Administer Issues" permission and a user token; SonarQube Cloud\'s scoped organization tokens are not accepted.';
 
 export const issueTransitionConfig: WriteToolConfig<IssueTransitionArgs> = {
   mutates: "sonarqube.issue.transition",
@@ -340,7 +340,7 @@ function hotspotRefusal(p: Pick<HotspotReviewArgs, "status" | "resolution">): st
 }
 
 export const HOTSPOT_REVIEW_DESCRIPTION =
-  'Review one SonarQube security hotspot (`POST api/hotspots/change_status`): status REVIEWED needs a resolution (FIXED or SAFE; ACKNOWLEDGED only on SonarQube Server 10.1 and later, never on SonarCloud), status TO_REVIEW takes none. Optional comment of 1 to 1000 characters. Setting TO_REVIEW undoes a review; the exact prior status and resolution are recorded in the audit pre-state. Returns the hotspot read back afterwards. The hotspot API is deprecated on SonarCloud. Needs the "Administer Security Hotspots" permission and a user token; SonarCloud\'s scoped organization tokens are not accepted.';
+  'Review one SonarQube security hotspot (`POST api/hotspots/change_status`): status REVIEWED needs a resolution (FIXED or SAFE; ACKNOWLEDGED only on SonarQube Server 10.1 and later, never on SonarQube Cloud), status TO_REVIEW takes none. Optional comment of 1 to 1000 characters. Setting TO_REVIEW undoes a review; the exact prior status and resolution are recorded in the audit pre-state. Returns the hotspot read back afterwards. The hotspot API is deprecated on SonarQube Cloud. Needs the "Administer Security Hotspots" permission and a user token; SonarQube Cloud\'s scoped organization tokens are not accepted.';
 
 export const hotspotReviewConfig: WriteToolConfig<HotspotReviewArgs> = {
   mutates: "sonarqube.hotspot.change_status",

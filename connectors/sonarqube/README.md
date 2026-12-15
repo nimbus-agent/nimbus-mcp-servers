@@ -60,11 +60,11 @@ host that is not loopback is therefore refused for the new tools (the older read
 ### `sonarqube_issue_transition` (write)
 
 `POST api/issues/do_transition` with `transition` (`accept`, `falsepositive` or `reopen`)
-and an optional `comment` (1 to 1000 characters). Works on SonarCloud and SonarQube Server.
+and an optional `comment` (1 to 1000 characters). Works on SonarQube Cloud and SonarQube Server.
 It returns `{ ok, issue: { key, issueStatus, status, resolution, rule, project } }`;
 the issue's author and assignee are never returned.
 
-- **Token:** the "Administer Issues" permission, and a **user token**: SonarCloud's scoped
+- **Token:** the "Administer Issues" permission, and a **user token**: SonarQube Cloud's scoped
   organization tokens are not accepted. A 403 says so.
 - **Reversing:** `reopen` undoes `accept` and `falsepositive` through the same tool, but it
   leaves the issue `OPEN`, which may differ from the state before (`CONFIRMED`, for example).
@@ -79,11 +79,11 @@ when the base host is a SonarQube Cloud instance: `sonarcloud.io` (EU), `sonarqu
 `sonarqube.au` (AU). The tool reads the hotspot back and returns it, or
 `{ ok: true, readBack: "failed" }` if that read fails.
 
-SonarCloud deprecated `api/hotspots/*` on 16 June 2026. The calls still work, and are kept for
-SonarQube Server and for SonarCloud until the API is removed.
+SonarQube Cloud deprecated `api/hotspots/*` on 16 June 2026. The calls still work, and are kept for
+SonarQube Server and for SonarQube Cloud until the API is removed.
 
 - **Token:** the "Administer Security Hotspots" permission, and a **user token** (not a
-  SonarCloud scoped organization token).
+  SonarQube Cloud scoped organization token).
 - **Reversing:** `TO_REVIEW` undoes a review and restores the exact prior state: the prior
   `status` and `resolution` are recorded in the audit pre-state.
 - **Standalone:** set `NIMBUS_MCP_SONARQUBE_WRITE_SCOPE` to `issue:<key>` and `hotspot:<key>`

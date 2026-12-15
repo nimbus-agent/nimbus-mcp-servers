@@ -99,8 +99,8 @@ describe("sonarqube_hotspot_get", () => {
     }
   });
 
-  it("says the API is deprecated on SonarCloud", () => {
-    expect(tools.get("sonarqube_hotspot_get").description).toMatch(/deprecated on SonarCloud/);
+  it("says the API is deprecated on SonarQube Cloud", () => {
+    expect(tools.get("sonarqube_hotspot_get").description).toMatch(/deprecated on SonarQube Cloud/);
   });
 });
 
