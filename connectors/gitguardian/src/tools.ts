@@ -1,10 +1,20 @@
 import { z } from "zod";
+import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
 import { matchesResult, searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
-import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
-import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
+import {
+  createRegisterSimpleTool,
+  createZodToolRegistrar,
+  mcpJsonResult as jsonResult,
+} from "../../../shared/mcp-tool-kit.ts";
 import { fieldsFromPaths, makeQueryFilter } from "../../../shared/search-filter.ts";
 import { getList, getObject } from "./client.ts";
 import { shapeIncident, shapeOccurrence } from "./shape.ts";
+import {
+  handleSetStatus,
+  SET_STATUS_DESCRIPTION,
+  setStatusArgs,
+  setStatusConfig,
+} from "./status.ts";
 
 const STATUSES = ["IGNORED", "TRIGGERED", "ASSIGNED", "RESOLVED"] as const;
 const SEVERITIES = ["critical", "high", "medium", "low", "info", "unknown"] as const;
@@ -36,6 +46,7 @@ export const GITGUARDIAN_TOOL_NAMES = [
   "gitguardian_get",
   "gitguardian_occurrence_list",
   "gitguardian_search",
+  "gitguardian_incident_set_status",
 ] as const;
 
 const perPage = z.number().int().min(1).max(100).optional();
@@ -49,7 +60,11 @@ function set(q: URLSearchParams, key: string, value: string | undefined): void {
   if (value !== undefined) q.set(key, value);
 }
 
-export function registerGitguardianTools(reg: ZodToolRegistrar): void {
+export function registerGitguardianTools(
+  server: ConsentServer & { tool: (...args: never) => unknown },
+): void {
+  const reg = createZodToolRegistrar(createRegisterSimpleTool(server));
+
   reg(
     "gitguardian_list",
     "List GitGuardian secret incidents (metadata only: status, severity, validity, detector, dates, assignee; never the secret, its hash or any share link). Each filter takes ONE value. Returns { incidents, next_cursor }; pass next_cursor back as `cursor` for the next page.",
@@ -81,7 +96,7 @@ export function registerGitguardianTools(reg: ZodToolRegistrar): void {
   reg(
     "gitguardian_get",
     "Fetch one GitGuardian secret incident by its integer id (metadata only, without occurrences; use gitguardian_occurrence_list for those).",
-    z.object({ id: z.number().int().positive() }),
+    z.object({ id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }),
     async (p) => {
       const q = new URLSearchParams({ with_occurrences: "0" });
       return jsonResult(shapeIncident(await getObject(`${INCIDENTS}/${String(p.id)}`, q)));
@@ -91,7 +106,11 @@ export function registerGitguardianTools(reg: ZodToolRegistrar): void {
   reg(
     "gitguardian_occurrence_list",
     "List the occurrences of one GitGuardian incident (where it was found: source, commit, file path; never the matched text). Returns { occurrences, next_cursor }.",
-    z.object({ incident_id: z.number().int().positive(), per_page: perPage, cursor }),
+    z.object({
+      incident_id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+      per_page: perPage,
+      cursor,
+    }),
     async (p) => {
       const q = new URLSearchParams({ incident_id: String(p.incident_id) });
       q.set("per_page", String(p.per_page ?? DEFAULT_PER_PAGE));
@@ -126,5 +145,19 @@ export function registerGitguardianTools(reg: ZodToolRegistrar): void {
       }
       return matchesResult(merged, filterIncidents, p);
     },
+  );
+
+  const registerWriteTool = createWriteToolRegistrar(server, {
+    connector: "gitguardian",
+    scopeEnv: "NIMBUS_MCP_GITGUARDIAN_WRITE_SCOPE",
+    scopeKinds: ["incident"],
+  });
+
+  registerWriteTool(
+    "gitguardian_incident_set_status",
+    setStatusConfig,
+    SET_STATUS_DESCRIPTION,
+    setStatusArgs,
+    handleSetStatus,
   );
 }

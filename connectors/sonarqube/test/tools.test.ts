@@ -7,6 +7,7 @@ import {
   stubFetch,
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
+import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerSonarqubeTools, SONARQUBE_TOOL_NAMES } from "../src/tools.ts";
 
 const ISSUES = {
@@ -56,12 +57,15 @@ function request(stub: FetchStub): { path: string; params: Record<string, string
 }
 
 beforeEach(() => {
+  resetConnectorModeForTests();
+  setConnectorMode("gateway");
   tools = captureTools(registerSonarqubeTools);
 });
 
 afterEach(() => {
   http?.restore();
   http = undefined;
+  resetConnectorModeForTests();
 });
 
 describe("sonarqube tools", () => {

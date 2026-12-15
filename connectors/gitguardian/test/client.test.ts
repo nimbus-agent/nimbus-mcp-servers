@@ -7,6 +7,7 @@ import {
   stubFetch,
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
+import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerGitguardianTools } from "../src/tools.ts";
 import { plantedIncident } from "./fixtures.ts";
 
@@ -26,12 +27,15 @@ function configured<T>(fn: () => Promise<T>, url?: string): Promise<T> {
 }
 
 beforeEach(() => {
+  resetConnectorModeForTests();
+  setConnectorMode("gateway");
   tools = captureTools(registerGitguardianTools);
 });
 
 afterEach(() => {
   http?.restore();
   http = undefined;
+  resetConnectorModeForTests();
 });
 
 /** The `next_cursor` a `gitguardian_list` returns when the response carries `link`. */

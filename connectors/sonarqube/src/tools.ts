@@ -1,16 +1,33 @@
 import { z } from "zod";
-import { createJsonGetter, envAuthHeaders, optionalBaseUrl } from "../../../shared/env-json-api.ts";
+import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
+import { createJsonGetter, envAuthHeaders } from "../../../shared/env-json-api.ts";
 import { matchesResult } from "../../../shared/mcp-search-tool.ts";
-import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
-import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
+import {
+  createRegisterSimpleTool,
+  createZodToolRegistrar,
+  mcpJsonResult as jsonResult,
+} from "../../../shared/mcp-tool-kit.ts";
 import { filterSonarIssues } from "./search-filter.ts";
+import {
+  HOTSPOT_GET_DESCRIPTION,
+  HOTSPOT_REVIEW_DESCRIPTION,
+  handleHotspotGet,
+  handleHotspotReview,
+  handleIssueTransition,
+  hotspotGetArgs,
+  hotspotReviewArgs,
+  hotspotReviewConfig,
+  ISSUE_TRANSITION_DESCRIPTION,
+  issueTransitionArgs,
+  issueTransitionConfig,
+  sonarBase,
+} from "./triage.ts";
 
-const DEFAULT_API = "https://sonarcloud.io";
 const ISSUE_TYPES = ["BUG", "VULNERABILITY", "CODE_SMELL"] as const;
 const OPEN_STATUSES = ["OPEN", "CONFIRMED", "REOPENED"] as const;
 
 const sonarGet = createJsonGetter({
-  base: () => optionalBaseUrl("SONARQUBE_URL", DEFAULT_API),
+  base: sonarBase,
   label: "SonarQube",
   headers: envAuthHeaders({ env: "SONARQUBE_TOKEN" }),
 });
@@ -20,9 +37,16 @@ export const SONARQUBE_TOOL_NAMES = [
   "sonarqube_list",
   "sonarqube_get",
   "sonarqube_search",
+  "sonarqube_hotspot_get",
+  "sonarqube_issue_transition",
+  "sonarqube_hotspot_review",
 ] as const;
 
-export function registerSonarqubeTools(reg: ZodToolRegistrar): void {
+export function registerSonarqubeTools(
+  server: ConsentServer & { tool: (...args: never) => unknown },
+): void {
+  const reg = createZodToolRegistrar(createRegisterSimpleTool(server));
+
   reg(
     "sonarqube_list",
     "List SonarQube projects, or issues for a project. When projectKey is omitted, returns the project list (SonarCloud requires `SONARQUBE_ORGANIZATION` env; self-hosted ignores it). When projectKey is provided, returns open issues (status OPEN/CONFIRMED/REOPENED) for that project.",
@@ -94,5 +118,29 @@ export function registerSonarqubeTools(reg: ZodToolRegistrar): void {
       const issues = (root as { issues?: unknown[] } | null)?.issues;
       return matchesResult(issues, filterSonarIssues, p);
     },
+  );
+
+  reg("sonarqube_hotspot_get", HOTSPOT_GET_DESCRIPTION, hotspotGetArgs, handleHotspotGet);
+
+  const registerWriteTool = createWriteToolRegistrar(server, {
+    connector: "sonarqube",
+    scopeEnv: "NIMBUS_MCP_SONARQUBE_WRITE_SCOPE",
+    scopeKinds: ["issue", "hotspot"],
+  });
+
+  registerWriteTool(
+    "sonarqube_issue_transition",
+    issueTransitionConfig,
+    ISSUE_TRANSITION_DESCRIPTION,
+    issueTransitionArgs,
+    handleIssueTransition,
+  );
+
+  registerWriteTool(
+    "sonarqube_hotspot_review",
+    hotspotReviewConfig,
+    HOTSPOT_REVIEW_DESCRIPTION,
+    hotspotReviewArgs,
+    handleHotspotReview,
   );
 }
