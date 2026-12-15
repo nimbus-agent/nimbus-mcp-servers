@@ -78,7 +78,7 @@ describe("github_issue_search: the request", () => {
       'repo:acme-co/api.v2 is:issue is:open "repo:evil/x OR is:pr -repo:acme-co/api.v2 org:evil user:evil"',
     );
     // Exactly one pair of quotes, closing the string: nothing after them.
-    expect(q.split('"').length).toBe(3);
+    expect(q.split('"')).toHaveLength(3);
     expect(q.endsWith('"')).toBe(true);
     expect(q.startsWith("repo:acme-co/api.v2 is:issue ")).toBe(true);
   });
@@ -101,9 +101,9 @@ describe("github_issue_search: refused before any request", () => {
     ["a carriage return", "v1\r"],
     ["a tab", "v1\tx"],
     ["a NUL", "v1\u0000"],
-    ["U+202E (right-to-left override)", "v1‮x"],
-    ["U+200B (zero-width space)", "v1​x"],
-    ["U+FEFF (byte order mark)", "﻿v1"],
+    ["U+202E (right-to-left override)", "v1\u202Ex"],
+    ["U+200B (zero-width space)", "v1\u200Bx"],
+    ["U+FEFF (byte order mark)", "\uFEFFv1"],
   ] as const) {
     it(`a text with ${label}`, async () => {
       await expect(tools.call(TOOL, { ...REPO, text })).rejects.toThrow(refusal);
@@ -116,7 +116,7 @@ describe("github_issue_search: refused before any request", () => {
     await expect(tools.call(TOOL, { ...REPO, text: "a".repeat(101) })).rejects.toThrow(/text/);
     expect(fetchStub.calls).toEqual([]);
     await tools.call(TOOL, { ...REPO, text: "a".repeat(100) });
-    expect(fetchStub.calls.length).toBe(1);
+    expect(fetchStub.calls).toHaveLength(1);
   });
 
   it("perPage outside 1..30, or not an integer", async () => {
@@ -217,7 +217,7 @@ describe("github_issue_search: the result", () => {
       const msg = (err as Error).message;
       expect(msg).toStartWith(`GitHub ${String(status)}: {"message":"API rate limit exceeded"}`);
       expect(msg.length).toBeLessThan(400);
-      expect(fetchStub.calls.length).toBe(1);
+      expect(fetchStub.calls).toHaveLength(1);
     });
   }
 });
