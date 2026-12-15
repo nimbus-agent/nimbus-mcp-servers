@@ -47,6 +47,7 @@ Tools exposed:
 | `github_pr_merge` (write) | Merge a pull request, optionally with `mergeMethod` (`merge`, `squash`, `rebase`), `commitTitle` (at most 500 characters) and `sha`, the head sha it must match. |
 | `github_pr_close` (write) | Close a pull request without merging it. |
 | `github_issue_list` | List a repository's issues, same `state`, paging and ordering as `github_pr_list`. |
+| `github_issue_search` | Search one repository's issues for a `text` (1 to 100 characters), most recently updated first, through `GET /search/issues`. The query is built as `repo:<owner>/<repo> is:issue [is:open\|is:closed] "<text>"`: the text is always one quoted phrase, so a qualifier inside it (`repo:`, `is:pr`, `OR`) is searched as literal text, and a text with a double quote, backslash, or control or format character is refused before a request. `state` is `open` (default), `closed` or `all`; `perPage` 1 to 30 (default 10). Returns `total_count` (GitHub's count), `incomplete_results` and per issue only `number`, `title`, `state`, `html_url`, `created_at`, `updated_at`, `comments` and label names; never a body, and a pull request is dropped. The Search API has its own, lower rate limit; a 403 or 429 is reported, not retried. |
 | `github_issue_get` | Get one issue by `issueNumber`. |
 | `github_issue_create` (write) | Create an issue: `title` (1 to 500 characters), optional `body` (at most 65,000). |
 | `github_issue_comment_create` (write) | Comment on an issue or a pull request's conversation: `body` 1 to 65,000 characters. Posts as the authenticated user. |
