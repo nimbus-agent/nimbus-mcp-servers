@@ -4,9 +4,10 @@ import { envAuthHeaders, optionalBaseUrl } from "../../../shared/env-json-api.ts
 import { guardedFetch } from "../../../shared/guarded-fetch.ts";
 import { mcpJsonResult as jsonResult, type McpListResult } from "../../../shared/mcp-tool-kit.ts";
 
-export const SONAR_DEFAULT_API = "https://sonarcloud.io";
+const SONAR_DEFAULT_API = "https://sonarcloud.io";
 const MAX_COMMENT = 1000;
 const MAX_ERROR_MESSAGE = 200;
+const MAX_ERROR_BODY_BYTES = 64 * 1024;
 
 const ISSUE_PERMISSION =
   'the token needs "Administer Issues" and must be a user token, because SonarCloud\'s scoped organization tokens are not accepted';
@@ -15,7 +16,8 @@ const HOTSPOT_PERMISSION =
 
 const sonarHeaders = envAuthHeaders({ env: "SONARQUBE_TOKEN" });
 
-function sonarBase(): string {
+/** The one place the base URL is resolved; the older reads in tools.ts use it too. */
+export function sonarBase(): string {
   return optionalBaseUrl("SONARQUBE_URL", SONAR_DEFAULT_API);
 }
 
@@ -54,6 +56,34 @@ function errorDetail(text: string): string | undefined {
   return joined === "" ? undefined : joined.slice(0, MAX_ERROR_MESSAGE);
 }
 
+/** At most 64 KB of the body as text; the rest is cancelled unread. */
+async function readCapped(res: Response): Promise<string> {
+  if (res.body === null) return "";
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (size < MAX_ERROR_BODY_BYTES) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      size += value.byteLength;
+    }
+  } catch {
+    return "";
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+  const all = new Uint8Array(Math.min(size, MAX_ERROR_BODY_BYTES));
+  let at = 0;
+  for (const c of chunks) {
+    const part = c.subarray(0, all.length - at);
+    all.set(part, at);
+    at += part.length;
+  }
+  return new TextDecoder().decode(all);
+}
+
 async function send(
   path: string,
   init: RequestInit,
@@ -65,9 +95,10 @@ async function send(
     { ...init, headers: { ...sonarHeaders(), ...(init.headers as Record<string, string>) } },
     { requireSecureBase: true },
   );
-  const text = await res.text().catch(() => "");
-  if (!res.ok) throw new SonarHttpError(res.status, permission, errorDetail(text));
-  return text;
+  if (!res.ok) {
+    throw new SonarHttpError(res.status, permission, errorDetail(await readCapped(res)));
+  }
+  return res.text();
 }
 
 /**
@@ -88,6 +119,17 @@ export function sonarPost(
     },
     permission,
   );
+}
+
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** A refusal when the base is neither https nor loopback http (guardedFetch refuses it again at send time). */
+function insecureBaseRefusal(): string | undefined {
+  const url = new URL(sonarBase());
+  if (url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname))) {
+    return undefined;
+  }
+  return "SonarQube base URL must be https (or loopback http); refused";
 }
 
 function malformed(): Error {
@@ -130,15 +172,20 @@ function shapeIssue(raw: unknown): Record<string, unknown> {
 }
 
 /** `api/issues/search?issues=<key>`, the one issue as the API returns it. */
-export async function sonarIssue(key: string): Promise<Record<string, unknown>> {
+export async function sonarIssue(
+  key: string,
+  permission?: string,
+): Promise<Record<string, unknown>> {
   const search = new URLSearchParams({ issues: key, ps: "1" });
   const root = parseObject(
-    await send(`/api/issues/search?${search.toString()}`, { method: "GET" }, undefined),
+    await send(`/api/issues/search?${search.toString()}`, { method: "GET" }, permission),
   );
   const issues = root["issues"];
   if (!Array.isArray(issues)) throw malformed();
   if (issues.length === 0) throw new Error(`SonarQube: issue ${key} not found`);
-  return shapeIssue(issues[0]);
+  const issue = shapeIssue(issues[0]);
+  if (issue["key"] !== key) throw new Error(`SonarQube: issue ${key} not found`);
+  return issue;
 }
 
 export interface Hotspot {
@@ -160,10 +207,10 @@ export interface Hotspot {
 }
 
 /** `api/hotspots/show?hotspot=<key>`, reduced to the fields in {@link Hotspot}; the rest is dropped. */
-export async function sonarShowHotspot(key: string): Promise<Hotspot> {
+export async function sonarShowHotspot(key: string, permission?: string): Promise<Hotspot> {
   const search = new URLSearchParams({ hotspot: key });
   const root = parseObject(
-    await send(`/api/hotspots/show?${search.toString()}`, { method: "GET" }, undefined),
+    await send(`/api/hotspots/show?${search.toString()}`, { method: "GET" }, permission),
   );
   const rule = objectOf(root["rule"]);
   const projectKey = objectOf(root["project"])?.["key"];
@@ -223,14 +270,21 @@ export const ISSUE_TRANSITION_DESCRIPTION =
 export const issueTransitionConfig: WriteToolConfig<IssueTransitionArgs> = {
   mutates: "sonarqube.issue.transition",
   recoverable: true,
+  refuseBefore: insecureBaseRefusal,
   capturePreState: async (p) => {
-    const i = await sonarIssue(p.issueKey);
-    return { issueStatus: i["issueStatus"], status: i["status"], resolution: i["resolution"] };
+    const i = await sonarIssue(p.issueKey, ISSUE_PERMISSION);
+    return {
+      issueStatus: i["issueStatus"] ?? null,
+      status: i["status"],
+      resolution: i["resolution"],
+    };
   },
   scopeTargetOf: (p) => ({ kind: "issue", value: p.issueKey }),
 };
 
 export async function handleIssueTransition(p: IssueTransitionArgs): Promise<McpListResult> {
+  const refusal = insecureBaseRefusal();
+  if (refusal !== undefined) throw new Error(`${refusal}; nothing was sent`);
   const text = await sonarPost(
     "/api/issues/do_transition",
     {
@@ -240,8 +294,11 @@ export async function handleIssueTransition(p: IssueTransitionArgs): Promise<Mcp
     },
     ISSUE_PERMISSION,
   );
-  const issue = parseObject(text)["issue"];
-  return jsonResult({ ok: true, issue: shapeIssue(issue) });
+  try {
+    return jsonResult({ ok: true, issue: shapeIssue(parseObject(text)["issue"]) });
+  } catch {
+    throw new Error("SonarQube: malformed response (the change may have been applied)");
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -258,6 +315,8 @@ type HotspotReviewArgs = z.infer<typeof hotspotReviewArgs>;
 
 /** A refusal for a combination SonarQube rejects, or `undefined`. Used before the prompt and in the handler. */
 function hotspotRefusal(p: Pick<HotspotReviewArgs, "status" | "resolution">): string | undefined {
+  const insecure = insecureBaseRefusal();
+  if (insecure !== undefined) return insecure;
   if (p.status === "TO_REVIEW" && p.resolution !== undefined) {
     return "resolution is only allowed with status REVIEWED";
   }
@@ -278,7 +337,7 @@ export const hotspotReviewConfig: WriteToolConfig<HotspotReviewArgs> = {
   recoverable: true,
   refuseBefore: hotspotRefusal,
   capturePreState: async (p) => {
-    const h = await sonarShowHotspot(p.hotspotKey);
+    const h = await sonarShowHotspot(p.hotspotKey, HOTSPOT_PERMISSION);
     return { status: h.status, resolution: h.resolution };
   },
   scopeTargetOf: (p) => ({ kind: "hotspot", value: p.hotspotKey }),

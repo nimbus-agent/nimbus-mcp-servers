@@ -76,7 +76,7 @@ export function form(req: RecordedRequest | undefined): Record<string, string> {
   return Object.fromEntries(new URLSearchParams(req?.body ?? ""));
 }
 
-/** A body stream that fails if anything reads it, to prove an error body was not echoed. */
+/** Resolves a rejected promise to its Error, failing the test if it did not reject with one. */
 export async function errorOf(p: Promise<unknown>): Promise<Error> {
   const e = await p.catch((x: unknown) => x);
   expect(e).toBeInstanceOf(Error);

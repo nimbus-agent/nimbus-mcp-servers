@@ -231,19 +231,27 @@ describe("sonarqube_issue_transition (standalone mode)", () => {
     expect(stub.calls.every((c) => !c.url.includes("evil.test"))).toBe(true);
   });
 
-  it("sends nothing from capturePreState on a plain-http, non-loopback base", async () => {
+  it("refuses a plain-http, non-loopback base before any prompt or request", async () => {
     const stub = serve(JSON.stringify({ issues: [ISSUE] }));
+    let s: ReturnType<typeof captureStandaloneTools> | undefined;
+    await withEnv(SCOPE, () => {
+      s = captureStandaloneTools(registerSonarqubeTools, { elicitation: true });
+    });
     await cloud(
       async () => {
-        await expect(
-          approvedStandaloneWrite(registerSonarqubeTools, SCOPE, "sonarqube_issue_transition", {
+        expect(
+          await s?.tools.callJson("sonarqube_issue_transition", {
             issueKey: "AX1",
             transition: "accept",
           }),
-        ).rejects.toThrow(/https/);
+        ).toMatchObject({
+          ok: false,
+          error: expect.stringContaining("must be https"),
+        });
       },
       { SONARQUBE_URL: "http://sonar.internal.example" },
     );
+    expect(s?.prompts).toEqual([]);
     expect(stub.calls).toEqual([]);
   });
 });

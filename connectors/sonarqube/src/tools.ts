@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
-import { createJsonGetter, envAuthHeaders, optionalBaseUrl } from "../../../shared/env-json-api.ts";
+import { createJsonGetter, envAuthHeaders } from "../../../shared/env-json-api.ts";
 import { matchesResult } from "../../../shared/mcp-search-tool.ts";
 import {
   createRegisterSimpleTool,
@@ -20,15 +20,14 @@ import {
   ISSUE_TRANSITION_DESCRIPTION,
   issueTransitionArgs,
   issueTransitionConfig,
-  SONAR_DEFAULT_API,
+  sonarBase,
 } from "./triage.ts";
 
-const DEFAULT_API = SONAR_DEFAULT_API;
 const ISSUE_TYPES = ["BUG", "VULNERABILITY", "CODE_SMELL"] as const;
 const OPEN_STATUSES = ["OPEN", "CONFIRMED", "REOPENED"] as const;
 
 const sonarGet = createJsonGetter({
-  base: () => optionalBaseUrl("SONARQUBE_URL", DEFAULT_API),
+  base: sonarBase,
   label: "SonarQube",
   headers: envAuthHeaders({ env: "SONARQUBE_TOKEN" }),
 });
