@@ -38,6 +38,14 @@ import {
   makeRestToolRegistrar,
   makeRestWriteToolRegistrar,
 } from "../../../shared/rest-tool-kit.ts";
+import {
+  ISSUE_SEARCH_DEFAULT_PER_PAGE,
+  ISSUE_SEARCH_MAX_PER_PAGE,
+  ISSUE_SEARCH_TEXT_MAX,
+  issueSearchFields,
+  issueSearchPath,
+  projectIssueSearch,
+} from "./issue-search.ts";
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
 export const GITHUB_TOOL_NAMES = [
@@ -48,6 +56,7 @@ export const GITHUB_TOOL_NAMES = [
   "github_pr_merge",
   "github_pr_close",
   "github_issue_list",
+  "github_issue_search",
   "github_issue_get",
   "github_issue_create",
   "github_issue_comment_create",
@@ -276,6 +285,18 @@ export function registerGithubTools(
     "List issues for a repository.",
     githubStateListSchema,
     stateListPath("issues"),
+  );
+
+  reg(
+    "github_issue_search",
+    `Search one repository's issues (never pull requests) for a text, most recently updated first: {total_count, incomplete_results, items:[{number, title, state, html_url, created_at, updated_at, comments, labels:[name]}]}, no issue bodies. text is 1 to ${String(ISSUE_SEARCH_TEXT_MAX)} characters and is always searched as one quoted phrase, so a search qualifier inside it is literal text; a double quote, backslash, control or format character is refused. state is open (default), closed or all; perPage 1 to ${String(ISSUE_SEARCH_MAX_PER_PAGE)} (default ${String(ISSUE_SEARCH_DEFAULT_PER_PAGE)}). Uses GitHub's Search API, whose rate limit is lower and separate.`,
+    repoSlugArgs.extend(issueSearchFields),
+    async (parsed) => {
+      const token = requireProcessEnv("GITHUB_PAT");
+      const res = await ghFetch(token, issueSearchPath(parsed));
+      if (!res.ok) return mcpJsonResultIfOk("GitHub", res);
+      return jsonResult(projectIssueSearch(res.json));
+    },
   );
 
   const githubIssueGetSchema = repoSlugArgs.extend({
