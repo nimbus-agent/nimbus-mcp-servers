@@ -71,6 +71,7 @@ import { registerOutlookTools } from "../connectors/outlook/src/tools.ts";
 import { registerPagerdutyTools } from "../connectors/pagerduty/src/tools.ts";
 import { registerPowerBiTools } from "../connectors/powerbi/src/server.ts";
 import { registerProtonmailTools } from "../connectors/protonmail/src/tools.ts";
+import { registerSemgrepTools } from "../connectors/semgrep/src/tools.ts";
 import { registerSlackTools } from "../connectors/slack/src/tools.ts";
 import { registerSnowflakeTools } from "../connectors/snowflake/src/server.ts";
 import { registerSplitTools } from "../connectors/split/src/tools.ts";
@@ -857,6 +858,19 @@ const WRITES: Readonly<
       ],
       ["slack_message_post", "slack.message.post", { channel: "C123" }, "channel:C123"],
       ["slack_message_post_dm", "slack.message.post", { user_ids: "U123" }, "user:U123"],
+    ],
+  },
+  semgrep: {
+    register: registerSemgrepTools,
+    // A leading-zero string: the scope target is the normalized id. `state` is named because
+    // `fixtureFor` would pick the first enum value, which is valid here, but this keeps it explicit.
+    cases: [
+      [
+        "semgrep_finding_triage",
+        "semgrep.finding.triage",
+        { findingId: "00102", state: "reviewing" },
+        "finding:102",
+      ],
     ],
   },
   snowflake: {

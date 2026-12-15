@@ -165,6 +165,8 @@ const ARG_OVERRIDES = new Map<string, Record<string, unknown>>([
   // Jira's transition id is a numeric string (`/^\d+$/`), which no generic string satisfies; the
   // assign tool's issue key is `ENG-7` or a numeric id, and its account id a Jira account id.
   ["jira", { transitionId: "31", issueKey: "ENG-7", accountId: "5b10a2844c20165700ede21g" }],
+  // Semgrep's finding id is a union (a number or a string of digits), which no generic value satisfies.
+  ["semgrep", { findingId: 102 }],
   // Discord channel ids are snowflakes (17-20 digits).
   ["discord", { channelId: "123456789012345678" }],
   // LaunchDarkly rollout weights are a list of objects that must total exactly 100 percent.

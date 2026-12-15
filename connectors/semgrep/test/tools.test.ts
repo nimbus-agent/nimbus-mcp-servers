@@ -7,6 +7,7 @@ import {
   stubFetch,
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
+import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerSemgrepTools, SEMGREP_TOOL_NAMES } from "../src/tools.ts";
 
 const API = "https://semgrep.dev/api/v1";
@@ -45,12 +46,15 @@ function configured(fn: () => Promise<void>): Promise<void> {
 }
 
 beforeEach(() => {
+  resetConnectorModeForTests();
+  setConnectorMode("gateway");
   tools = captureTools(registerSemgrepTools);
 });
 
 afterEach(() => {
   http?.restore();
   http = undefined;
+  resetConnectorModeForTests();
 });
 
 /** The query parameters of the one request a tool made. */
@@ -59,8 +63,8 @@ function params(stub: FetchStub): Record<string, string> {
 }
 
 describe("semgrep tools", () => {
-  it("registers exactly SEMGREP_TOOL_NAMES", () => {
-    expect(tools.names()).toEqual([...SEMGREP_TOOL_NAMES]);
+  it("registers exactly SEMGREP_TOOL_NAMES, in order", () => {
+    expect(tools.registrationOrder()).toEqual([...SEMGREP_TOOL_NAMES]);
   });
 
   it("list without filters returns the deployments, with no slug needed", async () => {
@@ -118,25 +122,87 @@ describe("semgrep tools", () => {
     expect(stub.calls).toEqual([]);
   });
 
-  it("get asks for one finding by id and returns it", async () => {
-    const stub = serve(JSON.stringify({ findings: [FINDINGS.findings[1]] }));
-    await configured(async () => {
-      expect(await tools.callJson("semgrep_get", { findingId: "102" })).toEqual(
-        FINDINGS.findings[1],
+  describe("get", () => {
+    /** A page of `n` findings with ids starting at `from`. */
+    const page = (from: number, n: number): string =>
+      JSON.stringify({ findings: Array.from({ length: n }, (_, i) => ({ id: from + i })) });
+
+    it("finds the finding on page 2, not findings[0], and asks for no ids", async () => {
+      const stub = serve((req) => {
+        const p = Number(new URL(req.url).searchParams.get("page"));
+        if (p === 2) return page(6000, 3000);
+        return page(p * 3000, 3000);
+      });
+      await configured(async () => {
+        expect(await tools.callJson("semgrep_get", { findingId: 6100 })).toEqual({ id: 6100 });
+      });
+      expect(stub.calls.map((c) => new URL(c.url).searchParams.get("page"))).toEqual([
+        "0",
+        "1",
+        "2",
+      ]);
+      const q = Object.fromEntries(new URL(stub.calls[0]?.url ?? "").searchParams);
+      expect(q).toEqual({ issue_type: "sast", page_size: "3000", page: "0" });
+      expect(new URL(stub.calls[0]?.url ?? "").pathname).toBe(
+        "/api/v1/deployments/acme%20corp/findings",
       );
     });
-    expect(params(stub)).toEqual({ ids: "102", page_size: "1" });
-  });
 
-  it("get throws when the deployment holds no such finding", async () => {
-    for (const reply of ['{"findings":[]}', "{}", "null"]) {
-      serve(reply);
+    it("carries issue_type, and a short page ends the search", async () => {
+      const stub = serve((req) =>
+        new URL(req.url).searchParams.get("page") === "0" ? page(1, 3000) : page(3001, 5),
+      );
       await configured(async () => {
-        await expect(tools.call("semgrep_get", { findingId: "999" })).rejects.toThrow(
-          "Semgrep: finding 999 not found",
+        await expect(
+          tools.call("semgrep_get", { findingId: "99999", issue_type: "sca" }),
+        ).rejects.toThrow("finding 99999 not found in the first 30000 findings");
+      });
+      expect(stub.calls).toHaveLength(2);
+      expect(new URL(stub.calls[1]?.url ?? "").searchParams.get("issue_type")).toBe("sca");
+    });
+
+    it("throws the stated bound after 10 full pages", async () => {
+      const stub = serve((req) =>
+        page(Number(new URL(req.url).searchParams.get("page")) * 3000, 3000),
+      );
+      await configured(async () => {
+        await expect(tools.call("semgrep_get", { findingId: 29_999_999 })).rejects.toThrow(
+          "finding 29999999 not found in the first 30000 findings",
         );
       });
-    }
+      expect(stub.calls).toHaveLength(10);
+    });
+
+    it("throws not-found for an empty answer", async () => {
+      for (const reply of ['{"findings":[]}', "{}", "null"]) {
+        serve(reply);
+        await configured(async () => {
+          await expect(tools.call("semgrep_get", { findingId: "999" })).rejects.toThrow(
+            "finding 999 not found",
+          );
+        });
+      }
+    });
+
+    it("refuses an id that is not a positive safe integer, sending nothing", async () => {
+      const stub = serve("{}");
+      await configured(async () => {
+        for (const findingId of [0, -1, 2 ** 53, 1.5, "9007199254740993", "abc", "1.5", "", "-3"]) {
+          await expect(tools.call("semgrep_get", { findingId })).rejects.toThrow();
+        }
+      });
+      expect(stub.calls).toEqual([]);
+    });
+
+    it("normalizes a digit string: '00102' reads id 102", async () => {
+      serve(JSON.stringify({ findings: [{ id: 101 }, { id: 102, marker: "right" }] }));
+      await configured(async () => {
+        expect(await tools.callJson("semgrep_get", { findingId: "00102" })).toEqual({
+          id: 102,
+          marker: "right",
+        });
+      });
+    });
   });
 
   it("search matches open findings by rule, message, path and repository", async () => {
