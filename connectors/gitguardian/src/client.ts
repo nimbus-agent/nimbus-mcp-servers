@@ -171,15 +171,17 @@ async function get(
   return { text: await res.text(), link: res.headers.get("link"), base: base.url };
 }
 
-function malformed(): Error {
-  return new Error(`${LABEL}: malformed response`);
+function malformed(applied = false): Error {
+  return new Error(
+    `${LABEL}: malformed response${applied ? " (the change may have been applied)" : ""}`,
+  );
 }
 
-function parseJson(text: string): unknown {
+function parseJson(text: string, applied = false): unknown {
   try {
     return JSON.parse(text) as unknown;
   } catch {
-    throw malformed();
+    throw malformed(applied);
   }
 }
 
@@ -216,9 +218,13 @@ const WRITE_MEANINGS: Meanings = {
  * `resolveBase()`, https (or loopback http) only, and a redirect on the POST is refused, never
  * followed. A `Plain` body is sent as JSON with its Content-Type; `null` sends no body and no
  * Content-Type. A non-2xx answer throws {@link GitguardianHttpError} with the body cancelled
- * unread; a 2xx that is not a plain object is "malformed response".
+ * unread; a 2xx that is not a plain object is "malformed response" (with `applied`, it adds that the change may have been applied).
  */
-export async function postObject(path: string, body: Plain | null): Promise<Plain> {
+export async function postObject(
+  path: string,
+  body: Plain | null,
+  opts: { readonly applied?: boolean } = {},
+): Promise<Plain> {
   const base = resolveBase();
   const res = await guardedFetch(
     LABEL,
@@ -232,7 +238,8 @@ export async function postObject(path: string, body: Plain | null): Promise<Plai
     { requireSecureBase: true },
   );
   if (!res.ok) failure(res, WRITE_MEANINGS);
-  const parsed = parseJson(await res.text());
-  if (!isPlainObject(parsed)) throw malformed();
+  const applied = opts.applied === true;
+  const parsed = parseJson(await res.text(), applied);
+  if (!isPlainObject(parsed)) throw malformed(applied);
   return parsed;
 }

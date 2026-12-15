@@ -138,6 +138,49 @@ describe("gitguardian_incident_set_status (standalone)", () => {
     expect(JSON.stringify(pre)).not.toContain("PLANT-");
   });
 
+  it("records a mistyped status, secret_revoked and ignore_reason as null", async () => {
+    serve((req) =>
+      req.method === "POST"
+        ? JSON.stringify(after)
+        : JSON.stringify(
+            plantedIncident({ status: 5, secret_revoked: "PLANT-X", ignore_reason: { a: 1 } }),
+          ),
+    );
+    let written: Awaited<ReturnType<typeof approvedStandaloneWrite>> | undefined;
+    await configured(async () => {
+      written = await approvedStandaloneWrite(
+        registerGitguardianTools,
+        SCOPE,
+        "gitguardian_incident_set_status",
+        valid,
+      );
+    });
+    const pre = written?.audit.find((e) => e.outcome === "executed")?.detail["preState"];
+    expect(pre).toMatchObject({ status: null, secret_revoked: null, ignore_reason: null });
+    expect(JSON.stringify(pre)).not.toContain("PLANT-");
+  });
+
+  it("caps a status string at 64 characters in the pre-state", async () => {
+    serve((req) =>
+      req.method === "POST"
+        ? JSON.stringify(after)
+        : JSON.stringify(plantedIncident({ status: "S".repeat(100) })),
+    );
+    let written: Awaited<ReturnType<typeof approvedStandaloneWrite>> | undefined;
+    await configured(async () => {
+      written = await approvedStandaloneWrite(
+        registerGitguardianTools,
+        SCOPE,
+        "gitguardian_incident_set_status",
+        valid,
+      );
+    });
+    const pre = written?.audit.find((e) => e.outcome === "executed")?.detail["preState"] as {
+      status: string;
+    };
+    expect(pre.status).toBe("S".repeat(64));
+  });
+
   it("names the scopes in captureFailed when the pre-state read is a 403", async () => {
     serve((req) => (req.method === "GET" ? { status: 403, body: "{}" } : JSON.stringify(after)));
     let written: Awaited<ReturnType<typeof approvedStandaloneWrite>> | undefined;

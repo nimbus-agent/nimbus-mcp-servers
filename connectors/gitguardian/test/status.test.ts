@@ -237,29 +237,71 @@ describe("gitguardian_incident_set_status (gateway mode)", () => {
       });
       expect(stub.calls.every((c) => !c.url.includes("evil.test"))).toBe(true);
     }
-    http?.restore();
-    const original = globalThis.fetch;
-    let n = 0;
-    globalThis.fetch = (() => {
-      n += 1;
-      return n === 1
-        ? Promise.resolve(new Response(JSON.stringify(incidentAfter)))
-        : Promise.reject(new Error("socket hang up"));
-    }) as unknown as typeof fetch;
-    try {
-      await configured(async () => {
-        expect(
-          await tools.callJson("gitguardian_incident_set_status", {
-            id: 4242,
-            status: "RESOLVED",
-            secret_revoked: true,
-            note: "n",
-          }),
-        ).toMatchObject({ note: "failed: request" });
-      });
-    } finally {
-      globalThis.fetch = original;
+  });
+
+  it("reports a note that failed on a network error", async () => {
+    serve((req) => {
+      if (req.url.endsWith("/notes")) throw new Error("socket hang up");
+      return JSON.stringify(incidentAfter);
+    });
+    await configured(async () => {
+      expect(
+        await tools.callJson("gitguardian_incident_set_status", {
+          id: 4242,
+          status: "RESOLVED",
+          secret_revoked: true,
+          note: "n",
+        }),
+      ).toMatchObject({ ok: true, note: "failed: request" });
+    });
+  });
+
+  it("drops every secret-bearing field from the result", async () => {
+    serve(JSON.stringify(plantedIncident({ status: "RESOLVED" })));
+    let text = "";
+    await configured(async () => {
+      text = JSON.stringify(
+        await tools.callJson("gitguardian_incident_set_status", {
+          id: 4242,
+          status: "RESOLVED",
+          secret_revoked: true,
+        }),
+      );
+    });
+    expect(text).not.toContain("PLANT");
+    for (const key of [
+      "secret_hash",
+      "hmsl_hash",
+      "secret_id",
+      "share_url",
+      "matches",
+      "occurrences",
+    ]) {
+      expect(text).not.toContain(`"${key}"`);
     }
+  });
+
+  it("says a malformed 2xx status answer may have been applied; a GET stays plain", async () => {
+    for (const status of ["TRIGGERED", "RESOLVED", "IGNORED"]) {
+      serve(MARKER);
+      await configured(async () => {
+        const args =
+          status === "RESOLVED"
+            ? { status, secret_revoked: true }
+            : status === "IGNORED"
+              ? { status, ignore_reason: "invalid" }
+              : { status };
+        const e = await errorOf(call(args));
+        expect(e.message).toBe(
+          "GitGuardian: malformed response (the change may have been applied)",
+        );
+      });
+    }
+    serve(MARKER);
+    await configured(async () => {
+      const e = await errorOf(tools.call("gitguardian_get", { id: 4242 }));
+      expect(e.message).toBe("GitGuardian: malformed response");
+    });
   });
 
   it("does not post the note when the status call fails", async () => {
@@ -302,16 +344,6 @@ describe("gitguardian_incident_set_status (gateway mode)", () => {
       });
       expect(out.content[0]?.text).not.toContain(MARKER);
     });
-  });
-
-  it("calls a malformed 2xx status answer malformed, without quoting it", async () => {
-    for (const body of [MARKER, "[]", "null"]) {
-      serve(body);
-      await configured(async () => {
-        const e = await errorOf(call({ status: "TRIGGERED" }));
-        expect(e.message).toBe("GitGuardian: malformed response");
-      });
-    }
   });
 
   it("refuses every invalid combination with a specific message and no request", async () => {

@@ -14,6 +14,7 @@ import { baseRefusal, GitguardianHttpError, getObject, postObject } from "./clie
 import { shapeIncident } from "./shape.ts";
 
 const MAX_NOTE = 10_000;
+const MAX_STATE = 64;
 const INCIDENTS = "/incidents/secrets";
 
 export const IGNORE_REASONS = ["test_credential", "false_positive", "low_risk", "invalid"] as const;
@@ -50,6 +51,11 @@ function statusRefusal(p: Pick<SetStatusArgs, "status" | "secret_revoked" | "ign
   return undefined;
 }
 
+/** A string capped at 64 characters, or null: the audit pre-state never holds another type. */
+function capped(v: unknown): string | null {
+  return typeof v === "string" ? v.slice(0, MAX_STATE) : null;
+}
+
 export const setStatusConfig: WriteToolConfig<SetStatusArgs> = {
   mutates: "gitguardian.incident.set_status",
   recoverable: true,
@@ -63,9 +69,9 @@ export const setStatusConfig: WriteToolConfig<SetStatusArgs> = {
     );
     const assignee = raw["assignee_id"];
     return {
-      status: raw["status"],
-      secret_revoked: raw["secret_revoked"],
-      ignore_reason: raw["ignore_reason"],
+      status: capped(raw["status"]),
+      secret_revoked: typeof raw["secret_revoked"] === "boolean" ? raw["secret_revoked"] : null,
+      ignore_reason: capped(raw["ignore_reason"]),
       ...(typeof assignee === "number" && Number.isInteger(assignee)
         ? { assignee_id: assignee }
         : {}),
@@ -98,7 +104,9 @@ export async function handleSetStatus(p: SetStatusArgs): Promise<McpListResult> 
   const refusal = statusRefusal(p);
   if (refusal !== undefined) throw new Error(`${refusal}; nothing was sent`);
   const { action, body } = request(p);
-  const incident = shapeIncident(await postObject(`${INCIDENTS}/${String(p.id)}/${action}`, body));
+  const incident = shapeIncident(
+    await postObject(`${INCIDENTS}/${String(p.id)}/${action}`, body, { applied: true }),
+  );
   // The status change has happened; whatever becomes of the note, it is reported, never thrown.
   const note = p.note === undefined ? "none" : await postNote(p.id, p.note);
   return jsonResult({ ok: true, incident, note });

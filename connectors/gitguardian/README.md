@@ -42,7 +42,6 @@ followed, and the key is never sent to it.
 | `gitguardian_get` | One incident by integer id, without its occurrences. |
 | `gitguardian_occurrence_list` | The occurrences of one incident (`incident_id` required): source, commit, file path. `per_page`, `cursor`. Returns `{ occurrences, next_cursor }`. |
 | `gitguardian_search` | Substring match over the open incidents (status `TRIGGERED` and `ASSIGNED`, one page of up to 100 each, merged by id) on `incident_name` and the detector's display name. |
-
 | `gitguardian_incident_set_status` | **Write.** Resolve, ignore or reopen one incident (`id`), then optionally post a note. See below. |
 
 `next_cursor` is a cursor value read from the response's `Link: rel="next"` header, never a URL. It
@@ -93,8 +92,11 @@ Secret-derived fields are dropped by construction: `secret_hash`, `hmsl_hash`, `
 in an incident (use `gitguardian_occurrence_list`). The occurrence-content endpoint is not exposed.
 Strings are length-capped and a field of an unexpected type becomes `null`.
 
-An error carries the HTTP status (and, for a write, what a 403 or 409 means) only (`GitGuardian 401`, plus `rate limited` on 429), never the
-response body; a successful response of the wrong shape is `GitGuardian: malformed response`.
+An error carries the HTTP status only (`GitGuardian 401`, plus `rate limited` on 429), never the response
+body. A 403 on a write or on its pre-state read says the key needs the `incidents:write` scope (the
+pre-state read also names `incidents:read`), and a 409 on the status change says the incident is not in a
+state that allows it. A successful response of the wrong shape is `GitGuardian: malformed response`;
+on the status change it adds `(the change may have been applied)`.
 
 ## Known bound
 
