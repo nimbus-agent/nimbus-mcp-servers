@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.25.1...connectors-v0.26.0) (2026-12-15)
+
+
+### Features
+
+* **github:** github_issue_search, a repo-scoped issue search for a quoted text ([#154](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/154)) ([8791f20](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/8791f200b209f30f2c97797a02ed484e842d63e9))
+
 ## [0.25.1](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.25.0...connectors-v0.25.1) (2026-12-15)
 
 
