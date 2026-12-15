@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.1](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.25.0...connectors-v0.25.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **monte-carlo,bigeye:** call the vendors' documented list APIs ([#152](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/152)) ([b4c06c8](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/b4c06c8c0b5516d8c94fe2322988bb5be9bd4fcd))
+
 ## [0.25.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.24.0...connectors-v0.25.0) (2026-12-15)
 
 
