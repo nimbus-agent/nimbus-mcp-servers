@@ -188,10 +188,22 @@ describe("semgrep tools", () => {
       const stub = serve("{}");
       await configured(async () => {
         for (const findingId of [0, -1, 2 ** 53, 1.5, "9007199254740993", "abc", "1.5", "", "-3"]) {
-          await expect(tools.call("semgrep_get", { findingId })).rejects.toThrow();
+          // Zod's message is the issue list: the path and the refinement's own text.
+          await expect(tools.call("semgrep_get", { findingId })).rejects.toThrow(
+            /findingId must be a positive integer/,
+          );
         }
       });
       expect(stub.calls).toEqual([]);
+    });
+
+    it("reads id 102 for a 22-digit string of leading zeros", async () => {
+      serve(JSON.stringify({ findings: [{ id: 102, marker: "right" }] }));
+      await configured(async () => {
+        expect(
+          await tools.callJson("semgrep_get", { findingId: "0000000000000000000102" }),
+        ).toEqual({ id: 102, marker: "right" });
+      });
     });
 
     it("normalizes a digit string: '00102' reads id 102", async () => {

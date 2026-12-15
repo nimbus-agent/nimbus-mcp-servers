@@ -22,7 +22,7 @@ const FINDING = {
   triage_comment: "was here",
   rule_name: "not-captured",
 };
-const OK_REPLY = JSON.stringify({ num_triaged: 1, triaged_issues: [{ id: 102 }] });
+const OK_REPLY = JSON.stringify({ num_triaged: 1, triaged_issues: [102] });
 const MARKER = "SECRET-MARKER-9f3a";
 
 let http: FetchStub | undefined;
@@ -69,7 +69,7 @@ describe("semgrep_finding_triage (gateway mode)", () => {
           reason: "false_positive",
           note: "checked by hand",
         }),
-      ).toEqual({ ok: true, num_triaged: 1, triaged_issues: [{ id: 102 }] });
+      ).toEqual({ ok: true, num_triaged: 1, triaged_issues: [102] });
     });
     expect(`${stub.only.method} ${stub.only.url}`).toBe(`POST ${TRIAGE_URL}`);
     expect(stub.only.headers["authorization"]).toBe("Bearer sgp_test");
@@ -118,17 +118,17 @@ describe("semgrep_finding_triage (gateway mode)", () => {
   it("refuses ids, states, issue types and notes the API does not take", async () => {
     const stub = serve(OK_REPLY);
     await configured(async () => {
-      const bad: Record<string, unknown>[] = [
-        { findingId: 0, state: "ignored" },
-        { findingId: "abc", state: "ignored" },
-        { findingId: 102, state: "provisionally_ignored" },
-        { findingId: 102, state: "ignored", issue_type: "secrets" },
-        { findingId: 102, state: "ignored", note: "" },
-        { findingId: 102, state: "ignored", note: "x".repeat(3001) },
-        { findingId: 102, state: "ignored", reason: "other" },
+      const bad: ReadonlyArray<readonly [Record<string, unknown>, RegExp]> = [
+        [{ findingId: 0, state: "ignored" }, /findingId must be a positive integer/],
+        [{ findingId: "abc", state: "ignored" }, /findingId must be a positive integer/],
+        [{ findingId: 102, state: "provisionally_ignored" }, /"state"/],
+        [{ findingId: 102, state: "ignored", issue_type: "secrets" }, /"issue_type"/],
+        [{ findingId: 102, state: "ignored", note: "" }, /"note"/],
+        [{ findingId: 102, state: "ignored", note: "x".repeat(3001) }, /"note"/],
+        [{ findingId: 102, state: "ignored", reason: "other" }, /"reason"/],
       ];
-      for (const args of bad) {
-        await expect(tools.call("semgrep_finding_triage", args)).rejects.toThrow();
+      for (const [args, message] of bad) {
+        await expect(tools.call("semgrep_finding_triage", args)).rejects.toThrow(message);
       }
     });
     expect(stub.calls).toEqual([]);
@@ -170,6 +170,36 @@ describe("semgrep_finding_triage (gateway mode)", () => {
     }
   });
 
+  it("cancels a non-2xx body without reading it", async () => {
+    let cancelled = false;
+    // highWaterMark 0: nothing is pulled until something reads.
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull() {
+          throw new Error("the error body was read");
+        },
+        cancel() {
+          cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    http?.restore();
+    const original = globalThis.fetch;
+    globalThis.fetch = (() =>
+      Promise.resolve(new Response(body, { status: 500 }))) as unknown as typeof fetch;
+    try {
+      await configured(async () => {
+        await expect(
+          tools.call("semgrep_finding_triage", { findingId: 102, state: "ignored" }),
+        ).rejects.toThrow("Semgrep 500");
+      });
+    } finally {
+      globalThis.fetch = original;
+    }
+    expect(cancelled).toBe(true);
+  });
+
   it("says a 403 needs Web API access", async () => {
     serve({ status: 403, body: "no" });
     await configured(async () => {
@@ -180,7 +210,20 @@ describe("semgrep_finding_triage (gateway mode)", () => {
   });
 
   it("calls a 2xx that is not the expected shape malformed, without quoting it", async () => {
-    for (const body of [MARKER, `{"x":"${MARKER}"}`, `{"num_triaged":"1"}`, "null", "[]"]) {
+    const bodies = [
+      MARKER,
+      `{"x":"${MARKER}"}`,
+      `{"num_triaged":"1"}`,
+      "null",
+      "[]",
+      // triaged_issues missing, a negative or fractional count, a non-integer element.
+      `{"num_triaged":1}`,
+      `{"num_triaged":-1,"triaged_issues":[]}`,
+      `{"num_triaged":1.5,"triaged_issues":[]}`,
+      `{"num_triaged":1,"triaged_issues":["${MARKER}"]}`,
+      `{"num_triaged":1,"triaged_issues":[1.5]}`,
+    ];
+    for (const body of bodies) {
       serve(body);
       await configured(async () => {
         const err = await tools

@@ -35,7 +35,7 @@ export class SemgrepHttpError extends Error {
   }
 }
 
-const triageArgs = z.object({
+export const triageArgs = z.object({
   findingId: findingIdSchema,
   issue_type: z.enum(ISSUE_TYPES).default("sast"),
   state: z.enum(STATES),
@@ -55,7 +55,7 @@ function triageRefusal(p: Pick<TriageArgs, "state" | "reason">): string | undefi
 
 interface TriageAnswer {
   readonly num_triaged: number;
-  readonly triaged_issues: unknown[];
+  readonly triaged_issues: number[];
 }
 
 /** The 2xx body as `{ num_triaged, triaged_issues }`, or a "malformed response" that quotes nothing. */
@@ -67,16 +67,18 @@ function parseAnswer(text: string): TriageAnswer {
     throw new Error("Semgrep: malformed response");
   }
   const body = root as { num_triaged?: unknown; triaged_issues?: unknown } | null;
-  const issues = body?.triaged_issues ?? [];
+  if (body === null || typeof body !== "object") throw new Error("Semgrep: malformed response");
+  const { num_triaged: count, triaged_issues: issues } = body;
   if (
-    body === null ||
-    typeof body !== "object" ||
-    typeof body.num_triaged !== "number" ||
-    !Array.isArray(issues)
+    typeof count !== "number" ||
+    !Number.isInteger(count) ||
+    count < 0 ||
+    !Array.isArray(issues) ||
+    !issues.every((i) => typeof i === "number" && Number.isInteger(i))
   ) {
     throw new Error("Semgrep: malformed response");
   }
-  return { num_triaged: body.num_triaged, triaged_issues: issues };
+  return { num_triaged: count, triaged_issues: issues };
 }
 
 /** `POST /deployments/{slug}/triage` through guardedFetch: https only, a redirect refused. */
@@ -119,8 +121,6 @@ export const triageConfig: WriteToolConfig<TriageArgs> = {
   },
   scopeTargetOf: (p) => ({ kind: "finding", value: String(findingIdOf(p.findingId)) }),
 };
-
-export { triageArgs };
 
 export async function handleTriage(p: TriageArgs): Promise<McpListResult> {
   const refusal = triageRefusal(p);
