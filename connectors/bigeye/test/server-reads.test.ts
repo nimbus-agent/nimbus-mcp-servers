@@ -10,13 +10,74 @@ import {
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerBigeyeTools } from "../src/server.ts";
 
+/**
+ * Issues shaped as the documented `Issue` schema (docs.bigeye.com, IssueService_GetIssues):
+ * `id` is an int32, `currentStatus` an `IssueStatus`, `openedTimeSeconds` an int64 string, and
+ * the monitored table is in `metricMetadata { schemaName, datasetName }`.
+ */
 const ISSUES = [
-  { id: "is-1", title: "Freshness: orders", description: "orders table is 6h stale" },
-  { id: 42, title: "Null rate: customers.email", description: "null rate above 5%" },
+  {
+    id: 41,
+    name: "Freshness: orders",
+    summary: "orders table is 6h stale",
+    description: "Hours since last load exceeded the threshold",
+    currentStatus: "ISSUE_STATUS_NEW",
+    priority: "ISSUE_PRIORITY_HIGH",
+    openedTimeSeconds: "1765800000",
+    metricMetadata: { schemaName: "ANALYTICS.PROD", datasetName: "ORDERS", warehouseName: "SF" },
+  },
+  {
+    id: 42,
+    name: "Null rate: customers.email",
+    currentStatus: "ISSUE_STATUS_ACKNOWLEDGED",
+    metricMetadata: { datasetName: "CUSTOMERS" },
+  },
+  { id: 43, name: "No metric metadata" },
   // Rows a misbehaving API could return: none has a usable id.
-  { id: { nested: true }, title: "weird" },
+  { id: "not-an-int", name: "weird" },
+  { name: "no id" },
   ["not", "a", "row"],
   null,
+];
+
+/** What the connector emits for the first three: the output contract the gateway's mapper reads. */
+const MAPPED = [
+  {
+    issueId: "41",
+    name: "Freshness: orders",
+    summary: "orders table is 6h stale",
+    description: "Hours since last load exceeded the threshold",
+    status: "ISSUE_STATUS_NEW",
+    priority: "ISSUE_PRIORITY_HIGH",
+    openedTimeSeconds: "1765800000",
+    monitoredTable: "ANALYTICS.PROD.ORDERS",
+    slaStatus: null,
+    anomaly: null,
+  },
+  {
+    issueId: "42",
+    name: "Null rate: customers.email",
+    summary: null,
+    description: null,
+    status: "ISSUE_STATUS_ACKNOWLEDGED",
+    priority: null,
+    openedTimeSeconds: null,
+    monitoredTable: "CUSTOMERS",
+    slaStatus: null,
+    anomaly: null,
+  },
+  {
+    issueId: "43",
+    name: "No metric metadata",
+    summary: null,
+    description: null,
+    status: null,
+    priority: null,
+    openedTimeSeconds: null,
+    monitoredTable: null,
+    slaStatus: null,
+    anomaly: null,
+  },
 ];
 
 let tools: CapturedTools;
@@ -46,63 +107,78 @@ afterEach(() => {
 });
 
 describe("bigeye reads", () => {
-  it("get finds an issue by string id, and by numeric id compared as a string", async () => {
-    const stub = serve(JSON.stringify(ISSUES));
+  it("list maps each documented Issue onto the shape the gateway reads, dropping id-less rows", async () => {
+    serve(JSON.stringify({ issue: ISSUES, paginationInfo: {} }));
     await configured(async () => {
-      expect(await tools.callJson("bigeye_get", { id: "is-1" })).toEqual(ISSUES[0]);
-      expect(await tools.callJson("bigeye_get", { id: "42" })).toEqual(ISSUES[1]);
+      expect(await tools.callJson("bigeye_list", {})).toEqual({ items: MAPPED, nextCursor: null });
+    });
+  });
+
+  it("get reads GET /api/v1/issues/{issueId} with apikey auth and returns the issue mapped", async () => {
+    const stub = serve(JSON.stringify({ issue: [ISSUES[1]] }));
+    await configured(async () => {
+      expect(await tools.callJson("bigeye_get", { id: "42" })).toEqual(MAPPED[1]);
     });
     // One trailing slash is dropped from the base, never doubled into the path.
-    expect(stub.calls[0]?.url).toBe("https://bigeye.example.com/api/v1/issues?limit=500&offset=0");
-    expect(stub.calls[0]?.headers["authorization"]).toBe("Bearer bk");
+    expect(`${stub.only.method} ${stub.only.url}`).toBe(
+      "GET https://bigeye.example.com/api/v1/issues/42",
+    );
+    expect(stub.only.headers["authorization"]).toBe("apikey bk");
   });
 
-  it("get throws for an id no row carries", async () => {
-    serve(JSON.stringify(ISSUES));
-    await configured(async () => {
-      await expect(tools.call("bigeye_get", { id: "is-404" })).rejects.toThrow(
-        "Bigeye issue not found: is-404",
-      );
-    });
-  });
-
-  it("reads the issues out of an { issues } or { data } envelope as well as a bare array", async () => {
-    for (const body of [{ issues: ISSUES }, { data: ISSUES }]) {
-      serve(JSON.stringify(body));
+  it("get names an issue the API answers 404 or an empty list for", async () => {
+    for (const reply of [{ status: 404, body: "not found" }, '{"issue":[]}', "null"]) {
+      serve(reply);
       await configured(async () => {
-        expect(await tools.callJson("bigeye_get", { id: "is-1" })).toEqual(ISSUES[0]);
+        await expect(tools.call("bigeye_get", { id: "404" })).rejects.toThrow(
+          "Bigeye issue not found: 404",
+        );
       });
     }
   });
 
-  it("treats an answer with no recognisable list as no issues", async () => {
-    for (const body of ['{"items":[]}', "null", '"text"']) {
+  it("get refuses an id that is not an int32 without asking the API", async () => {
+    const stub = serve("{}");
+    await configured(async () => {
+      for (const id of ["is-1", "1/../2", "99999999999"]) {
+        await expect(tools.call("bigeye_get", { id })).rejects.toThrow(
+          `Bigeye issue not found: ${id}`,
+        );
+      }
+    });
+    expect(stub.calls).toEqual([]);
+  });
+
+  it("search asks POST /api/v1/issues/fetch for one page of 500 and matches name, summary, description", async () => {
+    const stub = serve(JSON.stringify({ issue: ISSUES }));
+    await configured(async () => {
+      expect(await tools.callJson("bigeye_search", { query: "STALE" })).toEqual({
+        matches: [MAPPED[0]],
+      });
+      expect(await tools.callJson("bigeye_search", { query: "customers.email" })).toEqual({
+        matches: [MAPPED[1]],
+      });
+    });
+    expect(stub.calls[0]?.url).toBe("https://bigeye.example.com/api/v1/issues/fetch");
+    expect(JSON.parse(stub.calls[0]?.body ?? "null")).toEqual({ pageSize: 500 });
+  });
+
+  it("treats an answer with no issue list as no issues", async () => {
+    for (const body of ['{"items":[]}', "null", '"text"', '{"issue":"x"}']) {
       serve(body);
       await configured(async () => {
-        await expect(tools.call("bigeye_get", { id: "is-1" })).rejects.toThrow(
-          "Bigeye issue not found: is-1",
-        );
         expect(await tools.callJson("bigeye_search", { query: "orders" })).toEqual({ matches: [] });
       });
     }
-  });
-
-  it("search matches issues by title and description", async () => {
-    serve(JSON.stringify({ issues: ISSUES }));
-    await configured(async () => {
-      expect(await tools.callJson("bigeye_search", { query: "STALE" })).toEqual({
-        matches: [ISSUES[0]],
-      });
-      expect(await tools.callJson("bigeye_search", { query: "customers.email" })).toEqual({
-        matches: [ISSUES[1]],
-      });
-    });
   });
 
   it("surfaces a failed read with its status and body", async () => {
     serve({ status: 502, body: "Bad Gateway" });
     await configured(async () => {
       await expect(tools.call("bigeye_search", { query: "x" })).rejects.toThrow(
+        "Bigeye 502: Bad Gateway",
+      );
+      await expect(tools.call("bigeye_get", { id: "1" })).rejects.toThrow(
         "Bigeye 502: Bad Gateway",
       );
     });

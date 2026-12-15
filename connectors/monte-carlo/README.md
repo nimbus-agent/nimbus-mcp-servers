@@ -32,11 +32,27 @@ The API key pair is available from the Monte Carlo UI under **Settings → API**
 The gateway injects `MONTECARLO_API_ID` and `MONTECARLO_API_TOKEN` at spawn
 time; the connector itself never touches the vault.
 
+The connector reads alerts with the GraphQL query `getAlerts`, the documented
+replacement for the deprecated `getIncidents`
+([API reference](https://apidocs.getmontecarlo.com/#query-getAlerts)). That
+query needs a time range within two months, so `montecarlo_list` and
+`montecarlo_search` cover alerts **updated in the last 59 days**. Each alert is
+emitted in the incident shape the gateway reads:
+
+| Emitted field | From the documented `Alert` field |
+| --- | --- |
+| `incidentId` | `id` (UUID, the id in `https://getmontecarlo.com/alerts/<id>`) |
+| `title` | `title` |
+| `status` | `status` (`AlertStatus`) |
+| `severity` | `severity` |
+| `firstSeenAt` | `createdTime` |
+| `monitoredTable` | `tables[0].tableId` (first that names one), else `null` |
+| `url` | `url` |
+
 The gateway-side syncable
-(`packages/gateway/src/connectors/monte-carlo-sync.ts`) posts one GraphQL
-query (`getIncidents`) to `api.getmontecarlo.com/graphql`, then upserts each
-incident as a `data_quality_test` item with metadata
-`{ monitoredDataModelKeys, status, severity, firstSeenAt }`.
+(`packages/gateway/src/connectors/monte-carlo-sync.ts`) drains
+`montecarlo_list`, then upserts each incident as a `data_quality_test` item
+with metadata `{ monitoredDataModelKeys, status, severity, firstSeenAt }`.
 
 Vault keys:
 
@@ -49,9 +65,9 @@ Tools exposed:
 
 | Tool | Purpose |
 | --- | --- |
-| `montecarlo_list` | List incidents; optional `cursor` and `limit` (default 200, max 500); returns `{ items, nextCursor }`. |
-| `montecarlo_get` | Fetch one incident by id. |
-| `montecarlo_search` | Substring search across incidents (id, status, severity, table). |
+| `montecarlo_list` | List incidents updated in the last 59 days; optional `cursor` and `limit` (default 200, max 500); returns `{ items, nextCursor }`. |
+| `montecarlo_get` | Fetch one incident by its alert UUID (`getAlerts(ids: …)`). |
+| `montecarlo_search` | Substring search across the first 500 incidents updated in the last 59 days (id, status, severity, table). |
 | `montecarlo_incident_acknowledge` | Acknowledge a Monte Carlo incident. HITL-gated. |
 | `montecarlo_incident_resolve` | Resolve a Monte Carlo incident. HITL-gated. |
 

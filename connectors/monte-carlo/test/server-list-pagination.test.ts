@@ -1,126 +1,127 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
+import {
+  type CapturedTools,
+  captureTools,
+  type FetchStub,
+  type RecordedRequest,
+  stubFetch,
+  withEnv,
+} from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
-import type { McpListResult, ZodObjectSchema } from "../../../shared/mcp-tool-kit.ts";
 import { registerMonteCarloTools } from "../src/server.ts";
 
 // These cases assert the TOOL SURFACE, not the consent gate. Gateway mode is the shape they were
 // written against: the connector registers everything and executor.ts (I2) is the gate. Reset on
 // BOTH sides — bun test runs many files in ONE process.
+let tools: CapturedTools;
+let http: FetchStub | undefined;
+
+const NOW = new Date("2026-12-15T12:00:00.000Z");
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 beforeEach(() => {
   resetConnectorModeForTests();
   setConnectorMode("gateway");
+  tools = captureTools(registerMonteCarloTools);
+  setSystemTime(NOW);
 });
 afterEach(() => {
+  http?.restore();
+  http = undefined;
+  setSystemTime();
   resetConnectorModeForTests();
 });
 
-/**
- * Minimal server for the consent kit. In gateway mode it never reads the capability surface, but
- * it DOES register through `registerTool` — so this records into the same sink the read registrar
- * fills, or the connector's write tools would vanish from the captured surface.
- */
-function consentFakeServer(sink: (name: string, handler: unknown) => void): never {
-  return {
-    server: { getClientCapabilities: () => undefined },
-    registerTool: (name: string, _cfg: unknown, handler: unknown) => {
-      sink(name, handler);
-      return { disable: () => undefined };
-    },
-    sendToolListChanged: () => undefined,
-    sendLoggingMessage: () => Promise.resolve(),
-  } as unknown as never;
+interface GraphqlBody {
+  readonly query: string;
+  readonly variables: Record<string, unknown>;
 }
 
-type Handler = (args: unknown) => Promise<McpListResult>;
-
-function captureTools(): Map<string, Handler> {
-  const tools = new Map<string, Handler>();
-  registerMonteCarloTools(
-    <T>(
-      name: string,
-      _desc: string,
-      _schema: ZodObjectSchema<T>,
-      handler: (args: T) => Promise<McpListResult>,
-    ) => {
-      tools.set(name, handler as Handler);
-    },
-    consentFakeServer((n, h) => tools.set(n, h as Handler)),
-  );
-  return tools;
+function bodyOf(req: RecordedRequest | undefined): GraphqlBody {
+  return JSON.parse(req?.body ?? "null") as GraphqlBody;
 }
 
-function tool(tools: Map<string, Handler>, name: string): Handler {
-  const handler = tools.get(name);
-  if (handler === undefined) throw new Error(`tool not registered: ${name}`);
-  return handler;
-}
-
-function parsePayload(res: McpListResult): { items: unknown[]; nextCursor: string | null } {
-  return JSON.parse((res.content[0] as { text: string }).text) as {
-    items: unknown[];
-    nextCursor: string | null;
-  };
-}
-
-function incidentsPage(
-  ids: string[],
+/** A `getAlerts` page holding alerts with these ids. */
+function alertsPage(
+  ids: readonly string[],
   pageInfo: { hasNextPage: boolean; endCursor: string | null },
 ): string {
   return JSON.stringify({
-    data: {
-      getIncidents: {
-        edges: ids.map((id) => ({ node: { incidentId: id } })),
-        pageInfo,
-      },
-    },
+    data: { getAlerts: { edges: ids.map((id) => ({ cursor: id, node: { id } })), pageInfo } },
   });
 }
 
-describe("montecarlo_list relay pagination", () => {
-  const origFetch = globalThis.fetch;
-  let afterVars: Array<string | null> = [];
+function configured(fn: () => Promise<void>): Promise<void> {
+  return withEnv({ MONTECARLO_API_ID: "id", MONTECARLO_API_TOKEN: "token" }, fn);
+}
 
-  beforeEach(() => {
-    afterVars = [];
-    process.env["MONTECARLO_API_ID"] = "id";
-    process.env["MONTECARLO_API_TOKEN"] = "token";
+async function list(args: unknown): Promise<{ items: unknown[]; nextCursor: string | null }> {
+  let out: unknown;
+  await configured(async () => {
+    out = await tools.callJson("montecarlo_list", args);
   });
-  afterEach(() => {
-    globalThis.fetch = origFetch;
-  });
+  return out as { items: unknown[]; nextCursor: string | null };
+}
 
-  function installFetch(
-    page: (after: string | null) => {
-      ids: string[];
-      hasNextPage: boolean;
-      endCursor: string | null;
-    },
-  ): void {
-    globalThis.fetch = (async (_url: string, init: { body: string }) => {
-      const body = JSON.parse(init.body) as { variables?: { after?: string | null } };
-      const after = body.variables?.after ?? null;
-      afterVars.push(after);
-      const { ids, hasNextPage, endCursor } = page(after);
-      return new Response(incidentsPage(ids, { hasNextPage, endCursor }), { status: 200 });
-    }) as unknown as typeof fetch;
-  }
+const WINDOW = {
+  after: new Date(NOW.getTime() - 59 * DAY_MS).toISOString(),
+  before: NOW.toISOString(),
+};
 
-  it("threads the after cursor and advances nextCursor while hasNextPage", async () => {
-    installFetch(() => ({ ids: ["i1", "i2"], hasNextPage: true, endCursor: "c2" }));
-    const tools = captureTools();
-    const out = parsePayload(await tool(tools, "montecarlo_list")({ limit: 2, cursor: null }));
-
-    expect(out.items).toHaveLength(2);
-    expect(out.nextCursor).toBe("c2");
-    expect(afterVars[0]).toBeNull(); // first page → no after
+describe("montecarlo_list asks getAlerts, the documented replacement for getIncidents", () => {
+  it("queries getAlerts (never the deprecated getIncidents) for the fields the gateway maps", async () => {
+    http = stubFetch(alertsPage(["a"], { hasNextPage: false, endCursor: null }));
+    await list({ limit: 2, cursor: null });
+    const { query } = bodyOf(http.only);
+    expect(query).toContain("getAlerts(");
+    expect(query).not.toContain("getIncidents");
+    // The documented `Alert` fields: https://apidocs.getmontecarlo.com/#definition-Alert
+    for (const field of ["id", "status", "severity", "createdTime", "title", "url"]) {
+      expect(query).toMatch(new RegExp(`\\b${field}\\b`));
+    }
+    expect(query).toMatch(/tables\s*\{\s*tableId\s*\}/);
+    // The old, undocumented selection is gone.
+    for (const field of ["incidentId", "firstSeenAt", "monitoredTable"]) {
+      expect(query).not.toContain(field);
+    }
   });
 
-  it("returns nextCursor=null when hasNextPage is false; threads the given after", async () => {
-    installFetch(() => ({ ids: ["i3"], hasNextPage: false, endCursor: "c3" }));
-    const tools = captureTools();
-    const out = parsePayload(await tool(tools, "montecarlo_list")({ limit: 2, cursor: "c2" }));
+  it("passes a 59-day updatedTime range, since getAlerts demands a range within 2 months", async () => {
+    http = stubFetch(alertsPage(["a"], { hasNextPage: false, endCursor: null }));
+    await list({ limit: 2, cursor: null });
+    expect(bodyOf(http.only).variables).toEqual({ first: 2, after: null, updatedTime: WINDOW });
+  });
 
-    expect(out.nextCursor).toBeNull();
-    expect(afterVars[0]).toBe("c2");
+  it("threads the relay cursor and keeps the first page's range on every later page", async () => {
+    http = stubFetch(alertsPage(["a", "b"], { hasNextPage: true, endCursor: "c2" }));
+    const first = await list({ limit: 2, cursor: null });
+    expect(first.items).toHaveLength(2);
+    expect(first.nextCursor).not.toBeNull();
+
+    // Time moves on between pages; the range must not, or the relay cursor points into another set.
+    setSystemTime(new Date(NOW.getTime() + 5 * 60 * 1000));
+    http.restore();
+    http = stubFetch(alertsPage(["c"], { hasNextPage: false, endCursor: "c3" }));
+    const second = await list({ limit: 2, cursor: first.nextCursor });
+    expect(second.nextCursor).toBeNull();
+    expect(bodyOf(http.only).variables).toEqual({ first: 2, after: "c2", updatedTime: WINDOW });
+  });
+
+  it("returns nextCursor=null when hasNextPage is false, or when there is no endCursor", async () => {
+    http = stubFetch(alertsPage(["a"], { hasNextPage: false, endCursor: "c3" }));
+    expect((await list({ limit: 2 })).nextCursor).toBeNull();
+    http.restore();
+    http = stubFetch(alertsPage(["a"], { hasNextPage: true, endCursor: null }));
+    expect((await list({ limit: 2 })).nextCursor).toBeNull();
+  });
+
+  it("reads a cursor without a range prefix as a bare relay cursor over a fresh range", async () => {
+    http = stubFetch(alertsPage([], { hasNextPage: false, endCursor: null }));
+    await list({ cursor: "YXJyYXljb25uZWN0aW9uOjE5OQ==" });
+    expect(bodyOf(http.only).variables).toEqual({
+      first: 200,
+      after: "YXJyYXljb25uZWN0aW9uOjE5OQ==",
+      updatedTime: WINDOW,
+    });
   });
 });

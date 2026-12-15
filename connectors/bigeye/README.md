@@ -9,7 +9,9 @@ local index and exposes three read-only tools to the Nimbus agent
 issue-lifecycle write tools (`bigeye_issue_acknowledge`, `bigeye_issue_resolve`). Indexes issue metadata and
 monitored table names for cross-connector lineage — **NEVER row data or cell values**.
 
-Uses a Bearer API key against a per-tenant Bigeye instance (`base_url`).
+Uses an API key, sent as `Authorization: apikey <key>`
+([Using API Keys](https://docs.bigeye.com/docs/using-api-keys.md)), against a
+per-tenant Bigeye instance (`base_url`).
 The per-tenant host is derived from `bigeye.base_url` at spawn time (like
 the Looker/Tableau/Snowflake connectors).
 
@@ -29,25 +31,42 @@ nimbus ask "Which tables have active Bigeye data-quality breaches?"
 The gateway injects `BIGEYE_BASE_URL` and `BIGEYE_API_KEY` at spawn time via
 `phase3AddBigeyeMcp`; the connector itself never touches the vault.
 
+The connector lists issues with `POST /api/v1/issues/fetch`
+([Get issues](https://docs.bigeye.com/reference/issueservice_getissues-1.md)),
+paging on `paginationInfo.nextCursor`, and reads one with
+`GET /api/v1/issues/{issueId}`
+([Get issue](https://docs.bigeye.com/reference/issueservice_getissue-1.md)).
+Each documented `Issue` is emitted in the shape the gateway reads:
+
+| Emitted field | From the documented `Issue` field |
+| --- | --- |
+| `issueId` | `id` (int32), as a string |
+| `name` / `summary` / `description` | the same fields |
+| `status` | `currentStatus` |
+| `priority` | `priority` |
+| `openedTimeSeconds` | `openedTimeSeconds` |
+| `monitoredTable` | `metricMetadata.schemaName` + `.` + `metricMetadata.datasetName`, else `null` |
+| `slaStatus`, `anomaly` | always `null` — `Issue` has no such field |
+
 The gateway-side syncable
-(`packages/gateway/src/connectors/bigeye-sync.ts`) lists issues via
-`GET /api/v1/issues`, then upserts each issue as a `data_quality_test` item
-with metadata `{ monitoredDataModelKeys, slaStatus, anomaly }`.
+(`packages/gateway/src/connectors/bigeye-sync.ts`) drains `bigeye_list`, then
+upserts each issue as a `data_quality_test` item with metadata
+`{ monitoredDataModelKeys, slaStatus, anomaly }`.
 
 Vault keys:
 
 | Key | Required | Purpose |
 | --- | --- | --- |
 | `bigeye.base_url` | yes | Per-tenant Bigeye instance URL (e.g. `https://app.bigeye.com`). |
-| `bigeye.api_key` | yes | Bigeye API key (Bearer token). |
+| `bigeye.api_key` | yes | Bigeye API key (sent as `apikey <key>`). |
 
 Tools exposed:
 
 | Tool | Purpose |
 | --- | --- |
-| `bigeye_list` | List Bigeye data-quality issues; optional `limit` cap (default 200, max 500). |
-| `bigeye_get` | Fetch one issue by id. |
-| `bigeye_search` | Substring search across issues by summary, title and description. |
+| `bigeye_list` | List Bigeye data-quality issues; optional `cursor` and `limit` (default 200, max 500); returns `{ items, nextCursor }`. |
+| `bigeye_get` | Fetch one issue by its numeric id. |
+| `bigeye_search` | Substring search across the first 500 issues by name, summary and description. |
 | `bigeye_issue_acknowledge` | Acknowledge a Bigeye issue. HITL-gated. |
 | `bigeye_issue_resolve` | Resolve (close) a Bigeye issue. HITL-gated. |
 

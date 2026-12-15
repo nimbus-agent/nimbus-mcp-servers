@@ -80,7 +80,7 @@ describe("bigeye write tools", () => {
     delete process.env["BIGEYE_API_KEY"];
   });
 
-  it("bigeye_issue_acknowledge POSTs to /api/v1/issues with ACKNOWLEDGED status and Bearer auth", async () => {
+  it("bigeye_issue_acknowledge POSTs to /api/v1/issues with ACKNOWLEDGED status and the documented apikey auth", async () => {
     const out = payload(
       await (captureTools().get("bigeye_issue_acknowledge") as Handler)({ issueId: "i1" }),
     );
@@ -89,7 +89,7 @@ describe("bigeye write tools", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]?.method).toBe("POST");
     expect(calls[0]?.url).toBe("https://bigeye.example.com/api/v1/issues");
-    expect(calls[0]?.headers["Authorization"]).toBe("Bearer test-api-key");
+    expect(calls[0]?.headers["Authorization"]).toBe("apikey test-api-key");
     expect(JSON.parse(calls[0]?.body ?? "{}")).toEqual({
       issueId: "i1",
       status: "ISSUE_STATUS_ACKNOWLEDGED",

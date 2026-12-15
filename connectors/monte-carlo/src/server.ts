@@ -14,20 +14,33 @@ import { filterMonteCarloIncidents } from "./search-filter.ts";
 const GRAPHQL_URL = "https://api.getmontecarlo.com/graphql";
 
 /**
- * Relay-paginated incidents query. `first`/`after` are passed as GraphQL *variables* (never string
- * interpolation) and `pageInfo` drives the cursor: `endCursor` becomes the next `after` while
- * `hasNextPage` is true.
+ * Relay-paginated alerts query. `getIncidents` is deprecated in Monte Carlo's published schema
+ * ("Use getAlerts instead", https://apidocs.getmontecarlo.com/#query-getIncidents), and the fields
+ * this connector once selected from it (`incidentId`, `firstSeenAt`, `monitoredTable`, `status`) do
+ * not exist on `Incident`. Every field below is on the documented `Alert` type
+ * (https://apidocs.getmontecarlo.com/#definition-Alert). `getAlerts` demands either `ids` or a time
+ * range "within 2 months", so a list passes `updatedTime` and a get passes `ids`. Arguments are
+ * GraphQL *variables*, never string interpolation.
  */
-const GET_INCIDENTS_QUERY = `
-  query NimbusGetIncidents($first: Int!, $after: String) {
-    getIncidents(first: $first, after: $after) {
+const GET_ALERTS_QUERY = `
+  query NimbusGetAlerts(
+    $first: Int
+    $after: String
+    $updatedTime: DateTimeRangeInput
+    $ids: [UUID!]
+  ) {
+    getAlerts(first: $first, after: $after, updatedTime: $updatedTime, ids: $ids) {
       edges {
         node {
-          incidentId
+          id
+          title
           status
           severity
-          firstSeenAt
-          monitoredTable
+          createdTime
+          url
+          tables {
+            tableId
+          }
         }
       }
       pageInfo {
@@ -74,34 +87,99 @@ async function mcGraphql(
   return parsed;
 }
 
-interface IncidentsPage {
-  readonly incidents: unknown[];
+/**
+ * The range a list passes. `getAlerts` takes `updatedTime` "within 2 months"; 59 days is inside
+ * two months whichever two they are, and holds every alert updated since then — a status change
+ * included, which a `createdTime` range would miss.
+ */
+const LIST_WINDOW_MS = 59 * 24 * 60 * 60 * 1000;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function stringOrNull(v: unknown): string | null {
+  return typeof v === "string" ? v : null;
+}
+
+/** The first table of an alert that names one (`Alert.tables: [TableOutput]`, `tableId`). */
+function firstTableId(tables: unknown): string | null {
+  if (!Array.isArray(tables)) return null;
+  for (const t of tables) {
+    const id = asRecord(t)?.["tableId"];
+    if (typeof id === "string" && id !== "") return id;
+  }
+  return null;
+}
+
+/**
+ * One `Alert` node onto the incident shape the Nimbus gateway's mapper reads
+ * (`monte-carlo-dq-mapping.ts`): `id` (a UUID, the id in the alert's page URL) is `incidentId`,
+ * `createdTime` is `firstSeenAt`, the first table is `monitoredTable`. Null for a node with no id.
+ */
+function toIncident(node: unknown): Record<string, unknown> | null {
+  const r = asRecord(node);
+  const id = r?.["id"];
+  if (r === undefined || typeof id !== "string" || id === "") return null;
+  return {
+    incidentId: id,
+    title: stringOrNull(r["title"]),
+    status: stringOrNull(r["status"]),
+    severity: stringOrNull(r["severity"]),
+    firstSeenAt: stringOrNull(r["createdTime"]),
+    monitoredTable: firstTableId(r["tables"]),
+    url: stringOrNull(r["url"]),
+  };
+}
+
+interface AlertsPage {
+  readonly incidents: Record<string, unknown>[];
   readonly hasNextPage: boolean;
   readonly endCursor: string | null;
 }
 
-function parseIncidentsPage(parsed: unknown): IncidentsPage {
-  const getIncidents = asRecord(asRecord(asRecord(parsed)?.["data"])?.["getIncidents"]);
-  const edges = Array.isArray(getIncidents?.["edges"]) ? (getIncidents["edges"] as unknown[]) : [];
-  const incidents: unknown[] = [];
+function parseAlertsPage(parsed: unknown): AlertsPage {
+  const getAlerts = asRecord(asRecord(asRecord(parsed)?.["data"])?.["getAlerts"]);
+  const edges = Array.isArray(getAlerts?.["edges"]) ? (getAlerts["edges"] as unknown[]) : [];
+  const incidents: Record<string, unknown>[] = [];
   for (const edge of edges) {
-    const node = asRecord(edge)?.["node"];
-    if (node !== undefined) incidents.push(node);
+    const incident = toIncident(asRecord(edge)?.["node"]);
+    if (incident !== null) incidents.push(incident);
   }
-  const pageInfo = asRecord(getIncidents?.["pageInfo"]);
+  const pageInfo = asRecord(getAlerts?.["pageInfo"]);
   const hasNextPage = pageInfo?.["hasNextPage"] === true;
   const endCursor = typeof pageInfo?.["endCursor"] === "string" ? pageInfo["endCursor"] : null;
   return { incidents, hasNextPage, endCursor };
 }
 
-async function fetchIncidentsPage(
+async function fetchAlertsPage(
   apiId: string,
   apiToken: string,
-  first: number,
-  after: string | null,
-): Promise<IncidentsPage> {
-  const parsed = await mcGraphql(apiId, apiToken, GET_INCIDENTS_QUERY, { first, after });
-  return parseIncidentsPage(parsed);
+  variables: Record<string, unknown>,
+): Promise<AlertsPage> {
+  return parseAlertsPage(await mcGraphql(apiId, apiToken, GET_ALERTS_QUERY, variables));
+}
+
+/**
+ * The list cursor is `<range end, epoch ms>:<relay cursor>`. A relay cursor is only valid against
+ * the range it was issued for, so every page after the first reuses the first page's range rather
+ * than sliding it to "now". A cursor without that prefix is read as a bare relay cursor.
+ */
+function parseListCursor(cursor: string | null | undefined): {
+  readonly endMs: number;
+  readonly after: string | null;
+} {
+  if (cursor === undefined || cursor === null || cursor === "") {
+    return { endMs: Date.now(), after: null };
+  }
+  const m = /^(\d{1,15}):(.+)$/s.exec(cursor);
+  if (m?.[1] !== undefined && m[2] !== undefined) return { endMs: Number(m[1]), after: m[2] };
+  return { endMs: Date.now(), after: cursor };
+}
+
+function updatedTimeRange(endMs: number): { after: string; before: string } {
+  return {
+    after: new Date(endMs - LIST_WINDOW_MS).toISOString(),
+    before: new Date(endMs).toISOString(),
+  };
 }
 
 const SET_INCIDENT_FEEDBACK_MUTATION = `
@@ -122,9 +200,13 @@ async function setIncidentFeedback(
   await mcGraphql(apiId, apiToken, SET_INCIDENT_FEEDBACK_MUTATION, { incidentId, feedback });
 }
 
-/** One page (up to 500) for `_get`/`_search`, which do not paginate. */
+/** One page (up to 500) of the last 59 days' alerts, for `_search`, which does not paginate. */
 async function fetchIncidents(apiId: string, apiToken: string): Promise<unknown[]> {
-  const page = await fetchIncidentsPage(apiId, apiToken, 500, null);
+  const page = await fetchAlertsPage(apiId, apiToken, {
+    first: 500,
+    after: null,
+    updatedTime: updatedTimeRange(Date.now()),
+  });
   return page.incidents;
 }
 
@@ -139,30 +221,40 @@ export function registerMonteCarloTools(reg: ZodToolRegistrar, server: unknown):
 
   reg(
     "montecarlo_list",
-    "List Monte Carlo data-quality incidents (relay GraphQL `getIncidents`). Paginated: `cursor` (the relay `after` token) + `limit` (default 200, max 500) → `{ items, nextCursor }`.",
+    "List Monte Carlo data-quality incidents updated in the last 59 days (relay GraphQL `getAlerts`; `incidentId` is the alert's UUID). Paginated: `cursor` (opaque) + `limit` (default 200, max 500) → `{ items, nextCursor }`.",
     cursorListInputSchema(),
     async (p) => {
       const apiId = requiredEnv("MONTECARLO_API_ID");
       const apiToken = requiredEnv("MONTECARLO_API_TOKEN");
       const first = p.limit ?? 200;
-      const after = p.cursor === undefined || p.cursor === "" ? null : p.cursor;
-      const page = await fetchIncidentsPage(apiId, apiToken, first, after);
-      const nextCursor = page.hasNextPage ? page.endCursor : null;
+      const { endMs, after } = parseListCursor(p.cursor);
+      const page = await fetchAlertsPage(apiId, apiToken, {
+        first,
+        after,
+        updatedTime: updatedTimeRange(endMs),
+      });
+      const nextCursor =
+        page.hasNextPage && page.endCursor !== null ? `${String(endMs)}:${page.endCursor}` : null;
       return jsonResult({ items: page.incidents, nextCursor });
     },
   );
 
   reg(
     "montecarlo_get",
-    "Fetch one Monte Carlo incident by its id. Throws when the incident is not found.",
+    "Fetch one Monte Carlo incident by its id (the alert UUID). Throws when the incident is not found.",
     z.object({
       id: z.string().min(1),
     }),
     async (p) => {
       const apiId = requiredEnv("MONTECARLO_API_ID");
       const apiToken = requiredEnv("MONTECARLO_API_TOKEN");
-      const incidents = await fetchIncidents(apiId, apiToken);
-      const found = incidents.find((inc) => asRecord(inc)?.["incidentId"] === p.id);
+      // `getAlerts(ids: [UUID!])` — anything that is not a UUID cannot name an alert.
+      const page = UUID_RE.test(p.id)
+        ? await fetchAlertsPage(apiId, apiToken, { first: 1, after: null, ids: [p.id] })
+        : undefined;
+      const found = page?.incidents.find(
+        (inc) => String(inc["incidentId"]).toLowerCase() === p.id.toLowerCase(),
+      );
       if (found === undefined) {
         throw new Error(`Monte Carlo incident not found: ${p.id}`);
       }
@@ -172,7 +264,7 @@ export function registerMonteCarloTools(reg: ZodToolRegistrar, server: unknown):
 
   reg(
     "montecarlo_search",
-    "Substring search across Monte Carlo incidents. Matches the query (case-insensitive) against incidentId, status, severity, and monitoredTable. Returns a `{ matches: [...] }` envelope.",
+    "Substring search across Monte Carlo incidents updated in the last 59 days (first 500). Matches the query (case-insensitive) against incidentId, status, severity, and monitoredTable. Returns a `{ matches: [...] }` envelope.",
     searchToolInputSchema(200),
     async (p) => {
       const apiId = requiredEnv("MONTECARLO_API_ID");

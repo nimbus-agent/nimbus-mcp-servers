@@ -8,6 +8,7 @@ import {
   runReadOnlyMcpConnector,
   type ZodToolRegistrar,
 } from "../../../shared/run-read-only-mcp-connector.ts";
+import { asRecord } from "../../../shared/search-filter.ts";
 import { filterBigeyeIssues } from "./search-filter.ts";
 
 /** Only ONE trailing slash is dropped here — not `requiredBaseUrl`'s strip-them-all. */
@@ -16,35 +17,109 @@ function apiBase(): string {
   return v.endsWith("/") ? v.slice(0, -1) : v;
 }
 
-const authHeader = envAuthHeaders({ env: "BIGEYE_API_KEY" });
+/**
+ * Bigeye's API keys go in `Authorization: apikey <key>` — "you must prefix your API Key with
+ * \"apikey \"" (https://docs.bigeye.com/docs/using-api-keys.md). A `Bearer` key is refused.
+ */
+const authHeader = envAuthHeaders({ env: "BIGEYE_API_KEY", scheme: "apikey" });
 
-/** One page of issues (`GET /api/v1/issues?limit&offset`), tolerant of array / `{issues}` / `{data}`. */
-async function fetchIssues(limit: number, offset: number): Promise<unknown[]> {
-  const url = `${apiBase()}/api/v1/issues?limit=${String(limit)}&offset=${String(offset)}`;
-  const res = await fetchWithTimeout(url, { headers: authHeader() });
+function stringOrNull(v: unknown): string | null {
+  return typeof v === "string" ? v : null;
+}
+
+/** `metricMetadata { schemaName, datasetName }` as `schema.table`; the table alone without a schema. */
+function monitoredTable(metricMetadata: unknown): string | null {
+  const m = asRecord(metricMetadata);
+  const table = m?.["datasetName"];
+  if (typeof table !== "string" || table === "") return null;
+  const schema = m?.["schemaName"];
+  return typeof schema === "string" && schema !== "" ? `${schema}.${table}` : table;
+}
+
+/**
+ * One documented `Issue` (https://docs.bigeye.com/reference/issueservice_getissues-1.md) onto the
+ * shape the Nimbus gateway's mapper reads (`bigeye-dq-mapping.ts`): the int32 `id` as the string
+ * `issueId`. `slaStatus` and `anomaly` have no field on `Issue`, so they are null. Null for a row
+ * without an integer id.
+ */
+function toIssue(row: unknown): Record<string, unknown> | null {
+  const r = asRecord(row);
+  const id = r?.["id"];
+  if (r === undefined || typeof id !== "number" || !Number.isInteger(id)) return null;
+  return {
+    issueId: String(id),
+    name: stringOrNull(r["name"]),
+    summary: stringOrNull(r["summary"]),
+    description: stringOrNull(r["description"]),
+    status: stringOrNull(r["currentStatus"]),
+    priority: stringOrNull(r["priority"]),
+    openedTimeSeconds: stringOrNull(r["openedTimeSeconds"]),
+    monitoredTable: monitoredTable(r["metricMetadata"]),
+    slaStatus: null,
+    anomaly: null,
+  };
+}
+
+/** The `issue` list of a `GetIssuesResponse` (`{ issue: [...], paginationInfo }`), mapped. */
+function issuesOf(parsed: unknown): Record<string, unknown>[] {
+  const list = asRecord(parsed)?.["issue"];
+  if (!Array.isArray(list)) return [];
+  const out: Record<string, unknown>[] = [];
+  for (const row of list) {
+    const issue = toIssue(row);
+    if (issue !== null) out.push(issue);
+  }
+  return out;
+}
+
+interface IssuesPage {
+  readonly issues: Record<string, unknown>[];
+  readonly nextCursor: string | null;
+}
+
+/**
+ * One page of issues: `POST /api/v1/issues/fetch` with `{ pageSize, pageCursor? }`, answered by
+ * `{ issue: [...], paginationInfo: { nextCursor } }`
+ * (https://docs.bigeye.com/reference/issueservice_getissues-1.md).
+ */
+async function fetchIssuesPage(pageSize: number, pageCursor: string | null): Promise<IssuesPage> {
+  const res = await fetchWithTimeout(`${apiBase()}/api/v1/issues/fetch`, {
+    method: "POST",
+    headers: { ...authHeader(), "Content-Type": "application/json" },
+    body: JSON.stringify(pageCursor === null ? { pageSize } : { pageSize, pageCursor }),
+  });
   const text = await res.text();
   if (!res.ok) {
     throw new Error(`Bigeye ${String(res.status)}: ${text.slice(0, 400)}`);
   }
   const parsed = JSON.parse(text) as unknown;
-  if (Array.isArray(parsed)) {
-    return parsed;
-  }
-  if (parsed !== null && typeof parsed === "object") {
-    const root = parsed as Record<string, unknown>;
-    if (Array.isArray(root["issues"])) return root["issues"];
-    if (Array.isArray(root["data"])) return root["data"];
-  }
-  return [];
+  const next = asRecord(asRecord(parsed)?.["paginationInfo"])?.["nextCursor"];
+  return {
+    issues: issuesOf(parsed),
+    nextCursor: typeof next === "string" && next !== "" ? next : null,
+  };
 }
 
-function issueId(item: unknown): string {
-  if (item === null || typeof item !== "object" || Array.isArray(item)) return "";
-  const row = item as Record<string, unknown>;
-  const v = row["id"];
-  if (typeof v === "string") return v;
-  if (typeof v === "number") return String(v);
-  return "";
+/** The largest int32, the type of `issueId` in `GET /api/v1/issues/{issueId}`. */
+const INT32_MAX = 2_147_483_647;
+
+/**
+ * One issue: `GET /api/v1/issues/{issueId}`, answered by the same `{ issue: [...] }` envelope
+ * (https://docs.bigeye.com/reference/issueservice_getissue-1.md). Undefined when it does not exist.
+ */
+async function fetchIssue(id: string): Promise<Record<string, unknown> | undefined> {
+  // A non-integer, or an int32 overflow, cannot name an issue; nor does it reach the URL path.
+  if (!/^\d{1,10}$/.test(id) || Number(id) > INT32_MAX) return undefined;
+  const issueId = String(Number(id));
+  const res = await fetchWithTimeout(`${apiBase()}/api/v1/issues/${issueId}`, {
+    headers: authHeader(),
+  });
+  const text = await res.text();
+  if (res.status === 404) return undefined;
+  if (!res.ok) {
+    throw new Error(`Bigeye ${String(res.status)}: ${text.slice(0, 400)}`);
+  }
+  return issuesOf(JSON.parse(text) as unknown).find((issue) => issue["issueId"] === issueId);
 }
 
 /** Update a Bigeye issue status via `POST /api/v1/issues`. */
@@ -73,27 +148,26 @@ export function registerBigeyeTools(reg: ZodToolRegistrar, server: unknown): voi
 
   reg(
     "bigeye_list",
-    "List Bigeye data-quality issues (`GET /api/v1/issues`). Paginated: `cursor` (offset) + `limit` (default 200, max 500) → `{ items, nextCursor }`.",
+    "List Bigeye data-quality issues (`POST /api/v1/issues/fetch`). Paginated: `cursor` (Bigeye's page cursor) + `limit` (default 200, max 500) → `{ items, nextCursor }`.",
     cursorListInputSchema(),
     async (p) => {
-      const limit = p.limit ?? 200;
-      // null / undefined / "" / non-numeric / negative all clamp to offset 0; fractional truncates.
-      const offset = Math.max(0, Math.trunc(Number(p.cursor) || 0));
-      const issues = await fetchIssues(limit, offset);
-      const nextCursor = issues.length === limit ? String(offset + limit) : null;
-      return jsonResult({ items: issues, nextCursor });
+      const pageCursor =
+        p.cursor === undefined || p.cursor === null || p.cursor === "" ? null : p.cursor;
+      const page = await fetchIssuesPage(p.limit ?? 200, pageCursor);
+      // A cursor that does not move would page forever; the gateway's drain stops on it too.
+      const nextCursor = page.nextCursor === pageCursor ? null : page.nextCursor;
+      return jsonResult({ items: page.issues, nextCursor });
     },
   );
 
   reg(
     "bigeye_get",
-    "Fetch one Bigeye data-quality issue by its id. Throws when the issue is not found.",
+    "Fetch one Bigeye data-quality issue by its numeric id (`GET /api/v1/issues/{issueId}`). Throws when the issue is not found.",
     z.object({
       id: z.string().min(1),
     }),
     async (p) => {
-      const issues = await fetchIssues(500, 0);
-      const found = issues.find((item) => issueId(item) === p.id);
+      const found = await fetchIssue(p.id);
       if (found === undefined) {
         throw new Error(`Bigeye issue not found: ${p.id}`);
       }
@@ -103,10 +177,10 @@ export function registerBigeyeTools(reg: ZodToolRegistrar, server: unknown): voi
 
   reg(
     "bigeye_search",
-    "Substring search across Bigeye data-quality issues. Matches the query (case-insensitive) against issue summary, title, and description. Returns a `{ matches: [...] }` envelope.",
+    "Substring search across the first 500 Bigeye data-quality issues. Matches the query (case-insensitive) against issue name, summary, and description. Returns a `{ matches: [...] }` envelope.",
     searchToolInputSchema(200),
     async (p) => {
-      const issues = await fetchIssues(500, 0);
+      const { issues } = await fetchIssuesPage(500, null);
       const matches = filterBigeyeIssues(issues, { query: p.query, limit: p.limit });
       return jsonResult({ matches });
     },
