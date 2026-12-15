@@ -74,6 +74,7 @@ import { registerProtonmailTools } from "../connectors/protonmail/src/tools.ts";
 import { registerSemgrepTools } from "../connectors/semgrep/src/tools.ts";
 import { registerSlackTools } from "../connectors/slack/src/tools.ts";
 import { registerSnowflakeTools } from "../connectors/snowflake/src/server.ts";
+import { registerSonarqubeTools } from "../connectors/sonarqube/src/tools.ts";
 import { registerSplitTools } from "../connectors/split/src/tools.ts";
 import { registerTableauTools } from "../connectors/tableau/src/server.ts";
 import { registerTeamsTools } from "../connectors/teams/src/tools.ts";
@@ -887,6 +888,25 @@ const WRITES: Readonly<
         "snowflake.tag.set",
         { object: "ANALYTICS.PUBLIC.ORDERS" },
         "object:ANALYTICS.PUBLIC.ORDERS",
+      ],
+    ],
+  },
+  sonarqube: {
+    register: registerSonarqubeTools,
+    // `fixtureFor` would pick the first enum value: REVIEWED is invalid without a resolution, so the
+    // hotspot fixture names both.
+    cases: [
+      [
+        "sonarqube_issue_transition",
+        "sonarqube.issue.transition",
+        { issueKey: "AX1", transition: "accept" },
+        "issue:AX1",
+      ],
+      [
+        "sonarqube_hotspot_review",
+        "sonarqube.hotspot.change_status",
+        { hotspotKey: "HS1", status: "REVIEWED", resolution: "SAFE" },
+        "hotspot:HS1",
       ],
     ],
   },
