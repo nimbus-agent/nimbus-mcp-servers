@@ -113,12 +113,15 @@ function firstTableId(tables: unknown): string | null {
 /**
  * One `Alert` node onto the incident shape the Nimbus gateway's mapper reads
  * (`monte-carlo-dq-mapping.ts`): `id` (a UUID, the id in the alert's page URL) is `incidentId`,
- * `createdTime` is `firstSeenAt`, the first table is `monitoredTable`. Null for a node with no id.
+ * `createdTime` is `firstSeenAt`, the first table is `monitoredTable`. Null for a node whose id is
+ * missing or not a UUID.
  */
 function toIncident(node: unknown): Record<string, unknown> | null {
   const r = asRecord(node);
   const id = r?.["id"];
-  if (r === undefined || typeof id !== "string" || id === "") return null;
+  // A non-UUID id is dropped: `montecarlo_get` and both writes refuse it, and the gateway
+  // builds the alert's page URL from it.
+  if (r === undefined || typeof id !== "string" || !UUID_RE.test(id)) return null;
   return {
     incidentId: id,
     title: stringOrNull(r["title"]),

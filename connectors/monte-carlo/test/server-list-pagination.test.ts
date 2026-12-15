@@ -41,13 +41,25 @@ function bodyOf(req: RecordedRequest | undefined): GraphqlBody {
   return JSON.parse(req?.body ?? "null") as GraphqlBody;
 }
 
-/** A `getAlerts` page holding alerts with these ids. */
+/** A UUID per short fixture name: alert ids are UUIDs (`Alert.id: UUID!`). */
+function uuidFor(name: string): string {
+  const hex = Buffer.from(name).toString("hex").padStart(12, "0").slice(-12);
+  return `00000000-0000-4000-8000-${hex}`;
+}
+
+/** A `getAlerts` page holding alerts with these ids (short names become UUIDs). */
 function alertsPage(
   ids: readonly string[],
   pageInfo: { hasNextPage: boolean; endCursor: string | null },
+  rawIds = false,
 ): string {
   return JSON.stringify({
-    data: { getAlerts: { edges: ids.map((id) => ({ cursor: id, node: { id } })), pageInfo } },
+    data: {
+      getAlerts: {
+        edges: ids.map((id) => ({ cursor: id, node: { id: rawIds ? id : uuidFor(id) } })),
+        pageInfo,
+      },
+    },
   });
 }
 
@@ -123,5 +135,16 @@ describe("montecarlo_list asks getAlerts, the documented replacement for getInci
       after: "YXJyYXljb25uZWN0aW9uOjE5OQ==",
       updatedTime: WINDOW,
     });
+  });
+});
+
+describe("montecarlo_list keeps only alerts whose id is a UUID", () => {
+  it("drops a node whose id is not a UUID, since get and the writes refuse it", async () => {
+    http = stubFetch(
+      alertsPage(["not-a-uuid", uuidFor("a")], { hasNextPage: false, endCursor: null }, true),
+    );
+    const out = await list({ limit: 2, cursor: null });
+    expect(out.items).toHaveLength(1);
+    expect(out.items[0]).toMatchObject({ incidentId: uuidFor("a") });
   });
 });
