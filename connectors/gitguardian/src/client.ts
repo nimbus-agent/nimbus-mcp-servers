@@ -8,7 +8,7 @@
  */
 
 import { envAuthHeaders, optionalBaseUrl } from "../../../shared/env-json-api.ts";
-import { guardedFetch, secureBaseRefusal } from "../../../shared/guarded-fetch.ts";
+import { guardedFetch, isSecureBase } from "../../../shared/guarded-fetch.ts";
 
 const LABEL = "GitGuardian";
 const URL_VAR = "GITGUARDIAN_API_URL";
@@ -39,7 +39,7 @@ function resolveBase(): { text: string; url: URL } {
     throw new Error(`${URL_VAR} is not a valid URL`);
   }
   // First layer: refused here, naming the variable, before guardedFetch (its own check stays as the second).
-  if (secureBaseRefusal(LABEL, url) !== undefined) {
+  if (!isSecureBase(url)) {
     throw new Error(`${URL_VAR} must be an https URL (plain http only to a loopback host)`);
   }
   return { text, url };

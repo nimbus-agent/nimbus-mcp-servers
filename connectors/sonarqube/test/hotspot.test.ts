@@ -175,7 +175,7 @@ describe("sonarqube_hotspot_review (gateway mode)", () => {
         "resolution is required with status REVIEWED",
       );
       await expect(call({ status: "REVIEWED", resolution: "ACKNOWLEDGED" })).rejects.toThrow(
-        "resolution ACKNOWLEDGED is not available on SonarCloud",
+        "resolution ACKNOWLEDGED is not available on SonarQube Cloud (sonarcloud.io, sonarqube.us, sonarqube.au)",
       );
     });
     expect(stub.calls).toEqual([]);
@@ -197,7 +197,7 @@ describe("sonarqube_hotspot_review (gateway mode)", () => {
     await cloud(
       async () => {
         await expect(call({ status: "REVIEWED", resolution: "ACKNOWLEDGED" })).rejects.toThrow(
-          /not available on SonarCloud/,
+          /not available on SonarQube Cloud/,
         );
       },
       { SONARQUBE_URL: "https://sonarcloud.io/" },
@@ -272,7 +272,7 @@ describe("sonarqube_hotspot_review (standalone mode)", () => {
       [{ status: "REVIEWED" }, "resolution is required with status REVIEWED"],
       [
         { status: "REVIEWED", resolution: "ACKNOWLEDGED" },
-        "resolution ACKNOWLEDGED is not available on SonarCloud",
+        "resolution ACKNOWLEDGED is not available on SonarQube Cloud (sonarcloud.io, sonarqube.us, sonarqube.au)",
       ],
     ];
     await cloud(async () => {

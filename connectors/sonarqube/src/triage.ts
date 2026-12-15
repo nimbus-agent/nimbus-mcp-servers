@@ -334,7 +334,7 @@ function hotspotRefusal(p: Pick<HotspotReviewArgs, "status" | "resolution">): st
     return "resolution is required with status REVIEWED";
   }
   if (p.resolution === "ACKNOWLEDGED" && CLOUD_HOSTS.has(base.url.hostname)) {
-    return "resolution ACKNOWLEDGED is not available on SonarCloud";
+    return "resolution ACKNOWLEDGED is not available on SonarQube Cloud (sonarcloud.io, sonarqube.us, sonarqube.au)";
   }
   return undefined;
 }

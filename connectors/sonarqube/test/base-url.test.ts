@@ -30,7 +30,7 @@ describe("ACKNOWLEDGED on SonarQube Cloud", () => {
       await cloud(
         async () => {
           await expect(tools.call("sonarqube_hotspot_review", ACK)).rejects.toThrow(
-            "resolution ACKNOWLEDGED is not available on SonarCloud",
+            "resolution ACKNOWLEDGED is not available on SonarQube Cloud (sonarcloud.io, sonarqube.us, sonarqube.au)",
           );
         },
         { SONARQUBE_URL: `https://${host}/` },

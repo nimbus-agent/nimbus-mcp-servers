@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { guardedFetch, MAX_REDIRECT_HOPS, secureBaseRefusal } from "./guarded-fetch.ts";
+import {
+  guardedFetch,
+  isSecureBase,
+  MAX_REDIRECT_HOPS,
+  secureBaseRefusal,
+} from "./guarded-fetch.ts";
 
 type Step = Response | Error;
 
@@ -205,6 +210,17 @@ describe("guardedFetch base transport", () => {
       guardedFetch("Svc", "https://api.example.com/x", {}, { fetch: t.fetch }),
     ).rejects.toThrow("Svc redirected to an invalid URL; refused");
     expect(t.calls).toHaveLength(1);
+  });
+});
+
+describe("isSecureBase", () => {
+  it("is true for https and loopback http, false for any other http or scheme", () => {
+    expect(isSecureBase(new URL("https://example.com/v1"))).toBe(true);
+    for (const host of ["localhost", "127.0.0.1", "[::1]"]) {
+      expect(isSecureBase(new URL(`http://${host}:9000`))).toBe(true);
+    }
+    expect(isSecureBase(new URL("http://example.com"))).toBe(false);
+    expect(isSecureBase(new URL("ftp://example.com"))).toBe(false);
   });
 });
 

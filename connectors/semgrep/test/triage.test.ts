@@ -393,7 +393,7 @@ describe("semgrep_finding_triage (standalone mode)", () => {
       }
     });
 
-    it("does not send the token over plain http or follow a redirect", async () => {
+    it("does not follow a redirect on the pre-state read, and records the refusal", async () => {
       const stub = serve((req) =>
         req.method === "GET"
           ? { status: 307, headers: { Location: "https://evil.test/steal" } }
@@ -409,6 +409,9 @@ describe("semgrep_finding_triage (standalone mode)", () => {
         );
       });
       const executed = written?.audit.find((e) => e.outcome === "executed");
+      const failed = (executed?.detail["preState"] as { captureFailed?: unknown } | undefined)
+        ?.captureFailed;
+      expect(typeof failed).toBe("string");
       expect(JSON.stringify(executed?.detail["preState"])).not.toContain("evil.test");
       expect(stub.calls.every((c) => !c.url.includes("evil.test"))).toBe(true);
     });

@@ -31,13 +31,17 @@ function isLoopbackHost(hostname: string): boolean {
   return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
 }
 
+/** Whether `url` is https, or http to a loopback host: the rule `secureBaseRefusal` words. */
+export function isSecureBase(url: URL): boolean {
+  return url.protocol === "https:" || (url.protocol === "http:" && isLoopbackHost(url.hostname));
+}
+
 /**
  * The refusal text unless `url` is https, or http to a loopback host; `undefined` when it is usable.
  * The one rule: a first-layer check before a prompt calls it, and so does the transport.
  */
 export function secureBaseRefusal(label: string, url: URL): string | undefined {
-  if (url.protocol === "https:") return undefined;
-  if (url.protocol === "http:" && isLoopbackHost(url.hostname)) return undefined;
+  if (isSecureBase(url)) return undefined;
   return `${label} base URL must be https (or loopback http); refused`;
 }
 
