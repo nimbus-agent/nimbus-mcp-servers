@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.24.0...connectors-v0.25.0) (2026-12-15)
+
+
+### Features
+
+* **security:** triage tools for Semgrep, SonarQube issues and hotspots, and GitGuardian ([#149](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/149)) ([83f8da8](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/83f8da8f8e34a99113d9aac8bfe259fa85d19d14))
+
 ## [0.24.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.23.4...connectors-v0.24.0) (2026-12-14)
 
 
