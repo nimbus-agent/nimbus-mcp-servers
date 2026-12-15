@@ -47,6 +47,7 @@ import { registerFirebaseTools } from "../connectors/firebase/src/tools.ts";
 import { registerFlagsmithTools } from "../connectors/flagsmith/src/tools.ts";
 import { registerFluxTools } from "../connectors/flux/src/server.ts";
 import { registerGcpTools } from "../connectors/gcp/src/tools.ts";
+import { registerGitguardianTools } from "../connectors/gitguardian/src/tools.ts";
 import { registerGithubTools } from "../connectors/github/src/tools.ts";
 import { registerGithubActionsTools } from "../connectors/github-actions/src/tools.ts";
 import { registerGitlabTools } from "../connectors/gitlab/src/tools.ts";
@@ -859,6 +860,18 @@ const WRITES: Readonly<
       ],
       ["slack_message_post", "slack.message.post", { channel: "C123" }, "channel:C123"],
       ["slack_message_post_dm", "slack.message.post", { user_ids: "U123" }, "user:U123"],
+    ],
+  },
+  gitguardian: {
+    register: registerGitguardianTools,
+    // `fixtureFor` would pick RESOLVED, which is refused without secret_revoked.
+    cases: [
+      [
+        "gitguardian_incident_set_status",
+        "gitguardian.incident.set_status",
+        { id: 4242, status: "RESOLVED", secret_revoked: true },
+        "incident:4242",
+      ],
     ],
   },
   semgrep: {

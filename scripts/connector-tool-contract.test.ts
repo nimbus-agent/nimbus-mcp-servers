@@ -167,6 +167,8 @@ const ARG_OVERRIDES = new Map<string, Record<string, unknown>>([
   ["jira", { transitionId: "31", issueKey: "ENG-7", accountId: "5b10a2844c20165700ede21g" }],
   // Semgrep's finding id is a union (a number or a string of digits), which no generic value satisfies.
   ["semgrep", { findingId: 102 }],
+  // GitGuardian: a resolve needs secret_revoked and an ignore needs ignore_reason; the fixture's first status is RESOLVED.
+  ["gitguardian", { status: "RESOLVED", secret_revoked: true }],
   // Discord channel ids are snowflakes (17-20 digits).
   ["discord", { channelId: "123456789012345678" }],
   // LaunchDarkly rollout weights are a list of objects that must total exactly 100 percent.

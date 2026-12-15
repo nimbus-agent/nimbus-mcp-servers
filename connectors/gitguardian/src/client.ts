@@ -123,9 +123,42 @@ export function parseNextCursor(link: string | null, base: URL): string | null {
   return cursor === null || cursor === "" ? null : cursor;
 }
 
+/** A non-2xx answer. The message carries the status (and what it means for a write), never the body. */
+export class GitguardianHttpError extends Error {
+  readonly status: number;
+
+  constructor(status: number, tail = "") {
+    super(`${LABEL} ${String(status)}${tail}`);
+    this.name = "GitguardianHttpError";
+    this.status = status;
+  }
+}
+
+/** The refusal text when the configured base cannot be used (the same check every request makes), or undefined. */
+export function baseRefusal(): string | undefined {
+  try {
+    resolveBase();
+    return undefined;
+  } catch (err) {
+    return err instanceof Error ? err.message : `${URL_VAR} is not usable`;
+  }
+}
+
+/** What a status means for the caller, by status; it is appended to the error message. */
+type Meanings = Readonly<Partial<Record<number, string>>>;
+
+/** Cancels the body unread and throws; only the status and `meanings` reach the message. */
+function failure(res: Response, meanings: Meanings): never {
+  res.body?.cancel().catch(() => {});
+  if (res.status === 429) throw new GitguardianHttpError(res.status, " rate limited");
+  const meaning = meanings[res.status];
+  throw new GitguardianHttpError(res.status, meaning === undefined ? "" : `: ${meaning}`);
+}
+
 async function get(
   path: string,
   query: URLSearchParams,
+  meanings: Meanings = {},
 ): Promise<{ text: string; link: string | null; base: URL }> {
   const base = resolveBase();
   const res = await guardedFetch(
@@ -134,10 +167,7 @@ async function get(
     { headers: authHeaders() },
     { requireSecureBase: true },
   );
-  if (!res.ok) {
-    res.body?.cancel().catch(() => {});
-    throw new Error(`${LABEL} ${String(res.status)}${res.status === 429 ? " rate limited" : ""}`);
-  }
+  if (!res.ok) failure(res, meanings);
   return { text: await res.text(), link: res.headers.get("link"), base: base.url };
 }
 
@@ -165,9 +195,44 @@ export async function getList(
 }
 
 /** A single-object endpoint: one plain object. */
-export async function getObject(path: string, query: URLSearchParams): Promise<Plain> {
-  const { text } = await get(path, query);
+export async function getObject(
+  path: string,
+  query: URLSearchParams,
+  meanings: Meanings = {},
+): Promise<Plain> {
+  const { text } = await get(path, query, meanings);
   const body = parseJson(text);
   if (!isPlainObject(body)) throw malformed();
   return body;
+}
+
+const WRITE_MEANINGS: Meanings = {
+  403: "the API key needs the incidents:write scope",
+  409: "incident is not in a state that allows this",
+};
+
+/**
+ * `POST <path>` through the same guarded transport as the reads: the base is validated by
+ * `resolveBase()`, https (or loopback http) only, and a redirect on the POST is refused, never
+ * followed. A `Plain` body is sent as JSON with its Content-Type; `null` sends no body and no
+ * Content-Type. A non-2xx answer throws {@link GitguardianHttpError} with the body cancelled
+ * unread; a 2xx that is not a plain object is "malformed response".
+ */
+export async function postObject(path: string, body: Plain | null): Promise<Plain> {
+  const base = resolveBase();
+  const res = await guardedFetch(
+    LABEL,
+    `${base.text}${path}`,
+    {
+      method: "POST",
+      headers:
+        body === null ? authHeaders() : { ...authHeaders(), "Content-Type": "application/json" },
+      ...(body === null ? {} : { body: JSON.stringify(body) }),
+    },
+    { requireSecureBase: true },
+  );
+  if (!res.ok) failure(res, WRITE_MEANINGS);
+  const parsed = parseJson(await res.text());
+  if (!isPlainObject(parsed)) throw malformed();
+  return parsed;
 }

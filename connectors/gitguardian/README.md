@@ -3,8 +3,9 @@
 ## What this is
 
 First-party Nimbus MCP connector for GitGuardian secret-incident monitoring. It exposes four
-**read-only** tools over a workspace's secret incidents and where they were found. `hitlRequired` is
-intentionally empty: nothing here writes to GitGuardian.
+**read** tools over a workspace's secret incidents and where they were found, and one **write** tool,
+`gitguardian_incident_set_status`, which changes an incident's status after the owner approves it
+(`hitlRequired` is `["write"]`).
 
 ## Install
 
@@ -25,7 +26,7 @@ time; this connector itself never touches the vault.
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
-| `GITGUARDIAN_API_KEY` | yes | A GitGuardian API key, sent as `Authorization: Token <key>`. Needed scope: `incidents:read`. |
+| `GITGUARDIAN_API_KEY` | yes | A GitGuardian API key, sent as `Authorization: Token <key>`. Scope `incidents:read` for the read tools; `incidents:write` as well for `gitguardian_incident_set_status`. A read-only key keeps working for reads. |
 | `GITGUARDIAN_API_URL` | no | The API base. Default `https://api.gitguardian.com/v1`; EU `https://api.eu1.gitguardian.com/v1`; self-hosted `https://<host>/exposed/v1`. |
 
 `GITGUARDIAN_API_URL` must be HTTPS (plain HTTP only to a loopback host), must not carry credentials,
@@ -42,9 +43,37 @@ followed, and the key is never sent to it.
 | `gitguardian_occurrence_list` | The occurrences of one incident (`incident_id` required): source, commit, file path. `per_page`, `cursor`. Returns `{ occurrences, next_cursor }`. |
 | `gitguardian_search` | Substring match over the open incidents (status `TRIGGERED` and `ASSIGNED`, one page of up to 100 each, merged by id) on `incident_name` and the detector's display name. |
 
+| `gitguardian_incident_set_status` | **Write.** Resolve, ignore or reopen one incident (`id`), then optionally post a note. See below. |
+
 `next_cursor` is a cursor value read from the response's `Link: rel="next"` header, never a URL. It
 is `null` when there is no next page, or when the link names another host or port. Pass it back as
 `cursor`; it is sent only as an encoded query value on the tool's fixed path.
+
+## Changing an incident's status
+
+`gitguardian_incident_set_status` takes `id`, `status` and, by status, one more field. It needs an API
+key with the `incidents:write` scope (a 403 says so); the read tools keep working with a read-only key.
+
+| `status` | Needs | Endpoint |
+| --- | --- | --- |
+| `RESOLVED` | `secret_revoked` (true or false) | `POST /incidents/secrets/{id}/resolve` |
+| `IGNORED` | `ignore_reason`: `test_credential`, `false_positive`, `low_risk` or `invalid` | `POST …/ignore` |
+| `TRIGGERED` or `ASSIGNED` | nothing (both mean reopen) | `POST …/reopen`, no body |
+
+`secret_revoked` with any other status, and `ignore_reason` with any other status, are refused, and so
+is `RESOLVED` without `secret_revoked` and `IGNORED` without `ignore_reason`: before the consent
+prompt when run standalone, and again before any request when run by the gateway. An optional `note`
+(1 to 10000 characters) is posted to `…/notes` after the status change. The result is
+`{ ok, incident, note }`: `incident` is the shaped incident as GitGuardian returned it, and `note` is
+`"none"`, `"added"`, `"failed: <status>"` (an HTTP error) or `"failed: request"` (a network error, a
+refused redirect or a malformed answer). A failed note never hides the status change, which has
+already happened.
+
+**Reversing.** Reopening undoes a resolve or an ignore, and resolving or ignoring an open incident is
+undone by reopening it. A reopened incident lands in `TRIGGERED` or `ASSIGNED` as GitGuardian decides
+(read `incident.status`), which may not be the state before. The exact prior `status`,
+`secret_revoked`, `ignore_reason` and `assignee_id` are recorded in the audit pre-state before the
+change. A 409 means the incident is not in a state that allows the change.
 
 ## What never leaves the server
 
@@ -64,7 +93,7 @@ Secret-derived fields are dropped by construction: `secret_hash`, `hmsl_hash`, `
 in an incident (use `gitguardian_occurrence_list`). The occurrence-content endpoint is not exposed.
 Strings are length-capped and a field of an unexpected type becomes `null`.
 
-An error carries the HTTP status only (`GitGuardian 401`, plus `rate limited` on 429), never the
+An error carries the HTTP status (and, for a write, what a 403 or 409 means) only (`GitGuardian 401`, plus `rate limited` on 429), never the
 response body; a successful response of the wrong shape is `GitGuardian: malformed response`.
 
 ## Known bound

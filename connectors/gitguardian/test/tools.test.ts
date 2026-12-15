@@ -8,6 +8,7 @@ import {
   stubFetch,
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
+import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { GITGUARDIAN_TOOL_NAMES, registerGitguardianTools } from "../src/tools.ts";
 import { plantedIncident, plantedOccurrence } from "./fixtures.ts";
 
@@ -43,19 +44,23 @@ async function text(name: string, args: unknown): Promise<string> {
 }
 
 beforeEach(() => {
+  resetConnectorModeForTests();
+  setConnectorMode("gateway");
   tools = captureTools(registerGitguardianTools);
 });
 
 afterEach(() => {
   http?.restore();
   http = undefined;
+  resetConnectorModeForTests();
 });
 
 describe("registration", () => {
-  it("registers exactly the four read tools", () => {
+  it("registers the four read tools and the one write tool", () => {
     expect(tools.registrationOrder()).toEqual([...GITGUARDIAN_TOOL_NAMES]);
     expect(tools.names()).toEqual([
       "gitguardian_get",
+      "gitguardian_incident_set_status",
       "gitguardian_list",
       "gitguardian_occurrence_list",
       "gitguardian_search",

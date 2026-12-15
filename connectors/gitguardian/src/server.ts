@@ -1,6 +1,8 @@
-import { runReadOnlyMcpConnector } from "../../../shared/run-read-only-mcp-connector.ts";
+import { createConnectorServer } from "../../../shared/connector-server.ts";
 import { registerGitguardianTools } from "./tools.ts";
 
-await runReadOnlyMcpConnector("nimbus-gitguardian", (reg) => {
-  registerGitguardianTools(reg);
-});
+const { server, start } = createConnectorServer({ name: "nimbus-gitguardian", version: "0.1.0" });
+
+registerGitguardianTools(server);
+
+await start();
