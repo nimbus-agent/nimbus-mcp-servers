@@ -82,8 +82,8 @@ executor is the gate.
 
 | Tool | Changes | Recoverable | Scope target |
 | --- | --- | --- | --- |
-| `bigeye_issue_acknowledge` | Sets one issue's status to `ISSUE_STATUS_ACKNOWLEDGED` (`POST /api/v1/issues`). | `true` | `issue:<issueId>` |
-| `bigeye_issue_resolve` | Sets one issue's status to `ISSUE_STATUS_CLOSED` (`POST /api/v1/issues`). | `true` | `issue:<issueId>` |
+| `bigeye_issue_acknowledge` | Sets one issue's status to `ISSUE_STATUS_ACKNOWLEDGED` (`PUT /api/v1/issues/{issueId}`, `{ statusUpdate: { newStatus } }`). | `true` | `issue:<issueId>` |
+| `bigeye_issue_resolve` | Sets one issue's status to `ISSUE_STATUS_CLOSED` (the same request). | `true` | `issue:<issueId>` |
 
 Scope them with `NIMBUS_MCP_BIGEYE_WRITE_SCOPE`, a comma-separated list of `kind:value` terms matched
 exactly. The only kind is `issue`, matched against the `issueId` argument; an unknown kind fails at

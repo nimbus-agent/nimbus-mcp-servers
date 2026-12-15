@@ -109,8 +109,8 @@ const INT32_MAX = 2_147_483_647;
  */
 async function fetchIssue(id: string): Promise<Record<string, unknown> | undefined> {
   // A non-integer, or an int32 overflow, cannot name an issue; nor does it reach the URL path.
-  if (!/^\d{1,10}$/.test(id) || Number(id) > INT32_MAX) return undefined;
-  const issueId = String(Number(id));
+  const issueId = int32Id(id);
+  if (issueId === undefined) return undefined;
   const res = await fetchWithTimeout(`${apiBase()}/api/v1/issues/${issueId}`, {
     headers: authHeader(),
   });
@@ -122,13 +122,26 @@ async function fetchIssue(id: string): Promise<Record<string, unknown> | undefin
   return issuesOf(JSON.parse(text) as unknown).find((issue) => issue["issueId"] === issueId);
 }
 
-/** Update a Bigeye issue status via `POST /api/v1/issues`. */
-async function updateIssueStatus(issueId: string, status: string): Promise<void> {
-  const base = apiBase();
-  const res = await fetchWithTimeout(`${base}/api/v1/issues`, {
-    method: "POST",
+/** An int32 issue id as its canonical decimal string, or undefined for anything else. */
+function int32Id(id: string): string | undefined {
+  if (!/^\d{1,10}$/.test(id) || Number(id) > INT32_MAX) return undefined;
+  return String(Number(id));
+}
+
+/**
+ * Set a Bigeye issue's status: `PUT /api/v1/issues/{issueId}` with `{ statusUpdate: { newStatus } }`
+ * (https://docs.bigeye.com/reference/issueservice_updateissue-1.md). Never `POST /api/v1/issues`,
+ * which is CREATE issue (https://docs.bigeye.com/reference/issueservice_createissue.md).
+ */
+async function updateIssueStatus(issueId: string, newStatus: string): Promise<void> {
+  const id = int32Id(issueId);
+  if (id === undefined) {
+    throw new Error(`Bigeye issue id must be an int32: ${issueId}`);
+  }
+  const res = await fetchWithTimeout(`${apiBase()}/api/v1/issues/${id}`, {
+    method: "PUT",
     headers: { ...authHeader(), "Content-Type": "application/json" },
-    body: JSON.stringify({ issueId, status }),
+    body: JSON.stringify({ statusUpdate: { newStatus } }),
   });
   if (!res.ok) {
     throw new Error(
@@ -187,7 +200,7 @@ export function registerBigeyeTools(reg: ZodToolRegistrar, server: unknown): voi
   );
 
   /**
-   * Acknowledge and resolve are ONE mutation, `updateIssueStatus`, with a different status, so
+   * Acknowledge and resolve are ONE request, `updateIssueStatus`, with a different status, so
    * they share everything except their name, action type, description and that status.
    */
   function registerStatusTool(

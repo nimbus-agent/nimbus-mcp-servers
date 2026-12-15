@@ -85,8 +85,8 @@ kind fails at startup.
 
 | Tool | Changes | Recoverable |
 | --- | --- | --- |
-| `montecarlo_incident_acknowledge` | Sets the incident's feedback to `ACKNOWLEDGED` (GraphQL `setIncidentFeedback`). | `true` |
-| `montecarlo_incident_resolve` | Sets the incident's feedback to `RESOLVED` (the same mutation). | `true` |
+| `montecarlo_incident_acknowledge` | Sets the alert's status to `ACKNOWLEDGED` (GraphQL `updateAlert(uuid, status)`). | `true` |
+| `montecarlo_incident_resolve` | Sets the alert's status to `FIXED` (the same mutation; `AlertStatusInput` has no `RESOLVED`). | `true` |
 
 ## See also
 

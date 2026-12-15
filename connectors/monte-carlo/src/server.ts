@@ -182,22 +182,37 @@ function updatedTimeRange(endMs: number): { after: string; before: string } {
   };
 }
 
-const SET_INCIDENT_FEEDBACK_MUTATION = `
-  mutation NimbusSetIncidentFeedback($incidentId: UUID!, $feedback: IncidentFeedback!) {
-    setIncidentFeedback(input: { incidentId: $incidentId, feedback: $feedback }) {
-      __typename
+/**
+ * The documented status change: `updateAlert(uuid: UUID!, status: AlertStatusInput)` — "Only
+ * supplied fields will be updated" (https://apidocs.getmontecarlo.com/#mutation-updateAlert). It
+ * replaces the deprecated `setIncidentFeedback`, whose `feedback: String!` takes lower-case options
+ * this connector never sent.
+ */
+const UPDATE_ALERT_STATUS_MUTATION = `
+  mutation NimbusUpdateAlertStatus($uuid: UUID!, $status: AlertStatusInput) {
+    updateAlert(uuid: $uuid, status: $status) {
+      alert {
+        id
+        status
+      }
     }
   }
 `.trim();
 
-/** Set the feedback/status on a Monte Carlo incident; throws on a GraphQL/HTTP error. */
-async function setIncidentFeedback(
+/** The `AlertStatusInput` values the two write tools set. */
+type AlertStatusInput = "ACKNOWLEDGED" | "FIXED";
+
+/** Set one alert's status; throws on a non-UUID id (before any request) or a GraphQL/HTTP error. */
+async function updateAlertStatus(
   apiId: string,
   apiToken: string,
   incidentId: string,
-  feedback: "ACKNOWLEDGED" | "RESOLVED",
+  status: AlertStatusInput,
 ): Promise<void> {
-  await mcGraphql(apiId, apiToken, SET_INCIDENT_FEEDBACK_MUTATION, { incidentId, feedback });
+  if (!UUID_RE.test(incidentId)) {
+    throw new Error(`Monte Carlo incident id must be an alert UUID: ${incidentId}`);
+  }
+  await mcGraphql(apiId, apiToken, UPDATE_ALERT_STATUS_MUTATION, { uuid: incidentId, status });
 }
 
 /** One page (up to 500) of the last 59 days' alerts, for `_search`, which does not paginate. */
@@ -276,14 +291,14 @@ export function registerMonteCarloTools(reg: ZodToolRegistrar, server: unknown):
   );
 
   /**
-   * Acknowledge and resolve are ONE mutation, `setIncidentFeedback`, with a different feedback
-   * value, so they share everything except their name, action type, description and that value.
+   * Acknowledge and resolve are ONE mutation, `updateAlert`, with a different status, so they
+   * share everything except their name, action type, description and that status.
    */
   function registerFeedbackTool(
     name: string,
     mutates: string,
     description: string,
-    feedback: "ACKNOWLEDGED" | "RESOLVED",
+    status: AlertStatusInput,
   ): void {
     registerWriteTool(
       name,
@@ -297,7 +312,7 @@ export function registerMonteCarloTools(reg: ZodToolRegistrar, server: unknown):
       async (p) => {
         const apiId = requiredEnv("MONTECARLO_API_ID");
         const apiToken = requiredEnv("MONTECARLO_API_TOKEN");
-        await setIncidentFeedback(apiId, apiToken, p.incidentId, feedback);
+        await updateAlertStatus(apiId, apiToken, p.incidentId, status);
         return jsonResult({ status: "ok", incidentId: p.incidentId });
       },
     );
@@ -306,14 +321,14 @@ export function registerMonteCarloTools(reg: ZodToolRegistrar, server: unknown):
   registerFeedbackTool(
     "montecarlo_incident_acknowledge",
     "montecarlo.incident.acknowledge",
-    "Acknowledge a Monte Carlo incident.",
+    "Acknowledge a Monte Carlo incident (its alert UUID): sets the alert status to ACKNOWLEDGED.",
     "ACKNOWLEDGED",
   );
   registerFeedbackTool(
     "montecarlo_incident_resolve",
     "montecarlo.incident.resolve",
-    "Resolve a Monte Carlo incident.",
-    "RESOLVED",
+    "Resolve a Monte Carlo incident (its alert UUID): sets the alert status to FIXED.",
+    "FIXED",
   );
 }
 
