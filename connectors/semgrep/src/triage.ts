@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { WriteToolConfig } from "../../../shared/consent-kit.ts";
 import { guardedFetch } from "../../../shared/guarded-fetch.ts";
 import { mcpJsonResult as jsonResult, type McpListResult } from "../../../shared/mcp-tool-kit.ts";
+import { cappedString } from "../../../shared/pre-state.ts";
 import {
   findFinding,
   findingIdOf,
@@ -21,6 +22,7 @@ const REASONS = [
   "duplicate",
 ] as const;
 const MAX_NOTE = 3000;
+const MAX_COMMENT_STATE = 500;
 
 /** A non-2xx answer from Semgrep. The body is never read into the message. */
 export class SemgrepHttpError extends Error {
@@ -58,16 +60,19 @@ interface TriageAnswer {
   readonly triaged_issues: number[];
 }
 
+/** The triage POST was accepted, so a 2xx that cannot be read may still have changed the finding. */
+const APPLIED = "Semgrep: malformed response (the change may have been applied)";
+
 /** The 2xx body as `{ num_triaged, triaged_issues }`, or a "malformed response" that quotes nothing. */
 function parseAnswer(text: string): TriageAnswer {
   let root: unknown;
   try {
     root = JSON.parse(text);
   } catch {
-    throw new Error("Semgrep: malformed response");
+    throw new Error(APPLIED);
   }
   const body = root as { num_triaged?: unknown; triaged_issues?: unknown } | null;
-  if (body === null || typeof body !== "object") throw new Error("Semgrep: malformed response");
+  if (body === null || typeof body !== "object") throw new Error(APPLIED);
   const { num_triaged: count, triaged_issues: issues } = body;
   if (
     typeof count !== "number" ||
@@ -76,7 +81,7 @@ function parseAnswer(text: string): TriageAnswer {
     !Array.isArray(issues) ||
     !issues.every((i) => typeof i === "number" && Number.isInteger(i))
   ) {
-    throw new Error("Semgrep: malformed response");
+    throw new Error(APPLIED);
   }
   return { num_triaged: count, triaged_issues: issues };
 }
@@ -98,6 +103,36 @@ async function postTriage(body: Record<string, unknown>): Promise<TriageAnswer> 
   return parseAnswer(await res.text());
 }
 
+/**
+ * One page of the findings list for the triage pre-state, through guardedFetch (https only, a
+ * redirect refused). A non-2xx throws {@link SemgrepHttpError} with the body cancelled unread, and a
+ * 2xx that is not JSON or not `{ findings: [...] }` is "malformed response": nothing from the vendor's
+ * body can reach the audit record.
+ */
+async function guardedPage(path: string): Promise<unknown> {
+  const res = await guardedFetch(
+    "Semgrep",
+    `${SEMGREP_API}${path}`,
+    { headers: semgrepHeaders() },
+    { requireSecureBase: true },
+  );
+  if (!res.ok) {
+    await res.body?.cancel();
+    throw new SemgrepHttpError(res.status);
+  }
+  let root: unknown;
+  try {
+    root = JSON.parse(await res.text());
+  } catch {
+    throw new Error("Semgrep: malformed response");
+  }
+  const findings = (root as { findings?: unknown } | null)?.findings;
+  if (root === null || typeof root !== "object" || !Array.isArray(findings)) {
+    throw new Error("Semgrep: malformed response");
+  }
+  return root;
+}
+
 export const TRIAGE_DESCRIPTION =
   "Triage one Semgrep finding (`POST /deployments/{slug}/triage`): set its state to ignored, reviewing, fixing or reopened. `reason` (acceptable_risk, false_positive, no_time, no_triage_reason, duplicate) is only allowed with `ignored`. `note` is at most 3000 characters. `issue_type` is sast (default) or sca. Semgrep triages every finding with the same fingerprint on other branches too. `reopened` undoes `ignored` but does not restore `untriaged`: the state before the call is recorded in the audit pre-state. Needs a token with Web API access.";
 
@@ -111,12 +146,12 @@ export const triageConfig: WriteToolConfig<TriageArgs> = {
   recoverable: true,
   refuseBefore: triageRefusal,
   capturePreState: async (p) => {
-    const f = await findFinding(p.findingId, p.issue_type);
+    const f = await findFinding(p.findingId, p.issue_type, guardedPage);
     return {
-      status: f["status"],
-      triage_state: f["triage_state"],
-      triage_reason: f["triage_reason"],
-      triage_comment: f["triage_comment"],
+      status: cappedString(f["status"]),
+      triage_state: cappedString(f["triage_state"]),
+      triage_reason: cappedString(f["triage_reason"]),
+      triage_comment: cappedString(f["triage_comment"], MAX_COMMENT_STATE),
     };
   },
   scopeTargetOf: (p) => ({ kind: "finding", value: String(findingIdOf(p.findingId)) }),

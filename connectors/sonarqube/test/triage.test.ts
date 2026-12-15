@@ -193,7 +193,11 @@ describe("sonarqube_issue_transition (standalone mode)", () => {
     expect(Object.fromEntries(read.searchParams)).toEqual({ issues: "AX1", ps: "1" });
     const executed = written?.audit.find((e) => e.outcome === "executed");
     expect(executed?.detail["target"]).toEqual({ kind: "issue", value: "AX1" });
-    expect(executed?.detail["preState"]).toEqual({ issueStatus: "OPEN", status: "OPEN" });
+    expect(executed?.detail["preState"]).toEqual({
+      issueStatus: "OPEN",
+      status: "OPEN",
+      resolution: null,
+    });
   });
 
   it("is out of scope for another issue, with no request", async () => {

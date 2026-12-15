@@ -76,7 +76,11 @@ describe("the issue pre-state read (standalone)", () => {
       audit = await run();
     });
     const executed = audit?.audit.find((e) => e.outcome === "executed");
-    expect(executed?.detail["preState"]).toEqual({ issueStatus: null, status: "OPEN" });
+    expect(executed?.detail["preState"]).toEqual({
+      issueStatus: null,
+      status: "OPEN",
+      resolution: null,
+    });
   });
 });
 

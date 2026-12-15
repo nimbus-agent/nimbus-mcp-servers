@@ -75,7 +75,8 @@ the issue's author and assignee are never returned.
 `POST api/hotspots/change_status` with `status` (`TO_REVIEW` or `REVIEWED`), a `resolution`
 (`FIXED`, `SAFE` or `ACKNOWLEDGED`; required with `REVIEWED`, refused with `TO_REVIEW`) and an
 optional `comment`. `ACKNOWLEDGED` exists on SonarQube Server 10.1 and later, and is refused
-when the base host is `sonarcloud.io`. The tool reads the hotspot back and returns it, or
+when the base host is a SonarQube Cloud instance: `sonarcloud.io` (EU), `sonarqube.us` (US) or
+`sonarqube.au` (AU). The tool reads the hotspot back and returns it, or
 `{ ok: true, readBack: "failed" }` if that read fails.
 
 SonarCloud deprecated `api/hotspots/*` on 16 June 2026. The calls still work, and are kept for

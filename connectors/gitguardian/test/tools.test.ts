@@ -151,6 +151,22 @@ describe("gitguardian_get", () => {
     });
   });
 
+  it("refuses an id above Number.MAX_SAFE_INTEGER on every tool that takes one", async () => {
+    serve(json(plantedIncident()));
+    await configured(async () => {
+      for (const big of [1e21, 2 ** 53]) {
+        await expect(tools.call("gitguardian_get", { id: big })).rejects.toThrow();
+        await expect(
+          tools.call("gitguardian_occurrence_list", { incident_id: big }),
+        ).rejects.toThrow();
+        await expect(
+          tools.call("gitguardian_incident_set_status", { id: big, status: "TRIGGERED" }),
+        ).rejects.toThrow();
+      }
+    });
+    expect(http?.calls).toHaveLength(0);
+  });
+
   it("refuses a non-integer id by schema", async () => {
     serve(json(plantedIncident()));
     await configured(async () => {

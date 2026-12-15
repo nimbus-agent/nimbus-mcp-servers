@@ -8,7 +8,7 @@
  */
 
 import { envAuthHeaders, optionalBaseUrl } from "../../../shared/env-json-api.ts";
-import { guardedFetch } from "../../../shared/guarded-fetch.ts";
+import { guardedFetch, secureBaseRefusal } from "../../../shared/guarded-fetch.ts";
 
 const LABEL = "GitGuardian";
 const URL_VAR = "GITGUARDIAN_API_URL";
@@ -39,14 +39,10 @@ function resolveBase(): { text: string; url: URL } {
     throw new Error(`${URL_VAR} is not a valid URL`);
   }
   // First layer: refused here, naming the variable, before guardedFetch (its own check stays as the second).
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && isLoopback(url.hostname))) {
+  if (secureBaseRefusal(LABEL, url) !== undefined) {
     throw new Error(`${URL_VAR} must be an https URL (plain http only to a loopback host)`);
   }
   return { text, url };
-}
-
-function isLoopback(hostname: string): boolean {
-  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
 }
 
 /** Splits `s` on `sep`, but not inside `<...>` or a quoted string (RFC 8288 entries and params). */
@@ -218,7 +214,8 @@ const WRITE_MEANINGS: Meanings = {
  * `resolveBase()`, https (or loopback http) only, and a redirect on the POST is refused, never
  * followed. A `Plain` body is sent as JSON with its Content-Type; `null` sends no body and no
  * Content-Type. A non-2xx answer throws {@link GitguardianHttpError} with the body cancelled
- * unread; a 2xx that is not a plain object is "malformed response" (with `applied`, it adds that the change may have been applied).
+ * unread; a 2xx that is not a plain object is "malformed response" (with `applied`, it adds that
+ * the change may have been applied).
  */
 export async function postObject(
   path: string,

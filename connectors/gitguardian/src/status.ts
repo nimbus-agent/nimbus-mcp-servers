@@ -10,17 +10,17 @@
 import { z } from "zod";
 import type { WriteToolConfig } from "../../../shared/consent-kit.ts";
 import { mcpJsonResult as jsonResult, type McpListResult } from "../../../shared/mcp-tool-kit.ts";
+import { cappedString } from "../../../shared/pre-state.ts";
 import { baseRefusal, GitguardianHttpError, getObject, postObject } from "./client.ts";
 import { shapeIncident } from "./shape.ts";
 
 const MAX_NOTE = 10_000;
-const MAX_STATE = 64;
 const INCIDENTS = "/incidents/secrets";
 
 export const IGNORE_REASONS = ["test_credential", "false_positive", "low_risk", "invalid"] as const;
 
 export const setStatusArgs = z.object({
-  id: z.number().int().positive(),
+  id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   status: z.enum(["RESOLVED", "IGNORED", "TRIGGERED", "ASSIGNED"]),
   secret_revoked: z.boolean().optional(),
   ignore_reason: z.enum(IGNORE_REASONS).optional(),
@@ -51,11 +51,6 @@ function statusRefusal(p: Pick<SetStatusArgs, "status" | "secret_revoked" | "ign
   return undefined;
 }
 
-/** A string capped at 64 characters, or null: the audit pre-state never holds another type. */
-function capped(v: unknown): string | null {
-  return typeof v === "string" ? v.slice(0, MAX_STATE) : null;
-}
-
 export const setStatusConfig: WriteToolConfig<SetStatusArgs> = {
   mutates: "gitguardian.incident.set_status",
   recoverable: true,
@@ -69,12 +64,10 @@ export const setStatusConfig: WriteToolConfig<SetStatusArgs> = {
     );
     const assignee = raw["assignee_id"];
     return {
-      status: capped(raw["status"]),
+      status: cappedString(raw["status"]),
       secret_revoked: typeof raw["secret_revoked"] === "boolean" ? raw["secret_revoked"] : null,
-      ignore_reason: capped(raw["ignore_reason"]),
-      ...(typeof assignee === "number" && Number.isInteger(assignee)
-        ? { assignee_id: assignee }
-        : {}),
+      ignore_reason: cappedString(raw["ignore_reason"]),
+      assignee_id: typeof assignee === "number" && Number.isInteger(assignee) ? assignee : null,
     };
   },
   scopeTargetOf: (p) => ({ kind: "incident", value: String(p.id) }),

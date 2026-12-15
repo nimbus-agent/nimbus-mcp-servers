@@ -59,10 +59,12 @@ export type IssueType = (typeof ISSUE_TYPES)[number];
  * One finding by id. The findings list has no `ids` filter, so this pages
  * `findings?issue_type=<t>&page_size=3000&page=<n>` (no status filter) for pages 0 to 9 until the id
  * matches; a page shorter than 3000 ends the search. Not found within 30 000 findings throws.
+ * `get` is the transport for each page: the read tool's, or the guarded one the triage pre-state uses.
  */
 export async function findFinding(
   findingId: unknown,
   issueType: IssueType,
+  get: (path: string) => Promise<unknown> = semgrepGet,
 ): Promise<Record<string, unknown>> {
   const id = findingIdOf(findingId);
   const slug = requireSlug();
@@ -72,7 +74,7 @@ export async function findFinding(
       page_size: String(PAGE_SIZE),
       page: String(page),
     });
-    const root = await semgrepGet(
+    const root = await get(
       `/deployments/${encodeURIComponent(slug)}/findings?${search.toString()}`,
     );
     const findings = (root as { findings?: unknown } | null)?.findings;

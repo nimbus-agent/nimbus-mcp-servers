@@ -118,7 +118,7 @@ describe("gitguardian_incident_set_status (standalone)", () => {
     });
   });
 
-  it("keeps assignee_id only when it is an integer", async () => {
+  it("records assignee_id as null unless it is an integer, and as null when absent", async () => {
     serve((req) =>
       req.method === "POST"
         ? JSON.stringify(after)
@@ -134,8 +134,27 @@ describe("gitguardian_incident_set_status (standalone)", () => {
       );
     });
     const pre = written?.audit.find((e) => e.outcome === "executed")?.detail["preState"];
-    expect(pre).not.toHaveProperty("assignee_id");
+    expect(pre).toMatchObject({ assignee_id: null });
     expect(JSON.stringify(pre)).not.toContain("PLANT-");
+  });
+
+  it("records every pre-state field even when the incident has none of them", async () => {
+    serve((req) => (req.method === "POST" ? JSON.stringify(after) : JSON.stringify({ id: 4242 })));
+    let written: Awaited<ReturnType<typeof approvedStandaloneWrite>> | undefined;
+    await configured(async () => {
+      written = await approvedStandaloneWrite(
+        registerGitguardianTools,
+        SCOPE,
+        "gitguardian_incident_set_status",
+        valid,
+      );
+    });
+    expect(written?.audit.find((e) => e.outcome === "executed")?.detail["preState"]).toEqual({
+      status: null,
+      secret_revoked: null,
+      ignore_reason: null,
+      assignee_id: null,
+    });
   });
 
   it("records a mistyped status, secret_revoked and ignore_reason as null", async () => {

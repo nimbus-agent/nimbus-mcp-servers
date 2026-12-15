@@ -1,8 +1,9 @@
 import { z } from "zod";
 import type { WriteToolConfig } from "../../../shared/consent-kit.ts";
 import { envAuthHeaders, optionalBaseUrl } from "../../../shared/env-json-api.ts";
-import { guardedFetch } from "../../../shared/guarded-fetch.ts";
+import { guardedFetch, secureBaseRefusal } from "../../../shared/guarded-fetch.ts";
 import { mcpJsonResult as jsonResult, type McpListResult } from "../../../shared/mcp-tool-kit.ts";
+import { cappedString } from "../../../shared/pre-state.ts";
 
 const SONAR_DEFAULT_API = "https://sonarcloud.io";
 const MAX_COMMENT = 1000;
@@ -121,15 +122,22 @@ export function sonarPost(
   );
 }
 
-const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
+/** The hosts of SonarQube Cloud's three regions (EU, US, AU); none of them accepts ACKNOWLEDGED. */
+const CLOUD_HOSTS: ReadonlySet<string> = new Set(["sonarcloud.io", "sonarqube.us", "sonarqube.au"]);
 
-/** A refusal when the base is neither https nor loopback http (guardedFetch refuses it again at send time). */
-function insecureBaseRefusal(): string | undefined {
-  const url = new URL(sonarBase());
-  if (url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname))) {
-    return undefined;
+/** The configured base parsed, or the refusal naming the variable (never the value). */
+function parsedBase(): { url: URL } | { refusal: string } {
+  try {
+    return { url: new URL(sonarBase()) };
+  } catch {
+    return { refusal: "SONARQUBE_URL is not a valid URL" };
   }
-  return "SonarQube base URL must be https (or loopback http); refused";
+}
+
+/** A refusal when the base is unusable: not a URL, or neither https nor loopback http (guardedFetch refuses it again at send time). */
+function insecureBaseRefusal(): string | undefined {
+  const base = parsedBase();
+  return "refusal" in base ? base.refusal : secureBaseRefusal("SonarQube", base.url);
 }
 
 function malformed(): Error {
@@ -274,9 +282,9 @@ export const issueTransitionConfig: WriteToolConfig<IssueTransitionArgs> = {
   capturePreState: async (p) => {
     const i = await sonarIssue(p.issueKey, ISSUE_PERMISSION);
     return {
-      issueStatus: i["issueStatus"] ?? null,
-      status: i["status"],
-      resolution: i["resolution"],
+      issueStatus: cappedString(i["issueStatus"]),
+      status: cappedString(i["status"]),
+      resolution: cappedString(i["resolution"]),
     };
   },
   scopeTargetOf: (p) => ({ kind: "issue", value: p.issueKey }),
@@ -315,7 +323,9 @@ type HotspotReviewArgs = z.infer<typeof hotspotReviewArgs>;
 
 /** A refusal for a combination SonarQube rejects, or `undefined`. Used before the prompt and in the handler. */
 function hotspotRefusal(p: Pick<HotspotReviewArgs, "status" | "resolution">): string | undefined {
-  const insecure = insecureBaseRefusal();
+  const base = parsedBase();
+  if ("refusal" in base) return base.refusal;
+  const insecure = secureBaseRefusal("SonarQube", base.url);
   if (insecure !== undefined) return insecure;
   if (p.status === "TO_REVIEW" && p.resolution !== undefined) {
     return "resolution is only allowed with status REVIEWED";
@@ -323,7 +333,7 @@ function hotspotRefusal(p: Pick<HotspotReviewArgs, "status" | "resolution">): st
   if (p.status === "REVIEWED" && p.resolution === undefined) {
     return "resolution is required with status REVIEWED";
   }
-  if (p.resolution === "ACKNOWLEDGED" && new URL(sonarBase()).hostname === "sonarcloud.io") {
+  if (p.resolution === "ACKNOWLEDGED" && CLOUD_HOSTS.has(base.url.hostname)) {
     return "resolution ACKNOWLEDGED is not available on SonarCloud";
   }
   return undefined;
@@ -338,7 +348,7 @@ export const hotspotReviewConfig: WriteToolConfig<HotspotReviewArgs> = {
   refuseBefore: hotspotRefusal,
   capturePreState: async (p) => {
     const h = await sonarShowHotspot(p.hotspotKey, HOTSPOT_PERMISSION);
-    return { status: h.status, resolution: h.resolution };
+    return { status: cappedString(h.status), resolution: cappedString(h.resolution) };
   },
   scopeTargetOf: (p) => ({ kind: "hotspot", value: p.hotspotKey }),
 };

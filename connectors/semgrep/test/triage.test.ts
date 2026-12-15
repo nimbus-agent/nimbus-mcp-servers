@@ -229,7 +229,9 @@ describe("semgrep_finding_triage (gateway mode)", () => {
         const err = await tools
           .call("semgrep_finding_triage", { findingId: 102, state: "ignored" })
           .catch((e: unknown) => e as Error);
-        expect((err as Error).message).toContain("malformed response");
+        expect((err as Error).message).toBe(
+          "Semgrep: malformed response (the change may have been applied)",
+        );
         expect((err as Error).message).not.toContain(MARKER);
       });
     }
@@ -324,6 +326,92 @@ describe("semgrep_finding_triage (standalone mode)", () => {
       triage_comment: "was here",
     });
     expect(written?.chain).toBeDefined();
+  });
+
+  it("records every pre-state field, null when absent, and caps the strings", async () => {
+    const long = "z".repeat(600);
+    serve((req) =>
+      req.method === "GET"
+        ? JSON.stringify({
+            findings: [{ id: 102, status: "s".repeat(80), triage_state: 7, triage_comment: long }],
+          })
+        : OK_REPLY,
+    );
+    let written: Awaited<ReturnType<typeof approvedStandaloneWrite>> | undefined;
+    await configured(async () => {
+      written = await approvedStandaloneWrite(
+        registerSemgrepTools,
+        SCOPE,
+        "semgrep_finding_triage",
+        { findingId: 102, state: "ignored" },
+      );
+    });
+    const executed = written?.audit.find((e) => e.outcome === "executed");
+    expect(executed?.detail["preState"]).toEqual({
+      status: "s".repeat(64),
+      triage_state: null,
+      triage_reason: null,
+      triage_comment: "z".repeat(500),
+    });
+  });
+
+  describe("a failing pre-state read", () => {
+    async function captureFailed(reply: StubReply): Promise<unknown> {
+      serve((req) => (req.method === "GET" ? reply : OK_REPLY));
+      let written: Awaited<ReturnType<typeof approvedStandaloneWrite>> | undefined;
+      await configured(async () => {
+        written = await approvedStandaloneWrite(
+          registerSemgrepTools,
+          SCOPE,
+          "semgrep_finding_triage",
+          { findingId: 102, state: "ignored" },
+        );
+      });
+      const executed = written?.audit.find((e) => e.outcome === "executed");
+      return (executed?.detail["preState"] as { captureFailed?: unknown } | undefined)
+        ?.captureFailed;
+    }
+
+    it("names Web API access on a 403 and quotes nothing", async () => {
+      const failed = await captureFailed({ status: 403, body: `{"detail":"${MARKER}"}` });
+      expect(failed).toBe("Semgrep 403: the token needs Web API access");
+    });
+
+    it("quotes no planted error body on another status", async () => {
+      const failed = await captureFailed({ status: 500, body: MARKER });
+      expect(failed).toBe("Semgrep 500");
+    });
+
+    it("calls a 2xx that is not JSON malformed, quoting nothing", async () => {
+      const failed = await captureFailed(`PLANT ${MARKER}`);
+      expect(failed).toBe("Semgrep: malformed response");
+    });
+
+    it("calls a 2xx of the wrong shape malformed", async () => {
+      for (const body of ["[]", "null", `{"findings":"${MARKER}"}`, "{}"]) {
+        expect(await captureFailed(body)).toBe("Semgrep: malformed response");
+      }
+    });
+
+    it("does not send the token over plain http or follow a redirect", async () => {
+      const stub = serve((req) =>
+        req.method === "GET"
+          ? { status: 307, headers: { Location: "https://evil.test/steal" } }
+          : OK_REPLY,
+      );
+      let written: Awaited<ReturnType<typeof approvedStandaloneWrite>> | undefined;
+      await configured(async () => {
+        written = await approvedStandaloneWrite(
+          registerSemgrepTools,
+          SCOPE,
+          "semgrep_finding_triage",
+          { findingId: 102, state: "ignored" },
+        );
+      });
+      const executed = written?.audit.find((e) => e.outcome === "executed");
+      expect(JSON.stringify(executed?.detail["preState"])).not.toContain("evil.test");
+      expect(stub.calls.every((c) => !c.url.includes("evil.test"))).toBe(true);
+    });
   });
 
   it("is out of scope for another finding, with no request", async () => {

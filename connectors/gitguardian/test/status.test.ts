@@ -282,8 +282,12 @@ describe("gitguardian_incident_set_status (gateway mode)", () => {
   });
 
   it("says a malformed 2xx status answer may have been applied; a GET stays plain", async () => {
-    for (const status of ["TRIGGERED", "RESOLVED", "IGNORED"]) {
-      serve(MARKER);
+    for (const [status, reply] of [
+      ["TRIGGERED", MARKER],
+      ["RESOLVED", "[]"],
+      ["IGNORED", "null"],
+    ] as const) {
+      serve(reply);
       await configured(async () => {
         const args =
           status === "RESOLVED"

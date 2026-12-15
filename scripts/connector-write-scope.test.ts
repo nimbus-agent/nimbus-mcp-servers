@@ -360,6 +360,18 @@ const WRITES: Readonly<
       ],
     ],
   },
+  gitguardian: {
+    register: registerGitguardianTools,
+    // `fixtureFor` would pick RESOLVED, which is refused without secret_revoked.
+    cases: [
+      [
+        "gitguardian_incident_set_status",
+        "gitguardian.incident.set_status",
+        { id: 4242, status: "RESOLVED", secret_revoked: true },
+        "incident:4242",
+      ],
+    ],
+  },
   github: {
     register: registerGithubTools,
     cases: [
@@ -862,22 +874,9 @@ const WRITES: Readonly<
       ["slack_message_post_dm", "slack.message.post", { user_ids: "U123" }, "user:U123"],
     ],
   },
-  gitguardian: {
-    register: registerGitguardianTools,
-    // `fixtureFor` would pick RESOLVED, which is refused without secret_revoked.
-    cases: [
-      [
-        "gitguardian_incident_set_status",
-        "gitguardian.incident.set_status",
-        { id: 4242, status: "RESOLVED", secret_revoked: true },
-        "incident:4242",
-      ],
-    ],
-  },
   semgrep: {
     register: registerSemgrepTools,
-    // A leading-zero string: the scope target is the normalized id. `state` is named because
-    // `fixtureFor` would pick the first enum value, which is valid here, but this keeps it explicit.
+    // A leading-zero string, because the scope target is the normalized id (102, not "00102").
     cases: [
       [
         "semgrep_finding_triage",

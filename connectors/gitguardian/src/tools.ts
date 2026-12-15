@@ -96,7 +96,7 @@ export function registerGitguardianTools(
   reg(
     "gitguardian_get",
     "Fetch one GitGuardian secret incident by its integer id (metadata only, without occurrences; use gitguardian_occurrence_list for those).",
-    z.object({ id: z.number().int().positive() }),
+    z.object({ id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }),
     async (p) => {
       const q = new URLSearchParams({ with_occurrences: "0" });
       return jsonResult(shapeIncident(await getObject(`${INCIDENTS}/${String(p.id)}`, q)));
@@ -106,7 +106,11 @@ export function registerGitguardianTools(
   reg(
     "gitguardian_occurrence_list",
     "List the occurrences of one GitGuardian incident (where it was found: source, commit, file path; never the matched text). Returns { occurrences, next_cursor }.",
-    z.object({ incident_id: z.number().int().positive(), per_page: perPage, cursor }),
+    z.object({
+      incident_id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+      per_page: perPage,
+      cursor,
+    }),
     async (p) => {
       const q = new URLSearchParams({ incident_id: String(p.incident_id) });
       q.set("per_page", String(p.per_page ?? DEFAULT_PER_PAGE));

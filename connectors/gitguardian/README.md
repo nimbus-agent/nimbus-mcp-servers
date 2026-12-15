@@ -74,6 +74,8 @@ undone by reopening it. A reopened incident lands in `TRIGGERED` or `ASSIGNED` a
 `secret_revoked`, `ignore_reason` and `assignee_id` are recorded in the audit pre-state before the
 change. A 409 means the incident is not in a state that allows the change.
 
+**Standalone.** Set `NIMBUS_MCP_GITGUARDIAN_WRITE_SCOPE` to `incident:<id>` terms; the call asks a human first. In the gateway the executor's approval gate applies instead.
+
 ## What never leaves the server
 
 Every result is built from a named allow-list of fields; nothing in the response is passed through,
