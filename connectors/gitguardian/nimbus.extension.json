@@ -1,0 +1,15 @@
+{
+  "id": "com.nimbus.gitguardian",
+  "displayName": "GitGuardian",
+  "version": "0.1.0",
+  "description": "GitGuardian secret-incidents connector (incident status, severity, validity, detector, occurrences by source and file). Reads are metadata only, and after approval it can resolve, ignore or reopen an incident and add a note (gitguardian_incident_set_status): no secret value, partial match, secret hash or public share link leaves the connector (an allow-list builds every result). Self-hosted GitGuardian instances are a runtime-merge follow-up, as for Semgrep: the SaaS hosts (api.gitguardian.com, api.eu1.gitguardian.com) are the only ones in the static sandbox manifest today.",
+  "author": "Nimbus",
+  "entrypoint": "dist/server.js",
+  "runtime": "bun",
+  "permissions": {
+    "network": ["api.gitguardian.com", "api.eu1.gitguardian.com"]
+  },
+  "hitlRequired": ["write"],
+  "syncInterval": 600,
+  "minNimbusVersion": "0.2.0"
+}

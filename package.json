@@ -1,6 +1,6 @@
 {
   "name": "@nimbus-dev/connectors",
-  "version": "0.23.4",
+  "version": "0.26.0",
   "publishConfig": {
     "access": "public"
   },
@@ -64,6 +64,7 @@
     "./flagsmith": "./connectors/flagsmith/src/server.ts",
     "./flux": "./connectors/flux/src/server.ts",
     "./gcp": "./connectors/gcp/src/server.ts",
+    "./gitguardian": "./connectors/gitguardian/src/server.ts",
     "./github": "./connectors/github/src/server.ts",
     "./github-actions": "./connectors/github-actions/src/server.ts",
     "./gitlab": "./connectors/gitlab/src/server.ts",

@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.26.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.25.1...connectors-v0.26.0) (2026-12-15)
+
+
+### Features
+
+* **github:** github_issue_search, a repo-scoped issue search for a quoted text ([#154](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/154)) ([8791f20](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/8791f200b209f30f2c97797a02ed484e842d63e9))
+
+## [0.25.1](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.25.0...connectors-v0.25.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **monte-carlo,bigeye:** call the vendors' documented list APIs ([#152](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/152)) ([b4c06c8](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/b4c06c8c0b5516d8c94fe2322988bb5be9bd4fcd))
+
+## [0.25.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.24.0...connectors-v0.25.0) (2026-12-15)
+
+
+### Features
+
+* **security:** triage tools for Semgrep, SonarQube issues and hotspots, and GitGuardian ([#149](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/149)) ([83f8da8](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/83f8da8f8e34a99113d9aac8bfe259fa85d19d14))
+
+## [0.24.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.23.4...connectors-v0.24.0) (2026-12-14)
+
+
+### Features
+
+* **gitguardian:** a read-only GitGuardian secret-incidents connector ([#147](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/147)) ([a0cbd02](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/a0cbd028a411c0625bb401e381c21e7017f1d346))
+
 ## [0.23.4](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.23.3...connectors-v0.23.4) (2026-11-28)
 
 

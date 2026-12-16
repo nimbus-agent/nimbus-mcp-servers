@@ -156,7 +156,7 @@ export async function buildTestFixture(baseUrl: string, outDir: string): Promise
   writeFileSync(join(outDir, "test-publisher.pub"), `${keyB64}\n`);
 }
 
-function argValue(args: readonly string[], flag: string): string {
+export function argValue(args: readonly string[], flag: string): string {
   const i = args.indexOf(flag);
   const v = i === -1 ? undefined : args[i + 1];
   if (v === undefined || v.startsWith("--")) {

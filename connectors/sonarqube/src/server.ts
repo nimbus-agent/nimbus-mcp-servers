@@ -1,6 +1,8 @@
-import { runReadOnlyMcpConnector } from "../../../shared/run-read-only-mcp-connector.ts";
+import { createConnectorServer } from "../../../shared/connector-server.ts";
 import { registerSonarqubeTools } from "./tools.ts";
 
-await runReadOnlyMcpConnector("nimbus-sonarqube", (reg) => {
-  registerSonarqubeTools(reg);
-});
+const { server, start } = createConnectorServer({ name: "nimbus-sonarqube", version: "0.1.0" });
+
+registerSonarqubeTools(server);
+
+await start();

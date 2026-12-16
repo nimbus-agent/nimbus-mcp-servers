@@ -7,5 +7,5 @@ import {
 export type BigeyeSearchMatchOptions = SearchMatchOptions;
 
 export const filterBigeyeIssues = makeQueryFilter(
-  recordFieldsFromKeys(["summary", "title", "description"]),
+  recordFieldsFromKeys(["name", "summary", "description"]),
 );

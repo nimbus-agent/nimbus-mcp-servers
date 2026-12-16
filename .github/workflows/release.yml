@@ -59,7 +59,8 @@ jobs:
     needs: release-please
     if: needs.release-please.outputs.releases_created == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Above the verify step's ~10 min registry wait plus the build and publish before it.
+    timeout-minutes: 25
     permissions:
       contents: read
       # Required for npm provenance + token-less OIDC trusted publishing.
@@ -180,20 +181,25 @@ jobs:
           # required: npm caches the negative packument, so plain retries re-read the
           # same cached 404 rather than asking the registry again — which is why
           # @nimbus-dev/client 0.6.1's five attempts all failed identically.
+          #
+          # The wait is about 10 minutes: 0.25.0 (2026-12-15) was published at 06:25:40
+          # and still 404'd at 06:30:23, after the earlier ~4.5 min budget ran out; it was
+          # installable and verified by 06:31.
           verified=""
-          for attempt in 1 2 3 4 5 6 7 8; do
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13; do
             if npm install "@nimbus-dev/connectors@${PUBLISHED_VERSION}" \
                  --no-audit --no-fund --prefer-online \
               && npm audit signatures; then
               verified=1
               break
             fi
-            if [ "$attempt" != 8 ]; then
-              sleep $(( attempt * 10 ))
+            if [ "$attempt" != 13 ]; then
+              delay=$(( attempt * 10 ))
+              sleep $(( delay < 60 ? delay : 60 ))
             fi
           done
           if [ -z "$verified" ]; then
-            echo "::error::@nimbus-dev/connectors@${PUBLISHED_VERSION} could not be installed and signature-verified from the registry after 8 attempts (~4.5 min)."
+            echo "::error::@nimbus-dev/connectors@${PUBLISHED_VERSION} could not be installed and signature-verified from the registry after 13 attempts (~10 min)."
             exit 1
           fi
 

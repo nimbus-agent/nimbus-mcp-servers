@@ -1,28 +1,31 @@
 import { z } from "zod";
-import { createJsonGetter, envAuthHeaders, requiredEnv } from "../../../shared/env-json-api.ts";
+import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
 import { matchesResult, searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
-import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
-import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
+import {
+  createRegisterSimpleTool,
+  createZodToolRegistrar,
+  mcpJsonResult as jsonResult,
+} from "../../../shared/mcp-tool-kit.ts";
+import { findFinding, findingIdSchema, ISSUE_TYPES, requireSlug, semgrepGet } from "./finding.ts";
 import { filterSemgrepFindings } from "./search-filter.ts";
+import { handleTriage, TRIAGE_DESCRIPTION, triageArgs, triageConfig } from "./triage.ts";
 
-const SEMGREP_API = "https://semgrep.dev/api/v1";
 const SEVERITIES = ["critical", "high", "medium", "low", "info"] as const;
 const STATUSES = ["open", "ignored", "fixed", "removed"] as const;
 
-const semgrepGet = createJsonGetter({
-  base: SEMGREP_API,
-  label: "Semgrep",
-  headers: envAuthHeaders({ env: "SEMGREP_TOKEN" }),
-});
-
-function requireSlug(): string {
-  return requiredEnv("SEMGREP_DEPLOYMENT_SLUG");
-}
-
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const SEMGREP_TOOL_NAMES = ["semgrep_get", "semgrep_list", "semgrep_search"] as const;
+export const SEMGREP_TOOL_NAMES = [
+  "semgrep_list",
+  "semgrep_get",
+  "semgrep_search",
+  "semgrep_finding_triage",
+] as const;
 
-export function registerSemgrepTools(reg: ZodToolRegistrar): void {
+export function registerSemgrepTools(
+  server: ConsentServer & { tool: (...args: never) => unknown },
+): void {
+  const reg = createZodToolRegistrar(createRegisterSimpleTool(server));
+
   reg(
     "semgrep_list",
     "List Semgrep deployments, or open findings for the configured deployment. When called without filters, returns the user's deployments (`/deployments`). Provide a `severity` or `status` filter to query findings under the deployment slug from `SEMGREP_DEPLOYMENT_SLUG` env.",
@@ -56,21 +59,12 @@ export function registerSemgrepTools(reg: ZodToolRegistrar): void {
 
   reg(
     "semgrep_get",
-    "Fetch one Semgrep finding by id from the configured deployment. Returns the matching finding envelope; throws when no match is found.",
+    "Fetch one Semgrep finding by id from the configured deployment. The findings list has no id filter, so this pages through up to 30000 findings of the given `issue_type` (sast by default, or sca) until the id matches; it throws when the finding is not among them.",
     z.object({
-      findingId: z.string().min(1),
+      findingId: findingIdSchema,
+      issue_type: z.enum(ISSUE_TYPES).default("sast"),
     }),
-    async (p) => {
-      const slug = requireSlug();
-      const search = new URLSearchParams({ ids: p.findingId, page_size: "1" });
-      const path = `/deployments/${encodeURIComponent(slug)}/findings?${search.toString()}`;
-      const root = await semgrepGet(path);
-      const findings = (root as { findings?: unknown[] } | null)?.findings;
-      if (!Array.isArray(findings) || findings.length === 0) {
-        throw new Error(`Semgrep: finding ${p.findingId} not found`);
-      }
-      return jsonResult(findings[0]);
-    },
+    async (p) => jsonResult(await findFinding(p.findingId, p.issue_type)),
   );
 
   reg(
@@ -88,5 +82,19 @@ export function registerSemgrepTools(reg: ZodToolRegistrar): void {
       const findings = (root as { findings?: unknown[] } | null)?.findings;
       return matchesResult(findings, filterSemgrepFindings, p);
     },
+  );
+
+  const registerWriteTool = createWriteToolRegistrar(server, {
+    connector: "semgrep",
+    scopeEnv: "NIMBUS_MCP_SEMGREP_WRITE_SCOPE",
+    scopeKinds: ["finding"],
+  });
+
+  registerWriteTool(
+    "semgrep_finding_triage",
+    triageConfig,
+    TRIAGE_DESCRIPTION,
+    triageArgs,
+    handleTriage,
   );
 }
