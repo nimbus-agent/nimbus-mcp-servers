@@ -78,7 +78,7 @@ export function form(req: RecordedRequest | undefined): Record<string, string> {
 
 /** Resolves a rejected promise to its Error, failing the test if it did not reject with one. */
 export async function errorOf(p: Promise<unknown>): Promise<Error> {
-  const e = await p.catch((x: unknown) => x);
+  const e = await p.catch((error_: unknown) => error_);
   expect(e).toBeInstanceOf(Error);
   return e as Error;
 }

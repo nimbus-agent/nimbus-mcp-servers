@@ -135,10 +135,10 @@ describe("shapeIncident", () => {
         tags: ["g".repeat(500)],
       }),
     );
-    expect((shaped["incident_name"] as string).length).toBe(200);
-    expect((shaped["assignee_email"] as string).length).toBe(256);
-    expect((shaped["gitguardian_url"] as string).length).toBe(1024);
-    expect(((shaped["tags"] as string[])[0] as string).length).toBe(256);
+    expect(shaped["incident_name"] as string).toHaveLength(200);
+    expect(shaped["assignee_email"] as string).toHaveLength(256);
+    expect(shaped["gitguardian_url"] as string).toHaveLength(1024);
+    expect((shaped["tags"] as string[])[0] as string).toHaveLength(256);
   });
 
   it("turns a non-object detector into null, and caps its strings", () => {
@@ -150,7 +150,7 @@ describe("shapeIncident", () => {
         "detector"
       ],
     );
-    expect((d["name"] as string).length).toBe(256);
+    expect(d["name"] as string).toHaveLength(256);
     expect(d["family"]).toBeNull();
     expect(d["display_name"]).toBeNull();
   });
@@ -200,9 +200,9 @@ describe("shapeOccurrence", () => {
       }),
     );
     expect(shaped["id"]).toBeNull();
-    expect((shaped["filepath"] as string).length).toBe(1024);
-    expect((shaped["url"] as string).length).toBe(1024);
-    expect((shaped["author_name"] as string).length).toBe(256);
+    expect(shaped["filepath"] as string).toHaveLength(1024);
+    expect(shaped["url"] as string).toHaveLength(1024);
+    expect(shaped["author_name"] as string).toHaveLength(256);
     expect(shaped["source"]).toBeNull();
     expect(shapeOccurrence(undefined)["source"]).toBeNull();
   });

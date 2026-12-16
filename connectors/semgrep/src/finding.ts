@@ -30,7 +30,7 @@ export function parseFindingId(value: unknown): number | undefined {
   if (typeof value === "number") {
     if (!Number.isInteger(value)) return undefined;
     big = BigInt(value);
-  } else if (typeof value === "string" && /^[0-9]+$/.test(value)) {
+  } else if (typeof value === "string" && /^\d+$/.test(value)) {
     big = BigInt(value);
   } else {
     return undefined;
