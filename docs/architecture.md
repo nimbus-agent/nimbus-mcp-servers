@@ -195,7 +195,7 @@ All run by CI on Ubuntu, macOS and Windows:
 | `bun run audit:connector-deps` | No connector pulls in a dependency the bundled gateway binary cannot carry. |
 | `bun run audit:connector-entrypoints` | Every `server.ts` that guards its startup with `import.meta.main` exports `startConnector()`, so the bundled registry can start it. |
 | `bun run audit:tool-names` | Every `*_TOOL_NAMES` export matches what its connector actually registers. `bun run sync:tool-names` rewrites the stale ones. |
-| `bun test` | The suite, 3600+ tests. |
+| `bun test` | The suite, 5,800+ tests. |
 
 `bun run check` runs them all in order.
 

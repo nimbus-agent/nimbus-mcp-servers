@@ -40,7 +40,7 @@ them, which [`NOTICE`](./NOTICE) states exactly. Nothing below changes that spli
   the gateway's *FinOps connectors* row
   ([Phase 10](https://github.com/nimbus-agent/Nimbus/blob/main/docs/roadmap.md#phase-10--the-autonomous-agent))
   land here one connector at a time, and so would the raw cloud-billing intake its
-  [Phase 30](https://github.com/nimbus-agent/Nimbus/blob/main/docs/roadmap.md#phase-30--the-cost-pack)
+  [Phase 7](https://github.com/nimbus-agent/Nimbus/blob/main/docs/roadmap.md#phase-7--the-cost-pack)
   plans. Sync and indexing stay in the gateway.
 - [x] **Per-connector READMEs.** *Done in 0.23.2 (#123, #124, #131).* Every one of the 100 READMEs now
   names every tool its connector registers, every environment variable it reads, and, for each
