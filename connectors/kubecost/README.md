@@ -47,11 +47,15 @@ and `http://127.0.0.1:9090`, or an ingress. Nimbus never starts a port-forward.
 | --- | --- |
 | `kubecost_allocation_list` | `GET /model/allocation` with `accumulate=false`. Inputs: `sinceMs`, `untilMs` (epoch ms; the start is moved back to UTC midnight; `untilMs` defaults to now, `sinceMs` to 7 days before it; at most 62 days), `aggregate` (`namespace` by default; `cluster`, `node`, `controllerKind`, `controller`, `service`, `pod`, `container`, `label:<name>`, `annotation:<name>`), `includeIdle` (sent as `idle`, default false), `cursor`, `limit` (page size, default 5000, at most 20000). Returns `{ items, nextCursor, skipped }`: rows are ordered by date then key, `nextCursor` (it carries the window, so every page of one listing reads the same window) goes back as `cursor`, and each page asks the service again. A reply without a `data` array is an error, never an empty page. |
 
-Each item is one allocation for one UTC day: `date`, `key`, `name`, `start`, `end`, `minutes`,
-`properties` (cluster, namespace, controller, controllerKind, node, pod, container, when present),
-and `cpuCost`, `ramCost`, `gpuCost`, `pvCost`, `networkCost`, `loadBalancerCost`, `sharedCost`,
-`externalCost`, `totalCost`. A number the reply does not carry as a finite number reads as 0;
-`skipped` counts allocations whose day could not be read.
+Each item is the shared cost row (`shared/cost-kit.ts`), one allocation for one UTC day:
+`date`; `amount` (the allocation's `totalCost`); `currency` (always `null`: the API does not report
+it, and costs are in the currency the cluster's pricing is configured for); `groups`
+(`[{ name: <aggregate>, value: <key> }]`); `breakdown` (the finite ones of `cpuCost`, `ramCost`,
+`gpuCost`, `pvCost`, `networkCost`, `loadBalancerCost`, `sharedCost`, `externalCost`); `usage`
+(`minutes`); and `attributes` (cluster, namespace, controller, controllerKind, node, pod, container
+when present, the allocation's `start` and `end`, and its `name` when it differs from the key).
+`skipped` counts allocations whose day or `totalCost` could not be read; such a row is never returned
+as a zero, and a component cost that is not a finite number is left out of `breakdown`.
 
 ## Verified against
 
