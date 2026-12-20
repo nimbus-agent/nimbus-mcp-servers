@@ -1,8 +1,9 @@
 import { describe, expect, it } from "bun:test";
+import { vantageRecommendation } from "../src/recommendation.ts";
 import { filterVantageRecommendations } from "../src/search-filter.ts";
 import { RECOMMENDATIONS_PAGE } from "./fixtures.ts";
 
-const ROWS = RECOMMENDATIONS_PAGE.recommendations;
+const ROWS = RECOMMENDATIONS_PAGE.recommendations.map((r) => vantageRecommendation(r));
 
 describe("filterVantageRecommendations", () => {
   it.each([

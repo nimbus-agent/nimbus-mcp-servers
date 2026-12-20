@@ -12,6 +12,7 @@ import { matchesResult, searchToolInputSchema } from "../../../shared/mcp-search
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
 import { effectiveGroupBy, vantageCostRow } from "./cost-row.ts";
+import { vantageRecommendation } from "./recommendation.ts";
 import { filterVantageRecommendations } from "./search-filter.ts";
 
 /**
@@ -67,24 +68,9 @@ function pageFromCursor(cursor: string | null | undefined): number {
 }
 
 /**
- * `{ items, nextCursor }` from a reply: `key`'s array untouched, and the next page number when
- * `links.next` is a non-empty string (R5). The link itself is never fetched.
- */
-function pageResult(root: unknown, key: string, page: number): ReturnType<typeof jsonResult> {
-  const body = root !== null && typeof root === "object" ? (root as Record<string, unknown>) : {};
-  const rows = body[key];
-  const links = body["links"];
-  const next =
-    links !== null && typeof links === "object" ? (links as Record<string, unknown>)["next"] : null;
-  return jsonResult({
-    items: Array.isArray(rows) ? rows : [],
-    nextCursor: typeof next === "string" && next !== "" ? String(page + 1) : null,
-  });
-}
-
-/**
  * `{ items, nextCursor, skipped }` from a reply: each entry of `key`'s array through `map`, a null
- * from `map` counted in `skipped`, and the next page number as in {@link pageResult}.
+ * from `map` counted in `skipped`, and the next page number when `links.next` is a non-empty string
+ * (R5). The link itself is never fetched.
  */
 function mappedPageResult<T>(
   root: unknown,
@@ -243,12 +229,17 @@ export function registerVantageToolsWith(reg: ZodToolRegistrar, deps: VantageDep
 
   reg(
     "vantage_recommendation_list",
-    "List Vantage's ACTIVE cost-saving recommendations (`GET /recommendations?status=active`), one page per call. Returns `{ items, nextCursor }`: pass `nextCursor` back as `cursor` for the next page; it is null on the last page. `potential_savings` is a monthly figure in the workspace's currency.",
+    "List Vantage's ACTIVE cost-saving recommendations (`GET /recommendations?status=active`), one page per call. Returns `{ items, nextCursor, skipped }`: pass `nextCursor` back as `cursor` for the next page; it is null on the last page. Each item is the shared recommendation `{ id, provider, accountId, service, resource, description, type, category, saving: { amount, period, currency }, resourcesAffected, createdAt, documentationUrl, status }`, where `id` is Vantage's token and `saving` is a monthly figure (`period` is `month`) in the workspace's currency. `skipped` counts recommendations with no token.",
     cursorListInputSchema(RECOMMENDATIONS_PAGE_LIMIT),
     async (p) => {
       const page = pageFromCursor(p.cursor);
       const query = recommendationQuery(p.limit ?? RECOMMENDATIONS_PAGE_LIMIT, page);
-      return pageResult(await vantageGet(`/recommendations?${query}`), "recommendations", page);
+      return mappedPageResult(
+        await vantageGet(`/recommendations?${query}`),
+        "recommendations",
+        page,
+        vantageRecommendation,
+      );
     },
   );
 
@@ -261,7 +252,7 @@ export function registerVantageToolsWith(reg: ZodToolRegistrar, deps: VantageDep
 
   reg(
     "vantage_search",
-    "Substring search across Vantage's first 1000 active recommendations. Matches the query against description, type, service, provider and category (case-insensitive). Returns a `{ matches: [...] }` envelope.",
+    "Substring search across Vantage's first 1000 active recommendations. Matches the query against description, type, service, provider and category (case-insensitive). Returns a `{ matches: [...] }` envelope of shared recommendations, shaped as in `vantage_recommendation_list`.",
     searchToolInputSchema(200),
     async (p) => {
       const root = await vantageGet(
@@ -271,7 +262,11 @@ export function registerVantageToolsWith(reg: ZodToolRegistrar, deps: VantageDep
         root !== null && typeof root === "object"
           ? (root as Record<string, unknown>)["recommendations"]
           : undefined;
-      return matchesResult(rows, filterVantageRecommendations, p);
+      const recommendations = (Array.isArray(rows) ? rows : []).flatMap((raw) => {
+        const rec = vantageRecommendation(raw);
+        return rec === null ? [] : [rec];
+      });
+      return matchesResult(recommendations, filterVantageRecommendations, p);
     },
   );
 }
