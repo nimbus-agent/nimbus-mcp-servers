@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.27.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.26.0...connectors-v0.27.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cost:** a shared cost kit; vantage, kubecost and opencost return its shapes ([#157](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/157))
+
+### Features
+
+* **cost:** a shared cost kit; vantage, kubecost and opencost return its shapes ([#157](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/157)) ([d443d87](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/d443d87be933bb20e14e7d041727825ad72e6e52))
+
 ## [0.26.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.25.1...connectors-v0.26.0) (2026-12-15)
 
 
