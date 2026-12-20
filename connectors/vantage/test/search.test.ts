@@ -6,6 +6,7 @@ import {
   stubFetch,
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
+import { vantageRecommendation } from "../src/recommendation.ts";
 import { registerVantageToolsWith } from "../src/tools.ts";
 import { RECOMMENDATIONS_PAGE, TEST_TOKEN } from "./fixtures.ts";
 
@@ -31,7 +32,7 @@ describe("vantage_search", () => {
       { VANTAGE_API_TOKEN: TEST_TOKEN, VANTAGE_WORKSPACE_TOKEN: undefined },
       async () => {
         expect(await tools.callJson("vantage_search", { query: "intelligent-tiering" })).toEqual({
-          matches: [RECOMMENDATIONS_PAGE.recommendations[1]],
+          matches: [vantageRecommendation(RECOMMENDATIONS_PAGE.recommendations[1])],
         });
       },
     );

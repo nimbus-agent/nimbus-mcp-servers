@@ -1,5 +1,6 @@
 import { fetchWithTimeout } from "@nimbus-dev/sdk/connector-kit";
 import { z } from "zod";
+import { type CostListPage, costWindow } from "../../../shared/cost-kit.ts";
 import { cursorListInputSchema } from "../../../shared/cursor-list-tool.ts";
 import {
   createJsonGetter,
@@ -10,6 +11,8 @@ import {
 import { matchesResult, searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
+import { effectiveGroupBy, vantageCostRow } from "./cost-row.ts";
+import { vantageRecommendation } from "./recommendation.ts";
 import { filterVantageRecommendations } from "./search-filter.ts";
 
 /**
@@ -25,9 +28,6 @@ const COSTS_PATH = "/v2/costs";
 /** The documented maximum page size of GET /costs and GET /recommendations. */
 const COSTS_PAGE_LIMIT = 5000;
 const RECOMMENDATIONS_PAGE_LIMIT = 1000;
-
-/** The grouping applied when neither a saved report nor VANTAGE_GROUP_BY names one. */
-const DEFAULT_GROUPINGS = "provider,service,account_id";
 
 /** A page number the model may hand back: 1 to 999999, no sign, no leading zero. */
 const PAGE_CURSOR = /^[1-9]\d{0,5}$/;
@@ -68,42 +68,42 @@ function pageFromCursor(cursor: string | null | undefined): number {
 }
 
 /**
- * `{ items, nextCursor }` from a reply: `key`'s array untouched, and the next page number when
- * `links.next` is a non-empty string (R5). The link itself is never fetched.
+ * `{ items, nextCursor, skipped }` from a reply: each entry of `key`'s array through `map`, a null
+ * from `map` counted in `skipped`, and the next page number when `links.next` is a non-empty string
+ * (R5). The link itself is never fetched.
  */
-function pageResult(root: unknown, key: string, page: number): ReturnType<typeof jsonResult> {
+function mappedPageResult<T>(
+  root: unknown,
+  key: string,
+  page: number,
+  map: (raw: unknown) => T | null,
+): ReturnType<typeof jsonResult> {
   const body = root !== null && typeof root === "object" ? (root as Record<string, unknown>) : {};
   const rows = body[key];
   const links = body["links"];
   const next =
     links !== null && typeof links === "object" ? (links as Record<string, unknown>)["next"] : null;
-  return jsonResult({
-    items: Array.isArray(rows) ? rows : [],
+  const items: T[] = [];
+  let skipped = 0;
+  for (const raw of Array.isArray(rows) ? rows : []) {
+    const item = map(raw);
+    if (item === null) {
+      skipped += 1;
+    } else {
+      items.push(item);
+    }
+  }
+  const page_: CostListPage<T> = {
+    items,
     nextCursor: typeof next === "string" && next !== "" ? String(page + 1) : null,
-  });
+    skipped,
+  };
+  return jsonResult(page_);
 }
 
 /** `YYYY-MM-DD` of `ms` in UTC. */
 function utcDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
-}
-
-/** VANTAGE_GROUP_BY as the comma-joined list the API takes (R1): entries trimmed, empties dropped. */
-function groupByFromEnv(): string {
-  return optionalEnv("VANTAGE_GROUP_BY", "")
-    .split(",")
-    .map((entry) => entry.trim())
-    .filter((entry) => entry !== "")
-    .join(",");
-}
-
-/** The groupings to send: VANTAGE_GROUP_BY, else the saved report's (send none), else the default. */
-function groupingsFor(reportToken: string): string | undefined {
-  const fromEnv = groupByFromEnv();
-  if (fromEnv !== "") {
-    return fromEnv;
-  }
-  return reportToken === "" ? DEFAULT_GROUPINGS : undefined;
 }
 
 const costListSchema = z.object({
@@ -172,13 +172,17 @@ export function registerVantageToolsWith(reg: ZodToolRegistrar, deps: VantageDep
 
   reg(
     "vantage_cost_list",
-    "List Vantage costs (`GET /costs`), binned by day, one page per call. `sinceMs` / `untilMs` (epoch milliseconds; UTC dates are sent) bound the range, and `untilMs` defaults to now. Rows are grouped by VANTAGE_GROUP_BY, else by the saved cost report's groupings when VANTAGE_COST_REPORT_TOKEN is set, else by provider, service and account_id. With no cost report token the request sends `filter=()` (all costs in the workspace). Returns `{ items, nextCursor }`: pass `nextCursor` back as `cursor` for the next page; it is null on the last page. At most one request per 1.2 s; the first 429 ends the call.",
+    "List Vantage costs (`GET /costs`), binned by day, one page per call. `sinceMs` / `untilMs` (epoch milliseconds; UTC dates are sent) bound the range, and `untilMs` defaults to now. Rows are grouped by VANTAGE_GROUP_BY, else by the saved cost report's groupings when VANTAGE_COST_REPORT_TOKEN is set, else by provider, service and account_id. With no cost report token the request sends `filter=()` (all costs in the workspace). Returns `{ items, nextCursor, skipped }`: pass `nextCursor` back as `cursor` for the next page; it is null on the last page. Each item is the shared cost row `{ date, amount, currency, groups, breakdown? }`: `date` is the UTC day, `amount` a number, `currency` the three-letter code or null, `groups` the row's dimensions as `{ name, value }` in grouping order (VANTAGE_GROUP_BY's or the default's first, then the rest by name; a requested `tag:<key>` the row does not carry has value null), and `breakdown` any numeric `*_cost` / `*_amount` fields. `skipped` counts the costs on the page with no readable day or amount; such a cost is never returned. At most one request per 1.2 s; the first 429 ends the call.",
     costListSchema,
     async (p) => {
       const page = pageFromCursor(p.cursor);
       const reportToken = optionalEnv("VANTAGE_COST_REPORT_TOKEN", "");
       const workspaceToken = optionalEnv("VANTAGE_WORKSPACE_TOKEN", "");
-      const groupings = groupingsFor(reportToken);
+      const groupBy = effectiveGroupBy(optionalEnv("VANTAGE_GROUP_BY", ""), reportToken);
+      // A saved report with no VANTAGE_GROUP_BY keeps its own groupings: none are sent.
+      const groupings = groupBy.length > 0 ? groupBy.join(",") : undefined;
+      // The start stays open when sinceMs is absent, so a saved report keeps its own date range.
+      const window = costWindow(p.sinceMs, p.untilMs, deps.now(), { defaultDays: null });
       const search = new URLSearchParams();
       if (reportToken !== "") {
         search.set("cost_report_token", reportToken);
@@ -191,17 +195,22 @@ export function registerVantageToolsWith(reg: ZodToolRegistrar, deps: VantageDep
       if (workspaceToken !== "") {
         search.set("workspace_token", workspaceToken);
       }
-      if (p.sinceMs !== undefined) {
-        search.set("start_date", utcDate(p.sinceMs));
+      if (window.startMs !== null) {
+        search.set("start_date", utcDate(window.startMs));
       }
-      search.set("end_date", utcDate(p.untilMs ?? deps.now()));
+      search.set("end_date", utcDate(window.endMs));
       search.set("date_bin", "day");
       if (groupings !== undefined) {
         search.set("groupings", groupings);
       }
       search.set("limit", String(p.limit ?? COSTS_PAGE_LIMIT));
       search.set("page", String(page));
-      return pageResult(await vantageGet(`/costs?${search.toString()}`), "costs", page);
+      return mappedPageResult(
+        await vantageGet(`/costs?${search.toString()}`),
+        "costs",
+        page,
+        (raw) => vantageCostRow(raw, groupBy),
+      );
     },
   );
 
@@ -220,12 +229,17 @@ export function registerVantageToolsWith(reg: ZodToolRegistrar, deps: VantageDep
 
   reg(
     "vantage_recommendation_list",
-    "List Vantage's ACTIVE cost-saving recommendations (`GET /recommendations?status=active`), one page per call. Returns `{ items, nextCursor }`: pass `nextCursor` back as `cursor` for the next page; it is null on the last page. `potential_savings` is a monthly figure in the workspace's currency.",
+    "List Vantage's ACTIVE cost-saving recommendations (`GET /recommendations?status=active`), one page per call. Returns `{ items, nextCursor, skipped }`: pass `nextCursor` back as `cursor` for the next page; it is null on the last page. Each item is the shared recommendation `{ id, provider, accountId, service, resource, description, type, category, saving: { amount, period, currency }, resourcesAffected, createdAt, documentationUrl, status }`, where `id` is Vantage's token and `saving` is a monthly figure (`period` is `month`) in the workspace's currency. `skipped` counts recommendations with no token.",
     cursorListInputSchema(RECOMMENDATIONS_PAGE_LIMIT),
     async (p) => {
       const page = pageFromCursor(p.cursor);
       const query = recommendationQuery(p.limit ?? RECOMMENDATIONS_PAGE_LIMIT, page);
-      return pageResult(await vantageGet(`/recommendations?${query}`), "recommendations", page);
+      return mappedPageResult(
+        await vantageGet(`/recommendations?${query}`),
+        "recommendations",
+        page,
+        vantageRecommendation,
+      );
     },
   );
 
@@ -238,7 +252,7 @@ export function registerVantageToolsWith(reg: ZodToolRegistrar, deps: VantageDep
 
   reg(
     "vantage_search",
-    "Substring search across Vantage's first 1000 active recommendations. Matches the query against description, type, service, provider and category (case-insensitive). Returns a `{ matches: [...] }` envelope.",
+    "Substring search across Vantage's first 1000 active recommendations. Matches the query against description, type, service, provider and category (case-insensitive). Returns a `{ matches: [...] }` envelope of shared recommendations, shaped as in `vantage_recommendation_list`.",
     searchToolInputSchema(200),
     async (p) => {
       const root = await vantageGet(
@@ -248,7 +262,11 @@ export function registerVantageToolsWith(reg: ZodToolRegistrar, deps: VantageDep
         root !== null && typeof root === "object"
           ? (root as Record<string, unknown>)["recommendations"]
           : undefined;
-      return matchesResult(rows, filterVantageRecommendations, p);
+      const recommendations = (Array.isArray(rows) ? rows : []).flatMap((raw) => {
+        const rec = vantageRecommendation(raw);
+        return rec === null ? [] : [rec];
+      });
+      return matchesResult(recommendations, filterVantageRecommendations, p);
     },
   );
 }

@@ -232,11 +232,74 @@ describe("vantage_cost_list", () => {
     }
   });
 
-  it("returns the reply's costs array untouched as items", async () => {
+  it("returns each cost as the cost kit's CostRow, grouped by the default grouping", async () => {
     serve(JSON.stringify(COSTS_PAGE_ONE));
     await configured(async () => {
-      const out = (await tools.callJson("vantage_cost_list", {})) as { items: unknown };
-      expect(out.items).toEqual(COSTS_PAGE_ONE.costs as unknown as unknown[]);
+      const out = (await tools.callJson("vantage_cost_list", {})) as {
+        items: unknown[];
+        skipped: number;
+      };
+      expect(out.items[0]).toEqual({
+        date: "2023-06-05",
+        amount: 100,
+        currency: "USD",
+        groups: [
+          { name: "provider", value: "aws" },
+          { name: "service", value: "AmazonSNS" },
+          { name: "account_id", value: "mock_56789" },
+        ],
+      });
+      expect(out.items).toHaveLength(COSTS_PAGE_ONE.costs.length);
+      expect(out.skipped).toBe(0);
+    });
+  });
+
+  it("reads requested tags when VANTAGE_GROUP_BY names them", async () => {
+    serve(
+      JSON.stringify({
+        costs: [
+          {
+            accrued_at: "2026-11-01",
+            amount: "2",
+            currency: "USD",
+            provider: "aws",
+            tags: ["team:"],
+          },
+        ],
+      }),
+    );
+    await configured(
+      async () => {
+        const out = (await tools.callJson("vantage_cost_list", {})) as {
+          items: { groups: unknown }[];
+        };
+        expect(out.items[0]?.groups).toEqual([
+          { name: "provider", value: "aws" },
+          { name: "tag:team", value: null },
+        ]);
+      },
+      { VANTAGE_GROUP_BY: "provider,tag:team" },
+    );
+  });
+
+  it("counts a cost it cannot read in skipped, never returning it", async () => {
+    serve(
+      JSON.stringify({
+        costs: [
+          { accrued_at: "2026-11-01", amount: "Infinity", currency: "USD", provider: "aws" },
+          { accrued_at: "never", amount: "1", currency: "USD", provider: "aws" },
+          7,
+          { accrued_at: "2026-11-01", amount: "1", currency: "USD", provider: "aws" },
+        ],
+      }),
+    );
+    await configured(async () => {
+      const out = (await tools.callJson("vantage_cost_list", {})) as {
+        items: unknown[];
+        skipped: number;
+      };
+      expect(out.items).toHaveLength(1);
+      expect(out.skipped).toBe(3);
     });
   });
 
@@ -246,8 +309,19 @@ describe("vantage_cost_list", () => {
       expect(await tools.callJson("vantage_cost_list", {})).toEqual({
         items: [],
         nextCursor: null,
+        skipped: 0,
       });
     });
+  });
+
+  it("refuses untilMs before sinceMs, before any request", async () => {
+    const stub = serve(JSON.stringify(COSTS_LAST_PAGE));
+    await configured(async () => {
+      await expect(
+        tools.call("vantage_cost_list", { sinceMs: UNTIL, untilMs: SINCE }),
+      ).rejects.toThrow("untilMs must be after sinceMs");
+    });
+    expect(stub.calls).toHaveLength(0);
   });
 
   it("throws `Vantage <status>: <snippet>` on a non-2xx reply", async () => {

@@ -7,6 +7,7 @@ import {
   stubFetch,
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
+import { vantageRecommendation } from "../src/recommendation.ts";
 import { registerVantageToolsWith } from "../src/tools.ts";
 import { RECOMMENDATIONS_LAST_PAGE, RECOMMENDATIONS_PAGE, TEST_TOKEN } from "./fixtures.ts";
 
@@ -87,8 +88,9 @@ describe("vantage_recommendation_list", () => {
     serve(JSON.stringify(RECOMMENDATIONS_PAGE));
     await configured(async () => {
       expect(await tools.callJson("vantage_recommendation_list", { cursor: "1" })).toEqual({
-        items: RECOMMENDATIONS_PAGE.recommendations,
+        items: RECOMMENDATIONS_PAGE.recommendations.map((r) => vantageRecommendation(r)),
         nextCursor: "2",
+        skipped: 0,
       });
     });
     serve(JSON.stringify(RECOMMENDATIONS_LAST_PAGE));
@@ -96,7 +98,24 @@ describe("vantage_recommendation_list", () => {
       expect(await tools.callJson("vantage_recommendation_list", {})).toEqual({
         items: [],
         nextCursor: null,
+        skipped: 0,
       });
+    });
+  });
+
+  it("counts a recommendation without a token in skipped", async () => {
+    serve(
+      JSON.stringify({
+        recommendations: [{ description: "no token" }, RECOMMENDATIONS_PAGE.recommendations[0]],
+      }),
+    );
+    await configured(async () => {
+      const out = (await tools.callJson("vantage_recommendation_list", {})) as {
+        items: { id: string }[];
+        skipped: number;
+      };
+      expect(out.items.map((r) => r.id)).toEqual(["rec_example_1"]);
+      expect(out.skipped).toBe(1);
     });
   });
 

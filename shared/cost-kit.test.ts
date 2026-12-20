@@ -1,0 +1,125 @@
+import { describe, expect, it } from "bun:test";
+import {
+  costWindow,
+  currencyOrNull,
+  finiteNumber,
+  strictNumber,
+  textOrNull,
+  utcDay,
+} from "./cost-kit.ts";
+
+const DAY_MS = 86_400_000;
+
+describe("strictNumber", () => {
+  it("reads finite numbers and strict numeric strings", () => {
+    expect(strictNumber(12.5)).toBe(12.5);
+    expect(strictNumber("100.0")).toBe(100);
+    expect(strictNumber(" 1e3 ")).toBe(1000);
+    expect(strictNumber("-2.5")).toBe(-2.5);
+  });
+
+  it("refuses every other spelling", () => {
+    for (const v of [
+      "0x10",
+      "Infinity",
+      "",
+      "1,000",
+      null,
+      undefined,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      {},
+    ]) {
+      expect(strictNumber(v)).toBeNull();
+    }
+  });
+});
+
+describe("finiteNumber", () => {
+  it("reads finite numbers only", () => {
+    expect(finiteNumber(7)).toBe(7);
+    for (const v of ["12", "NaN", null, Number.NaN, Number.NEGATIVE_INFINITY]) {
+      expect(finiteNumber(v)).toBeNull();
+    }
+  });
+});
+
+describe("utcDay", () => {
+  it("gives the UTC day of a timestamp or date", () => {
+    expect(utcDay("2023-06-05")).toBe("2023-06-05");
+    expect(utcDay("2026-11-01T23:30:00-02:00")).toBe("2026-11-02");
+  });
+
+  it("refuses what does not parse", () => {
+    expect(utcDay("not a date")).toBeNull();
+    expect(utcDay(1_700_000_000_000)).toBeNull();
+    expect(utcDay("")).toBeNull();
+  });
+});
+
+describe("textOrNull", () => {
+  it("keeps a non-empty string and refuses the rest", () => {
+    expect(textOrNull("aws")).toBe("aws");
+    expect(textOrNull("")).toBeNull();
+    expect(textOrNull(3)).toBeNull();
+  });
+});
+
+describe("currencyOrNull", () => {
+  it("keeps three letters as written", () => {
+    expect(currencyOrNull("usd")).toBe("usd");
+    expect(currencyOrNull("EUR")).toBe("EUR");
+  });
+
+  it("refuses anything else", () => {
+    expect(currencyOrNull("US$")).toBeNull();
+    expect(currencyOrNull(null)).toBeNull();
+  });
+});
+
+describe("costWindow", () => {
+  const NOW = Date.UTC(2026, 11, 20, 15, 0);
+
+  it("rounds the start back to UTC midnight and defaults the end to now", () => {
+    expect(costWindow(Date.UTC(2026, 11, 1, 13, 45), undefined, NOW, { defaultDays: 7 })).toEqual({
+      startMs: Date.UTC(2026, 11, 1),
+      endMs: NOW,
+    });
+  });
+
+  it("defaults the start to defaultDays before the end", () => {
+    expect(costWindow(undefined, NOW, NOW, { defaultDays: 7 }).startMs).toBe(
+      Date.UTC(2026, 11, 13),
+    );
+  });
+
+  it("leaves the start open when defaultDays is null", () => {
+    expect(costWindow(undefined, undefined, NOW, { defaultDays: null })).toEqual({
+      startMs: null,
+      endMs: NOW,
+    });
+  });
+
+  it("refuses a reversed pair before rounding", () => {
+    expect(() => costWindow(NOW, NOW - 1, NOW, { defaultDays: 7 })).toThrow(
+      "untilMs must be after sinceMs",
+    );
+  });
+
+  it("accepts the gateway's 45-day first sync at any time of day under a 62-day cap", () => {
+    const until = Date.UTC(2026, 11, 20, 23, 59, 59);
+    expect(() =>
+      costWindow(until - 45 * DAY_MS, until, until, { defaultDays: 7, maxDays: 62 }),
+    ).not.toThrow();
+  });
+
+  it("refuses a window over maxDays", () => {
+    expect(() => costWindow(NOW - 63 * DAY_MS, NOW, NOW, { defaultDays: 7, maxDays: 62 })).toThrow(
+      "the window may not exceed 62 days",
+    );
+  });
+
+  it("has no cap when maxDays is absent", () => {
+    expect(() => costWindow(NOW - 400 * DAY_MS, NOW, NOW, { defaultDays: 7 })).not.toThrow();
+  });
+});

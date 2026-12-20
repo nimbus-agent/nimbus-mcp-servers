@@ -85,6 +85,15 @@ Four of these exist because the hand-rolled versions had multiplied:
 | `cli-json-kit.ts` | The spawn-CLI-and-parse-JSON wrapper, plus the `cliArg` argv-injection guard, in the five CLI-backed connectors. Every caller-supplied value that reaches a CLI, in all eleven connectors that spawn one, now passes one of its argument schemas. |
 | `imapflow-adapter.ts` | The imapflow client and nodemailer mailer, one copy each in `imap`, `protonmail` and `apple`. |
 
+One more kit defines a shape rather than replacing copies: `cost-kit.ts` holds the cost row and the
+recommendation every cost connector returns (`vantage`, `kubecost`, `opencost`, and each cost
+platform added after them), with the number and date readers they build them with, so an agent reads
+spend from every vendor the same way. The Nimbus gateway keys its indexed cost series on the group
+names and values these rows carry, so `scripts/cost-shape-golden.test.ts` reruns the Vantage and
+Kubernetes conversions over the raw replies in `scripts/cost-shape-golden.json` and fails any change
+to their output: such a change moves a user's stored cost history and needs a gateway migration, not
+a regenerated golden.
+
 A kit is worth adding when the copies have started to diverge, not merely when there are several of
 them. The `cliArg` guard is the clearest case: it is a security control, and a security control in
 five hand-written copies is one that can be strengthened in four of them.

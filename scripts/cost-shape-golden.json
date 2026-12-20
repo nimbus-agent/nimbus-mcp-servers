@@ -1,0 +1,827 @@
+{
+  "$comment": "The cost-kit shapes the Nimbus gateway's indexed series identities rest on (its cost-shape-identity.fixtures.json holds these same newShape values, each paired with the series the pre-0.27 gateway derived from the raw input). A change here moves a user's stored cost history: it needs a gateway migration, not a regenerated golden. See scripts/cost-shape-golden.test.ts.",
+  "vantageCost": [
+    {
+      "name": "default-grouping",
+      "envGroupBy": "",
+      "reportToken": "",
+      "raw": {
+        "accrued_at": "2023-06-05",
+        "amount": "100.0",
+        "currency": "USD",
+        "provider": "aws",
+        "account_id": "mock_56789",
+        "service": "AmazonSNS"
+      },
+      "newShape": {
+        "date": "2023-06-05",
+        "amount": 100,
+        "currency": "USD",
+        "groups": [
+          {
+            "name": "provider",
+            "value": "aws"
+          },
+          {
+            "name": "service",
+            "value": "AmazonSNS"
+          },
+          {
+            "name": "account_id",
+            "value": "mock_56789"
+          }
+        ]
+      }
+    },
+    {
+      "name": "saved-report",
+      "envGroupBy": "",
+      "reportToken": "rprt_1",
+      "raw": {
+        "accrued_at": "2023-06-05",
+        "amount": "100.0",
+        "currency": "USD",
+        "provider": "aws",
+        "account_id": "mock_56789",
+        "service": "AmazonSNS"
+      },
+      "newShape": {
+        "date": "2023-06-05",
+        "amount": 100,
+        "currency": "USD",
+        "groups": [
+          {
+            "name": "account_id",
+            "value": "mock_56789"
+          },
+          {
+            "name": "provider",
+            "value": "aws"
+          },
+          {
+            "name": "service",
+            "value": "AmazonSNS"
+          }
+        ]
+      }
+    },
+    {
+      "name": "saved-report-raw-tag",
+      "envGroupBy": "",
+      "reportToken": "rprt_1",
+      "raw": {
+        "accrued_at": "2023-06-05",
+        "amount": "100.0",
+        "currency": "USD",
+        "provider": "aws",
+        "account_id": "mock_56789",
+        "service": "AmazonSNS",
+        "tag": "team-a"
+      },
+      "newShape": {
+        "date": "2023-06-05",
+        "amount": 100,
+        "currency": "USD",
+        "groups": [
+          {
+            "name": "account_id",
+            "value": "mock_56789"
+          },
+          {
+            "name": "provider",
+            "value": "aws"
+          },
+          {
+            "name": "service",
+            "value": "AmazonSNS"
+          },
+          {
+            "name": "tag",
+            "value": "team-a"
+          }
+        ]
+      }
+    },
+    {
+      "name": "tags-positional",
+      "envGroupBy": "provider,tag:owner,tag:repo",
+      "reportToken": "",
+      "raw": {
+        "accrued_at": "2023-06-05",
+        "amount": "100.0",
+        "currency": "USD",
+        "provider": "aws",
+        "account_id": "mock_56789",
+        "service": "AmazonSNS",
+        "tags": ["owner:acme", "repo:web"],
+        "tag": "acme"
+      },
+      "newShape": {
+        "date": "2023-06-05",
+        "amount": 100,
+        "currency": "USD",
+        "groups": [
+          {
+            "name": "provider",
+            "value": "aws"
+          },
+          {
+            "name": "tag:owner",
+            "value": "acme"
+          },
+          {
+            "name": "tag:repo",
+            "value": "web"
+          },
+          {
+            "name": "account_id",
+            "value": "mock_56789"
+          },
+          {
+            "name": "service",
+            "value": "AmazonSNS"
+          }
+        ]
+      }
+    },
+    {
+      "name": "tags-longest-key",
+      "envGroupBy": "tag:aws,tag:aws:cloudformation:stack-name",
+      "reportToken": "",
+      "raw": {
+        "accrued_at": "2023-06-05",
+        "amount": "100.0",
+        "currency": "USD",
+        "provider": "aws",
+        "account_id": "mock_56789",
+        "service": "AmazonSNS",
+        "tags": ["aws:cloudformation:stack-name:s1", "aws:x"]
+      },
+      "newShape": {
+        "date": "2023-06-05",
+        "amount": 100,
+        "currency": "USD",
+        "groups": [
+          {
+            "name": "tag:aws",
+            "value": "x"
+          },
+          {
+            "name": "tag:aws:cloudformation:stack-name",
+            "value": "s1"
+          },
+          {
+            "name": "account_id",
+            "value": "mock_56789"
+          },
+          {
+            "name": "provider",
+            "value": "aws"
+          },
+          {
+            "name": "service",
+            "value": "AmazonSNS"
+          }
+        ]
+      }
+    },
+    {
+      "name": "tags-deprecated-single",
+      "envGroupBy": "tag:owner,tag:repo",
+      "reportToken": "",
+      "raw": {
+        "accrued_at": "2023-06-05",
+        "amount": "100.0",
+        "currency": "USD",
+        "provider": "aws",
+        "account_id": "mock_56789",
+        "service": "AmazonSNS",
+        "tag": "acme"
+      },
+      "newShape": {
+        "date": "2023-06-05",
+        "amount": 100,
+        "currency": "USD",
+        "groups": [
+          {
+            "name": "tag:owner",
+            "value": "acme"
+          },
+          {
+            "name": "tag:repo",
+            "value": null
+          },
+          {
+            "name": "account_id",
+            "value": "mock_56789"
+          },
+          {
+            "name": "provider",
+            "value": "aws"
+          },
+          {
+            "name": "service",
+            "value": "AmazonSNS"
+          }
+        ]
+      }
+    },
+    {
+      "name": "missing-tag",
+      "envGroupBy": "provider,tag:owner",
+      "reportToken": "",
+      "raw": {
+        "accrued_at": "2023-06-05",
+        "amount": "100.0",
+        "currency": "USD",
+        "provider": "aws",
+        "account_id": "mock_56789",
+        "service": "AmazonSNS",
+        "tags": ["owner:"]
+      },
+      "newShape": {
+        "date": "2023-06-05",
+        "amount": 100,
+        "currency": "USD",
+        "groups": [
+          {
+            "name": "provider",
+            "value": "aws"
+          },
+          {
+            "name": "tag:owner",
+            "value": null
+          },
+          {
+            "name": "account_id",
+            "value": "mock_56789"
+          },
+          {
+            "name": "service",
+            "value": "AmazonSNS"
+          }
+        ]
+      }
+    },
+    {
+      "name": "literal-untagged",
+      "envGroupBy": "tag:owner",
+      "reportToken": "",
+      "raw": {
+        "accrued_at": "2023-06-05",
+        "amount": "100.0",
+        "currency": "USD",
+        "provider": "aws",
+        "account_id": "mock_56789",
+        "service": "AmazonSNS",
+        "tags": ["owner:__untagged__"]
+      },
+      "newShape": {
+        "date": "2023-06-05",
+        "amount": 100,
+        "currency": "USD",
+        "groups": [
+          {
+            "name": "tag:owner",
+            "value": "__untagged__"
+          },
+          {
+            "name": "account_id",
+            "value": "mock_56789"
+          },
+          {
+            "name": "provider",
+            "value": "aws"
+          },
+          {
+            "name": "service",
+            "value": "AmazonSNS"
+          }
+        ]
+      }
+    },
+    {
+      "name": "long-value",
+      "envGroupBy": "",
+      "reportToken": "rprt_1",
+      "raw": {
+        "accrued_at": "2023-06-05",
+        "amount": "100.0",
+        "currency": "USD",
+        "provider": "aws",
+        "account_id": "mock_56789",
+        "service": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+      },
+      "newShape": {
+        "date": "2023-06-05",
+        "amount": 100,
+        "currency": "USD",
+        "groups": [
+          {
+            "name": "account_id",
+            "value": "mock_56789"
+          },
+          {
+            "name": "provider",
+            "value": "aws"
+          },
+          {
+            "name": "service",
+            "value": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+          }
+        ]
+      }
+    },
+    {
+      "name": "escape",
+      "envGroupBy": "",
+      "reportToken": "",
+      "raw": {
+        "accrued_at": "2023-06-05",
+        "amount": "100.0",
+        "currency": "USD",
+        "provider": "aws",
+        "account_id": "mock_56789",
+        "service": "a/b%c"
+      },
+      "newShape": {
+        "date": "2023-06-05",
+        "amount": 100,
+        "currency": "USD",
+        "groups": [
+          {
+            "name": "provider",
+            "value": "aws"
+          },
+          {
+            "name": "service",
+            "value": "a/b%c"
+          },
+          {
+            "name": "account_id",
+            "value": "mock_56789"
+          }
+        ]
+      }
+    },
+    {
+      "name": "mixed-currency-lower",
+      "envGroupBy": "",
+      "reportToken": "",
+      "raw": {
+        "accrued_at": "2023-06-05",
+        "amount": "100.0",
+        "currency": "eur",
+        "provider": "aws",
+        "account_id": "mock_56789",
+        "service": "AmazonSNS"
+      },
+      "newShape": {
+        "date": "2023-06-05",
+        "amount": 100,
+        "currency": "eur",
+        "groups": [
+          {
+            "name": "provider",
+            "value": "aws"
+          },
+          {
+            "name": "service",
+            "value": "AmazonSNS"
+          },
+          {
+            "name": "account_id",
+            "value": "mock_56789"
+          }
+        ]
+      }
+    },
+    {
+      "name": "mixed-currency-bad",
+      "envGroupBy": "",
+      "reportToken": "",
+      "raw": {
+        "accrued_at": "2023-06-05",
+        "amount": "100.0",
+        "currency": "US$",
+        "provider": "aws",
+        "account_id": "mock_56789",
+        "service": "AmazonSNS"
+      },
+      "newShape": {
+        "date": "2023-06-05",
+        "amount": 100,
+        "currency": null,
+        "groups": [
+          {
+            "name": "provider",
+            "value": "aws"
+          },
+          {
+            "name": "service",
+            "value": "AmazonSNS"
+          },
+          {
+            "name": "account_id",
+            "value": "mock_56789"
+          }
+        ]
+      }
+    },
+    {
+      "name": "exponent-amount",
+      "envGroupBy": "",
+      "reportToken": "",
+      "raw": {
+        "accrued_at": "2023-06-05",
+        "amount": "1e3",
+        "currency": "USD",
+        "provider": "aws",
+        "account_id": "mock_56789",
+        "service": "AmazonSNS"
+      },
+      "newShape": {
+        "date": "2023-06-05",
+        "amount": 1000,
+        "currency": "USD",
+        "groups": [
+          {
+            "name": "provider",
+            "value": "aws"
+          },
+          {
+            "name": "service",
+            "value": "AmazonSNS"
+          },
+          {
+            "name": "account_id",
+            "value": "mock_56789"
+          }
+        ]
+      }
+    },
+    {
+      "name": "metric-siblings",
+      "envGroupBy": "",
+      "reportToken": "",
+      "raw": {
+        "accrued_at": "2023-06-05",
+        "amount": "100.0",
+        "currency": "USD",
+        "provider": "aws",
+        "account_id": "mock_56789",
+        "service": "AmazonSNS",
+        "total_cost": "5",
+        "usage_amount": 2
+      },
+      "newShape": {
+        "date": "2023-06-05",
+        "amount": 100,
+        "currency": "USD",
+        "groups": [
+          {
+            "name": "provider",
+            "value": "aws"
+          },
+          {
+            "name": "service",
+            "value": "AmazonSNS"
+          },
+          {
+            "name": "account_id",
+            "value": "mock_56789"
+          }
+        ],
+        "breakdown": {
+          "total_cost": 5,
+          "usage_amount": 2
+        }
+      }
+    },
+    {
+      "name": "tag-ending-cost",
+      "envGroupBy": "",
+      "reportToken": "rprt_1",
+      "raw": {
+        "accrued_at": "2023-06-05",
+        "amount": "100.0",
+        "currency": "USD",
+        "provider": "aws",
+        "account_id": "mock_56789",
+        "service": "AmazonSNS",
+        "tag:team_cost": "x"
+      },
+      "newShape": {
+        "date": "2023-06-05",
+        "amount": 100,
+        "currency": "USD",
+        "groups": [
+          {
+            "name": "account_id",
+            "value": "mock_56789"
+          },
+          {
+            "name": "provider",
+            "value": "aws"
+          },
+          {
+            "name": "service",
+            "value": "AmazonSNS"
+          },
+          {
+            "name": "tag:team_cost",
+            "value": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no-dimensions",
+      "envGroupBy": "",
+      "reportToken": "rprt_1",
+      "raw": {
+        "accrued_at": "2023-06-05",
+        "amount": "3",
+        "currency": "USD"
+      },
+      "newShape": {
+        "date": "2023-06-05",
+        "amount": 3,
+        "currency": "USD",
+        "groups": []
+      }
+    },
+    {
+      "name": "extra-field-region",
+      "envGroupBy": "provider",
+      "reportToken": "",
+      "raw": {
+        "accrued_at": "2023-06-05",
+        "amount": "100.0",
+        "currency": "USD",
+        "provider": "aws",
+        "account_id": "mock_56789",
+        "service": "AmazonSNS",
+        "region": "us-east-1"
+      },
+      "newShape": {
+        "date": "2023-06-05",
+        "amount": 100,
+        "currency": "USD",
+        "groups": [
+          {
+            "name": "provider",
+            "value": "aws"
+          },
+          {
+            "name": "account_id",
+            "value": "mock_56789"
+          },
+          {
+            "name": "region",
+            "value": "us-east-1"
+          },
+          {
+            "name": "service",
+            "value": "AmazonSNS"
+          }
+        ]
+      }
+    }
+  ],
+  "vantageRecommendation": [
+    {
+      "name": "full",
+      "raw": {
+        "token": "rec_example_1",
+        "type": "aws:ec2:co-rightsizing",
+        "category": "ec2_compute_optimizer_recommender",
+        "workspace_token": "wrkspc_example",
+        "provider": "aws",
+        "provider_account_id": "123456789012",
+        "service": "Amazon EC2",
+        "description": "Rightsize an over-provisioned EC2 instance",
+        "documentation_url": "https://handbook.vantage.sh/aws/services/ec2-pricing/",
+        "potential_savings": "100.00",
+        "resources_affected_count": 3,
+        "currency_code": "USD",
+        "currency_symbol": "$",
+        "created_at": "2026-11-01T00:00:00Z"
+      },
+      "newShape": {
+        "id": "rec_example_1",
+        "provider": "aws",
+        "accountId": "123456789012",
+        "service": "Amazon EC2",
+        "resource": null,
+        "description": "Rightsize an over-provisioned EC2 instance",
+        "type": "aws:ec2:co-rightsizing",
+        "category": "ec2_compute_optimizer_recommender",
+        "saving": {
+          "amount": 100,
+          "period": "month",
+          "currency": "USD"
+        },
+        "resourcesAffected": 3,
+        "createdAt": "2026-11-01T00:00:00Z",
+        "documentationUrl": "https://handbook.vantage.sh/aws/services/ec2-pricing/",
+        "status": null
+      }
+    },
+    {
+      "name": "no-token",
+      "raw": {
+        "type": "aws:ec2:co-rightsizing",
+        "category": "ec2_compute_optimizer_recommender",
+        "workspace_token": "wrkspc_example",
+        "provider": "aws",
+        "provider_account_id": "123456789012",
+        "service": "Amazon EC2",
+        "description": "Rightsize an over-provisioned EC2 instance",
+        "documentation_url": "https://handbook.vantage.sh/aws/services/ec2-pricing/",
+        "potential_savings": "100.00",
+        "resources_affected_count": 3,
+        "currency_code": "USD",
+        "currency_symbol": "$",
+        "created_at": "2026-11-01T00:00:00Z"
+      },
+      "newShape": null
+    },
+    {
+      "name": "no-savings-with-currency",
+      "raw": {
+        "token": "rec_example_1",
+        "type": "aws:ec2:co-rightsizing",
+        "category": "ec2_compute_optimizer_recommender",
+        "workspace_token": "wrkspc_example",
+        "provider": "aws",
+        "provider_account_id": "123456789012",
+        "service": "Amazon EC2",
+        "description": "Rightsize an over-provisioned EC2 instance",
+        "documentation_url": "https://handbook.vantage.sh/aws/services/ec2-pricing/",
+        "resources_affected_count": 3,
+        "currency_code": "USD",
+        "currency_symbol": "$",
+        "created_at": "2026-11-01T00:00:00Z"
+      },
+      "newShape": {
+        "id": "rec_example_1",
+        "provider": "aws",
+        "accountId": "123456789012",
+        "service": "Amazon EC2",
+        "resource": null,
+        "description": "Rightsize an over-provisioned EC2 instance",
+        "type": "aws:ec2:co-rightsizing",
+        "category": "ec2_compute_optimizer_recommender",
+        "saving": {
+          "amount": null,
+          "period": "month",
+          "currency": "USD"
+        },
+        "resourcesAffected": 3,
+        "createdAt": "2026-11-01T00:00:00Z",
+        "documentationUrl": "https://handbook.vantage.sh/aws/services/ec2-pricing/",
+        "status": null
+      }
+    },
+    {
+      "name": "sparse",
+      "raw": {
+        "token": "rec_2",
+        "description": "",
+        "type": "t",
+        "documentation_url": null,
+        "created_at": "bad"
+      },
+      "newShape": {
+        "id": "rec_2",
+        "provider": null,
+        "accountId": null,
+        "service": null,
+        "resource": null,
+        "description": null,
+        "type": "t",
+        "category": null,
+        "saving": {
+          "amount": null,
+          "period": "month",
+          "currency": null
+        },
+        "resourcesAffected": null,
+        "createdAt": "bad",
+        "documentationUrl": null,
+        "status": null
+      }
+    }
+  ],
+  "k8sAllocation": [
+    {
+      "name": "namespace",
+      "aggregate": "namespace",
+      "reply": {
+        "code": 200,
+        "data": [
+          {
+            "default": {
+              "name": "default",
+              "window": {
+                "start": "2026-11-20T00:00:00Z"
+              },
+              "totalCost": 2
+            }
+          }
+        ]
+      },
+      "span": {
+        "startSec": 1795132800,
+        "endSec": 1795219200
+      },
+      "newShape": {
+        "date": "2026-11-20",
+        "amount": 2,
+        "currency": null,
+        "groups": [
+          {
+            "name": "namespace",
+            "value": "default"
+          }
+        ],
+        "attributes": {
+          "start": "2026-11-20T00:00:00Z"
+        }
+      }
+    },
+    {
+      "name": "controller",
+      "aggregate": "controller",
+      "reply": {
+        "code": 200,
+        "data": [
+          {
+            "default/deployment:web": {
+              "name": "default/deployment:web",
+              "window": {
+                "start": "2026-11-20T00:00:00Z"
+              },
+              "totalCost": 3.25
+            }
+          }
+        ]
+      },
+      "span": {
+        "startSec": 1795132800,
+        "endSec": 1795219200
+      },
+      "newShape": {
+        "date": "2026-11-20",
+        "amount": 3.25,
+        "currency": null,
+        "groups": [
+          {
+            "name": "controller",
+            "value": "default/deployment:web"
+          }
+        ],
+        "attributes": {
+          "start": "2026-11-20T00:00:00Z"
+        }
+      }
+    },
+    {
+      "name": "long-key",
+      "aggregate": "namespace",
+      "reply": {
+        "code": 200,
+        "data": [
+          {
+            "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn": {
+              "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+              "window": {
+                "start": "2026-11-20T00:00:00Z"
+              },
+              "totalCost": 1
+            }
+          }
+        ]
+      },
+      "span": {
+        "startSec": 1795132800,
+        "endSec": 1795219200
+      },
+      "newShape": {
+        "date": "2026-11-20",
+        "amount": 1,
+        "currency": null,
+        "groups": [
+          {
+            "name": "namespace",
+            "value": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+          }
+        ],
+        "attributes": {
+          "start": "2026-11-20T00:00:00Z"
+        }
+      }
+    }
+  ]
+}

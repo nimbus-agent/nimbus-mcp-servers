@@ -49,18 +49,35 @@ Without a report token and without `VANTAGE_GROUP_BY`, costs are grouped by
 
 | Tool | Purpose |
 | --- | --- |
-| `vantage_cost_list` | `GET /costs`, day-binned. Inputs: `sinceMs`, `untilMs` (epoch ms; UTC dates are sent, `untilMs` defaults to now), `limit` (1 to 5000, default 5000), `cursor`. Returns `{ items, nextCursor }`. |
-| `vantage_recommendation_list` | `GET /recommendations?status=active`. Inputs: `limit` (1 to 1000, default 1000), `cursor`. Returns `{ items, nextCursor }`. |
+| `vantage_cost_list` | `GET /costs`, day-binned. Inputs: `sinceMs`, `untilMs` (epoch ms; UTC dates are sent, `untilMs` defaults to now), `limit` (1 to 5000, default 5000), `cursor`. Returns `{ items, nextCursor, skipped }`; each item is a shared cost row (below). `untilMs` before `sinceMs` is refused before any request. |
+| `vantage_recommendation_list` | `GET /recommendations?status=active`. Inputs: `limit` (1 to 1000, default 1000), `cursor`. Returns `{ items, nextCursor, skipped }`; each item is a shared recommendation (below). |
 | `vantage_cost_get` | `GET /cost_reports/{id}`: one cost report definition (title, workspace, saved groupings, filter, dates). Returns the raw body. |
-| `vantage_search` | Substring search (description, type, service, provider, category) over the first 1000 active recommendations. Returns `{ matches }`. |
+| `vantage_search` | Substring search (description, type, service, provider, category) over the first 1000 active recommendations. Returns `{ matches }`, shared recommendations. |
 
 `nextCursor` is the next page number, as a string, while Vantage's `links.next` is a non-empty
 string, and `null` on the last page. The connector never fetches the `links.next` URL; the cursor is
 only ever turned into a `page` query parameter, and a cursor that is not a page number is refused
 before any request.
 
-Cost rows are returned exactly as Vantage sends them. Where a custom `tag:<key>` grouping appears
-in a row is not documented in the OpenAPI file, so the connector does not interpret it.
+Costs and recommendations come back in the shapes every Nimbus cost connector uses
+(`shared/cost-kit.ts`):
+
+- A **cost row** is `{ date, amount, currency, groups, breakdown? }`: `date` the UTC day, `amount` a
+  number, `currency` the three-letter code or `null`, and `groups` the row's dimensions as
+  `{ name, value }`. The groups follow the effective grouping (`VANTAGE_GROUP_BY`; else, with no
+  report token, `provider,service,account_id`; else the report's own) and then any other dimension
+  by name. A requested `tag:<key>` is read from the row's `tags` array (or, when that is absent, the
+  deprecated `tag` field for the first tag key) and has value `null` when the row does not carry the
+  tag. Without a requested tag key, a row's `tag` string is an ordinary group named `tag`. Numeric
+  `*_cost` / `*_amount` fields go to `breakdown`. A cost with no readable day or amount is counted in
+  `skipped` and never returned.
+- A **recommendation** is `{ id, provider, accountId, service, resource, description, type,
+  category, saving: { amount, period, currency }, resourcesAffected, createdAt, documentationUrl,
+  status }`. `id` is Vantage's token, `saving` is Vantage's monthly `potential_savings` (`period` is
+  `month`) in `currency_code`, and `resource` is always `null` (Vantage reports only a count). A
+  recommendation with no token is counted in `skipped`.
+
+Values are returned whole: nothing is cut or escaped.
 
 ## Rate limits
 

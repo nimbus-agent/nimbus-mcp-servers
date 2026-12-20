@@ -36,12 +36,24 @@ them, which [`NOTICE`](./NOTICE) states exactly. Nothing below changes that spli
   now passes through `shared/error-text.ts` first, and a CLI's stdout is no longer quoted. What it
   leaves open is in [SECURITY](./SECURITY.md): a derived credential with no known shape, and the
   gateway path, which keeps the upstream server.
-- [ ] **Cost connectors.** `vantage` shipped in 0.14.0, read-only. The other platforms named in
-  the gateway's *FinOps connectors* row
-  ([Phase 10](https://github.com/nimbus-agent/Nimbus/blob/main/docs/roadmap.md#phase-10--the-autonomous-agent))
-  land here one connector at a time, and so would the raw cloud-billing intake its
-  [Phase 7](https://github.com/nimbus-agent/Nimbus/blob/main/docs/roadmap.md#phase-7--the-cost-pack)
-  plans. Sync and indexing stay in the gateway.
+- [ ] **Cost connectors: reads and writes for the major cost platforms.** The package is used
+  standalone by clients we cannot predict, so it covers the major cost platforms fully: reading
+  spend, and writing the cost objects that govern it (budgets, anomaly alerts, recommendation status,
+  cost-allocation tags), never infrastructure. One platform per release, in the order of the
+  [design](./docs/superpowers/specs/2026-12-20-cost-connectors-design.md); sync and indexing stay in
+  the gateway, and a step's writes ship before the owner's gateway write rulings.
+  - [x] **Step 0, the shared cost kit.** *Built; ships in the next release.* `shared/cost-kit.ts`
+    defines the cost row and the recommendation; `vantage`, `kubecost` and `opencost` return them
+    (a breaking change to their output; the gateway's mappers move with its pin bump).
+  - [ ] Step 1, AWS (on `aws`): Cost Explorer, budgets, anomalies, Cost Optimization Hub; budget,
+    anomaly-monitor and cost-allocation-tag writes.
+  - [ ] Step 2, Azure (on `azure`): Cost Management, budgets, Advisor; budget and recommendation writes.
+  - [ ] Step 3, GCP (on `gcp`): budgets, Recommender, the billing export; budget and recommendation
+    writes.
+  - [ ] Steps 4 and 5: Vantage and Kubecost writes (budgets, alerts, reports).
+  - [ ] Steps 6 to 9: CloudHealth, Flexera One, CloudZero (new connectors) and Datadog Cloud Cost
+    (on `datadog`), reads and writes.
+  - [ ] Step 10: Cloud Carbon Footprint, Climatiq and Watershed, read-only.
 - [x] **Per-connector READMEs.** *Done in 0.23.2 (#123, #124, #131).* Every one of the 100 READMEs now
   names every tool its connector registers, every environment variable it reads, and, for each
   write, what it changes, whether it is declared recoverable, and its standalone write-scope kinds;

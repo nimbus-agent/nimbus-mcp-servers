@@ -14,8 +14,8 @@
  *   query parameter holding a comma-joined list.
  * - R2 grouped keys (Cost schema): the groupable fields (`provider`, `account_id`, `service`,
  *   `region`, `resource_id`, `charge_type`, ...) are top-level keys of a cost row. Where a custom
- *   `tag:<key>` grouping lands is NOT documented (the row has a `tags` array of pairs and a
- *   deprecated `tag` string), so the connector returns rows untouched and does not interpret it.
+ *   `tag:<key>` grouping lands is NOT in the OpenAPI file; one live account's reply (2026-11-25)
+ *   showed a `tags` array of `"<key>:<value>"` strings, which `src/cost-row.ts` reads.
  * - R3 `start_date` / `end_date`: plain strings, "ISO 8601 formatted", no `format` declared. The
  *   connector sends `YYYY-MM-DD` (UTC). Whether a full datetime is also accepted is not stated.
  * - R5 `links.next` (Links schema): a nullable string URL; the documented last-page example has

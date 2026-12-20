@@ -62,6 +62,18 @@ export const ODD_REPLY = {
         totalCost: "NaN",
         cpuCost: null,
       },
+      stringy: {
+        name: "stringy",
+        window: { start: "2026-11-20T00:00:00Z" },
+        totalCost: "12",
+      },
+      good: {
+        name: "good-name",
+        window: { start: "2026-11-20T00:00:00Z" },
+        totalCost: 4.5,
+        cpuCost: null,
+        ramCost: 1.5,
+      },
       undated: { name: "undated", totalCost: 5 },
       nope: 7,
     },

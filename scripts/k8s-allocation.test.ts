@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { KUBECOST_API, KUBECOST_TOOL_NAMES } from "../connectors/kubecost/src/tools.ts";
 import { OPENCOST_API, OPENCOST_TOOL_NAMES } from "../connectors/opencost/src/tools.ts";
+import type { CostRow } from "../shared/cost-kit.ts";
 import { registerAllocationTools } from "../shared/k8s-allocation.ts";
 import { captureTools, type FetchStub, stubFetch, withEnv } from "./connector-tool-harness.ts";
 import { KUBECOST_BASE, ODD_REPLY, OPENCOST_BASE, TWO_DAYS } from "./k8s-allocation-fixtures.ts";
@@ -42,15 +43,14 @@ const CASES = [
 ] as const;
 
 interface Body {
-  items: {
-    date: string;
-    key: string;
-    totalCost: number;
-    cpuCost: number;
-    properties: Record<string, string>;
-  }[];
+  items: CostRow[];
   skipped: number;
   nextCursor: string | null;
+}
+
+/** The key of a row: its one group's value. */
+function keyOf(row: CostRow | undefined): string | null | undefined {
+  return row?.groups[0]?.value;
 }
 
 function bodyOf(result: unknown): Body {
@@ -108,21 +108,49 @@ for (const c of CASES) {
       expect(url.pathname).toBe(`/prefix${c.path}`);
     });
 
-    it("flattens each set into one row per allocation per day", async () => {
+    it("returns a CostRow per allocation per day", async () => {
       const tools = surface();
       http = stubFetch(JSON.stringify(TWO_DAYS));
       const body = bodyOf(await withEnv(env(), () => tools.call(tool, {})));
-      expect(body.items.map((i) => [i.date, i.key, i.totalCost])).toEqual([
+      expect(body.items.map((i) => [i.date, keyOf(i), i.amount])).toEqual([
         ["2026-11-20", "default", 2],
         ["2026-11-20", "kube-system", 3.25],
         ["2026-11-21", "default", 3],
       ]);
-      expect(body.items[0]?.properties).toEqual({
-        cluster: "default-cluster",
-        namespace: "default",
+      expect(body.items[0]).toEqual({
+        date: "2026-11-20",
+        amount: 2,
+        currency: null,
+        groups: [{ name: "namespace", value: "default" }],
+        breakdown: {
+          cpuCost: 1.5,
+          ramCost: 0.5,
+          gpuCost: 0,
+          pvCost: 0,
+          networkCost: 0,
+          loadBalancerCost: 0,
+          sharedCost: 0,
+          externalCost: 0,
+        },
+        usage: { minutes: 1440 },
+        attributes: {
+          cluster: "default-cluster",
+          namespace: "default",
+          start: "2026-11-20T00:00:00Z",
+          end: "2026-11-21T00:00:00Z",
+        },
       });
       expect(body.skipped).toBe(0);
       expect(body.nextCursor).toBeNull();
+    });
+
+    it("names the group after the requested aggregate", async () => {
+      const tools = surface();
+      http = stubFetch(JSON.stringify(TWO_DAYS));
+      const body = bodyOf(
+        await withEnv(env(), () => tools.call(tool, { aggregate: "label:team" })),
+      );
+      expect(body.items[0]?.groups).toEqual([{ name: "label:team", value: "default" }]);
     });
 
     it("sends the optional bearer token only when set, and passes idle and aggregate", async () => {
@@ -137,21 +165,32 @@ for (const c of CASES) {
       expect(url.searchParams.get("aggregate")).toBe("label:app");
     });
 
-    it("zeroes undocumented numbers and counts rows it cannot date", async () => {
+    it("skips a row whose totalCost is not a finite number, never zeroes it", async () => {
       const tools = surface();
       http = stubFetch(JSON.stringify(ODD_REPLY));
       const body = bodyOf(await withEnv(env(), () => tools.call(tool, {})));
-      expect(body.items).toEqual([
-        expect.objectContaining({ key: "odd", totalCost: 0, cpuCost: 0 }),
-      ]);
-      expect(body.skipped).toBe(2);
+      // Skipped: `odd` (totalCost "NaN"), `stringy` (totalCost "12"), `undated`, `nope` (not an object).
+      expect(body.items).toHaveLength(1);
+      expect(body.items[0]?.amount).toBe(4.5);
+      expect(body.skipped).toBe(4);
+    });
+
+    it("omits a non-finite component from breakdown, never zeroes it", async () => {
+      const tools = surface();
+      http = stubFetch(JSON.stringify(ODD_REPLY));
+      const body = bodyOf(await withEnv(env(), () => tools.call(tool, {})));
+      expect(body.items[0]?.breakdown).toEqual({ ramCost: 1.5 });
+      expect(body.items[0]?.attributes).toEqual({
+        start: "2026-11-20T00:00:00Z",
+        name: "good-name",
+      });
     });
 
     it("pages by offset over a stable order, asking the service for each page", async () => {
       const tools = surface();
       http = stubFetch(JSON.stringify(TWO_DAYS));
       const first = bodyOf(await withEnv(env(), () => tools.call(tool, { limit: 2 })));
-      expect(first.items.map((i) => i.key)).toEqual(["default", "kube-system"]);
+      expect(first.items.map((i) => keyOf(i))).toEqual(["default", "kube-system"]);
       // `<offset>:<window start>,<window end>`: the window is the one this listing started with.
       expect(first.nextCursor).toBe(
         `2:${String(Date.UTC(2026, 10, 15) / 1000)},${String(NOW / 1000)}`,
@@ -159,7 +198,7 @@ for (const c of CASES) {
       const second = bodyOf(
         await withEnv(env(), () => tools.call(tool, { limit: 2, cursor: first.nextCursor })),
       );
-      expect(second.items.map((i) => [i.date, i.key])).toEqual([["2026-11-21", "default"]]);
+      expect(second.items.map((i) => [i.date, keyOf(i)])).toEqual([["2026-11-21", "default"]]);
       expect(second.nextCursor).toBeNull();
       expect(http.calls).toHaveLength(2);
       await withEnv(env(), async () => {

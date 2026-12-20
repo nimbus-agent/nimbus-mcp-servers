@@ -11,9 +11,11 @@
  *
  * Every reply shape here was written from the projects' published documentation (OpenCost's
  * swagger file and Kubecost's allocation API page), not from a live cluster: UNVERIFIED against
- * a running instance. The reader below therefore trusts nothing it is handed: a number that is not
- * finite becomes 0, a property that is not a string is dropped, a set that is not an object is
- * skipped, and a row whose day cannot be read is counted in `skipped` rather than guessed.
+ * a running instance. The reader below therefore trusts nothing it is handed: each allocation becomes
+ * the cost kit's {@link CostRow}; a row whose day or `totalCost` cannot be read is counted in
+ * `skipped` rather than guessed or zeroed, a component cost that is not finite is left out of
+ * `breakdown`, a property that is not a string is dropped, and a set that is not an object is
+ * skipped.
  *
  * The base URL is the owner's own (a cluster-local service), so it is validated before use: http
  * or https only, no credentials in the URL, no query or fragment. The optional token is sent only
@@ -23,13 +25,21 @@
  */
 
 import { z } from "zod";
+import {
+  type CostListPage,
+  type CostRow,
+  costWindow,
+  finiteNumber,
+  MAX_EPOCH_MS,
+  textOrNull,
+  utcDay,
+} from "./cost-kit.ts";
 import { createJsonGetter, optionalEnv, requiredEnv } from "./env-json-api.ts";
 import { mcpJsonResult as jsonResult } from "./mcp-tool-kit.ts";
 import type { ZodToolRegistrar } from "./run-read-only-mcp-connector.ts";
 import { stripTrailingSlashes } from "./strip-trailing-slashes.ts";
 
 const DAY_MS = 86_400_000;
-const MAX_EPOCH_MS = 253_402_300_799_999; // 9999-12-31T23:59:59.999Z
 
 /** The longest window one call may ask for. A longer one is refused before any request. */
 export const ALLOCATION_MAX_DAYS = 62;
@@ -49,8 +59,8 @@ const KEPT_PROPERTIES = [
 ] as const;
 const PROPERTY_MAX = 253;
 
-/** The cost fields of an allocation, in the order a row carries them. */
-const COST_FIELDS = [
+/** The component cost fields of an allocation, carried in `breakdown`. */
+const COMPONENT_FIELDS = [
   "cpuCost",
   "ramCost",
   "gpuCost",
@@ -59,7 +69,6 @@ const COST_FIELDS = [
   "loadBalancerCost",
   "sharedCost",
   "externalCost",
-  "totalCost",
 ] as const;
 
 /** What one connector says about its service. */
@@ -80,26 +89,6 @@ export interface AllocationApi {
   readonly sendStep: boolean;
   /** The injected clock: `Date.now` unless a test replaces it. */
   readonly now?: () => number;
-}
-
-/** One cost row: one allocation for one UTC day. */
-export interface AllocationRow {
-  readonly date: string;
-  readonly key: string;
-  readonly name: string;
-  readonly start: string;
-  readonly end: string;
-  readonly minutes: number;
-  readonly properties: Readonly<Record<string, string>>;
-  readonly cpuCost: number;
-  readonly ramCost: number;
-  readonly gpuCost: number;
-  readonly pvCost: number;
-  readonly networkCost: number;
-  readonly loadBalancerCost: number;
-  readonly sharedCost: number;
-  readonly externalCost: number;
-  readonly totalCost: number;
 }
 
 function isLoopbackHost(hostname: string): boolean {
@@ -141,24 +130,6 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
-/** A finite number, else 0: a reply that is not documented must not poison a sum. */
-function finite(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) ? value : 0;
-}
-
-/** `YYYY-MM-DD` of a timestamp string in UTC, or undefined when it does not parse. */
-function utcDateOf(value: unknown): string | undefined {
-  if (typeof value !== "string" || value === "") {
-    return undefined;
-  }
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : undefined;
-}
-
-function textOrEmpty(value: unknown): string {
-  return typeof value === "string" ? value.slice(0, PROPERTY_MAX) : "";
-}
-
 function keptProperties(raw: unknown): Record<string, string> {
   const source = asRecord(raw);
   const out: Record<string, string> = {};
@@ -174,28 +145,45 @@ function keptProperties(raw: unknown): Record<string, string> {
   return out;
 }
 
-/** One allocation as a row, or undefined when its day cannot be read from the window or start. */
-function rowOf(key: string, raw: unknown): AllocationRow | undefined {
+/**
+ * One allocation as a {@link CostRow} grouped by `aggregate`, or undefined when its day (from the
+ * window, else its start) or its `totalCost` cannot be read.
+ */
+function rowOf(key: string, raw: unknown, aggregate: string): CostRow | undefined {
   const alloc = asRecord(raw);
   if (alloc === undefined) {
     return undefined;
   }
   const window = asRecord(alloc["window"]);
-  const date = utcDateOf(window?.["start"]) ?? utcDateOf(alloc["start"]);
-  if (date === undefined) {
+  const date = utcDay(window?.["start"]) ?? utcDay(alloc["start"]);
+  const amount = finiteNumber(alloc["totalCost"]);
+  if (date === null || amount === null) {
     return undefined;
   }
-  const costs = Object.fromEntries(COST_FIELDS.map((field) => [field, finite(alloc[field])]));
+  const breakdown: Record<string, number> = {};
+  for (const field of COMPONENT_FIELDS) {
+    const value = finiteNumber(alloc[field]);
+    if (value !== null) {
+      breakdown[field] = value;
+    }
+  }
+  const attributes = keptProperties(alloc["properties"]);
+  const start = textOrNull(window?.["start"] ?? alloc["start"]);
+  const end = textOrNull(window?.["end"] ?? alloc["end"]);
+  const name = textOrNull(alloc["name"]);
+  if (start !== null) attributes["start"] = start.slice(0, PROPERTY_MAX);
+  if (end !== null) attributes["end"] = end.slice(0, PROPERTY_MAX);
+  if (name !== null && name !== key) attributes["name"] = name.slice(0, PROPERTY_MAX);
+  const minutes = finiteNumber(alloc["minutes"]);
   return {
     date,
-    key,
-    name: textOrEmpty(alloc["name"]) || key,
-    start: textOrEmpty(window?.["start"] ?? alloc["start"]),
-    end: textOrEmpty(window?.["end"] ?? alloc["end"]),
-    minutes: finite(alloc["minutes"]),
-    properties: keptProperties(alloc["properties"]),
-    ...costs,
-  } as AllocationRow;
+    amount,
+    currency: null,
+    groups: [{ name: aggregate, value: key }],
+    ...(Object.keys(breakdown).length > 0 ? { breakdown } : {}),
+    ...(minutes === null ? {} : { usage: { minutes } }),
+    ...(Object.keys(attributes).length > 0 ? { attributes } : {}),
+  };
 }
 
 /**
@@ -208,28 +196,29 @@ export function allocationRows(
   offset: number,
   limit: number,
   span: AllocationSpan,
-): { items: AllocationRow[]; nextCursor: string | null; skipped: number } {
+  aggregate: string,
+): CostListPage<CostRow> {
   const data = asRecord(root)?.["data"];
   if (!Array.isArray(data)) {
     throw new TypeError("the allocation reply has no data array");
   }
-  const rows: AllocationRow[] = [];
+  const rows: { row: CostRow; key: string }[] = [];
   let skipped = 0;
   for (const set of data) {
     for (const [key, raw] of Object.entries(asRecord(set) ?? {})) {
-      const row = rowOf(key, raw);
+      const row = rowOf(key, raw, aggregate);
       if (row === undefined) {
         skipped += 1;
       } else {
-        rows.push(row);
+        rows.push({ row, key });
       }
     }
   }
   // A stable order, so that a page boundary falls on the same row when the window is read again.
-  rows.sort((a, b) => compareText(a.date, b.date) || compareText(a.key, b.key));
+  rows.sort((a, b) => compareText(a.row.date, b.row.date) || compareText(a.key, b.key));
   const end = offset + limit;
   return {
-    items: rows.slice(offset, end),
+    items: rows.slice(offset, end).map((r) => r.row),
     nextCursor: end < rows.length ? cursorOf(end, span) : null,
     skipped,
   };
@@ -308,15 +297,12 @@ export function allocationWindow(
   untilMs: number | undefined,
   nowMs: number,
 ): AllocationSpan {
-  const until = untilMs ?? nowMs;
-  const since = sinceMs ?? until - DEFAULT_DAYS * DAY_MS;
-  if (until <= since) {
-    throw new Error("untilMs must be after sinceMs");
-  }
-  const span = {
-    startSec: (Math.floor(since / DAY_MS) * DAY_MS) / 1000,
-    endSec: Math.floor(until / 1000),
-  };
+  const { startMs, endMs } = costWindow(sinceMs, untilMs, nowMs, {
+    defaultDays: DEFAULT_DAYS,
+    maxDays: ALLOCATION_MAX_DAYS,
+  });
+  // `defaultDays` is set, so the start is never open here.
+  const span = { startSec: (startMs ?? 0) / 1000, endSec: Math.floor(endMs / 1000) };
   checkSpan(span);
   return span;
 }
@@ -337,7 +323,7 @@ export function registerAllocationTools(reg: ZodToolRegistrar, api: AllocationAp
   const now = api.now ?? Date.now;
   reg(
     `${api.service}_allocation_list`,
-    `List ${api.label} cost allocations (\`GET ${api.path}\`), one row per allocation per UTC day. \`sinceMs\` / \`untilMs\` (epoch milliseconds; the start is moved back to UTC midnight; \`untilMs\` defaults to now, \`sinceMs\` to 7 days before it; at most ${String(ALLOCATION_MAX_DAYS)} days) bound the window. \`aggregate\` is one of cluster, node, namespace (default), controllerKind, controller, service, pod, container, or label:<name> / annotation:<name>. Idle cost is left out unless \`includeIdle\` is true. Rows are ordered by date then key and paged: returns \`{ items, nextCursor, skipped }\`, where \`nextCursor\` (it carries the window, so every page reads the same one) goes back as \`cursor\` for the next page (null on the last; each page asks the service again) and \`limit\` (default ${String(ROW_LIMIT_DEFAULT)}) is the page size. Each item is \`{ date, key, name, start, end, minutes, properties, cpuCost, ramCost, gpuCost, pvCost, networkCost, loadBalancerCost, sharedCost, externalCost, totalCost }\`; \`skipped\` counts allocations whose day could not be read. Costs are in the currency the cluster's pricing is configured for. The first day and the last are partial when the window does not start or end at midnight.`,
+    `List ${api.label} cost allocations (\`GET ${api.path}\`), one row per allocation per UTC day. \`sinceMs\` / \`untilMs\` (epoch milliseconds; the start is moved back to UTC midnight; \`untilMs\` defaults to now, \`sinceMs\` to 7 days before it; at most ${String(ALLOCATION_MAX_DAYS)} days) bound the window. \`aggregate\` is one of cluster, node, namespace (default), controllerKind, controller, service, pod, container, or label:<name> / annotation:<name>. Idle cost is left out unless \`includeIdle\` is true. Rows are ordered by date then key and paged: returns \`{ items, nextCursor, skipped }\`, where \`nextCursor\` (it carries the window, so every page reads the same one) goes back as \`cursor\` for the next page (null on the last; each page asks the service again) and \`limit\` (default ${String(ROW_LIMIT_DEFAULT)}) is the page size. Each item is the shared cost row \`{ date, amount, currency, groups, breakdown?, usage?, attributes? }\`: \`amount\` is the allocation's totalCost; \`currency\` is null (the API does not report it; costs are in the currency the cluster's pricing is configured for); \`groups\` is \`[{ name: <aggregate>, value: <key> }]\`; \`breakdown\` holds the finite component costs (cpuCost, ramCost, gpuCost, pvCost, networkCost, loadBalancerCost, sharedCost, externalCost); \`usage\` holds \`minutes\`; \`attributes\` holds the cluster, namespace, controller, controllerKind, node, pod and container properties, the allocation's start and end, and its name when it differs from the key. \`skipped\` counts allocations whose day or totalCost could not be read; such a row is never returned as a zero. The first day and the last are partial when the window does not start or end at midnight.`,
     listSchema(),
     async (p) => {
       const resume = resumeFromCursor(p.cursor);
@@ -357,7 +343,13 @@ export function registerAllocationTools(reg: ZodToolRegistrar, api: AllocationAp
         throw new Error(`${api.label} ${String(code)}: the allocation query was refused`);
       }
       return jsonResult(
-        allocationRows(root, resume?.offset ?? 0, p.limit ?? ROW_LIMIT_DEFAULT, span),
+        allocationRows(
+          root,
+          resume?.offset ?? 0,
+          p.limit ?? ROW_LIMIT_DEFAULT,
+          span,
+          p.aggregate ?? "namespace",
+        ),
       );
     },
   );
