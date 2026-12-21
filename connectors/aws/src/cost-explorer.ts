@@ -316,3 +316,124 @@ export function ceCostAllocationTag(raw: unknown): CeCostAllocationTag | null {
     lastUsedDate: textOrNull(r["LastUsedDate"]),
   };
 }
+
+/** An AWS-managed monitor's dimension. */
+export const MONITOR_DIMENSIONS = ["SERVICE", "LINKED_ACCOUNT", "TAG", "COST_CATEGORY"] as const;
+export type MonitorDimension = (typeof MONITOR_DIMENSIONS)[number];
+
+/**
+ * The `--anomaly-monitor` document: an AWS-managed (DIMENSIONAL) monitor over a dimension (a tag or
+ * cost-category monitor names its key), or a CUSTOM monitor over up to 10 linked accounts.
+ */
+export function monitorDocument(input: {
+  readonly name: string;
+  readonly dimension?: MonitorDimension | undefined;
+  readonly key?: string | undefined;
+  readonly linkedAccounts?: readonly string[] | undefined;
+}): Record<string, unknown> {
+  if ((input.dimension === undefined) === (input.linkedAccounts === undefined)) {
+    throw new Error("give exactly one of dimension or linkedAccounts");
+  }
+  if (input.linkedAccounts !== undefined) {
+    if (input.key !== undefined) throw new Error("a linked-account monitor takes no key");
+    return {
+      MonitorName: input.name,
+      MonitorType: "CUSTOM",
+      MonitorSpecification: {
+        Dimensions: { Key: "LINKED_ACCOUNT", Values: [...input.linkedAccounts] },
+      },
+    };
+  }
+  const doc: Record<string, unknown> = {
+    MonitorName: input.name,
+    MonitorType: "DIMENSIONAL",
+    MonitorDimension: input.dimension,
+  };
+  const keyed = input.dimension === "TAG" || input.dimension === "COST_CATEGORY";
+  if (keyed && input.key === undefined) {
+    throw new Error(`a ${String(input.dimension)} monitor needs a key`);
+  }
+  if (!keyed && input.key !== undefined) {
+    throw new Error(`a ${String(input.dimension)} monitor takes no key`);
+  }
+  if (input.dimension === "TAG") doc["MonitorSpecification"] = { Tags: { Key: input.key } };
+  if (input.dimension === "COST_CATEGORY") {
+    doc["MonitorSpecification"] = { CostCategories: { Key: input.key } };
+  }
+  return doc;
+}
+
+function impactAtLeast(key: string, value: number): Record<string, unknown> {
+  return {
+    Dimensions: { Key: key, MatchOptions: ["GREATER_THAN_OR_EQUAL"], Values: [String(value)] },
+  };
+}
+
+/**
+ * The `ThresholdExpression` of a subscription: alert when the anomaly's total impact is at least
+ * `absolute` (in the account's currency) and/or at least `percent` of the expected spend.
+ */
+export function thresholdExpression(t: {
+  readonly absolute?: number | undefined;
+  readonly percent?: number | undefined;
+}): Record<string, unknown> {
+  const parts: Record<string, unknown>[] = [];
+  if (t.absolute !== undefined)
+    parts.push(impactAtLeast("ANOMALY_TOTAL_IMPACT_ABSOLUTE", t.absolute));
+  if (t.percent !== undefined)
+    parts.push(impactAtLeast("ANOMALY_TOTAL_IMPACT_PERCENTAGE", t.percent));
+  if (parts.length === 0) throw new Error("give thresholdAbsolute or thresholdPercent");
+  return parts.length === 1 ? (parts[0] as Record<string, unknown>) : { And: parts };
+}
+
+/**
+ * Why these subscribers cannot receive this frequency, or undefined: AWS sends IMMEDIATE alerts to
+ * an SNS topic and DAILY or WEEKLY summaries by email.
+ */
+export function subscriberProblem(
+  frequency: string,
+  emails: readonly string[] | undefined,
+  snsTopicArn: string | undefined,
+): string | undefined {
+  if (emails !== undefined && snsTopicArn !== undefined) {
+    return "give emails or snsTopicArn, not both";
+  }
+  if (frequency === "IMMEDIATE" && snsTopicArn === undefined) {
+    return "IMMEDIATE alerts go to an SNS topic: give snsTopicArn";
+  }
+  if (frequency !== "IMMEDIATE" && emails === undefined) {
+    return `${frequency} alerts go by email: give emails`;
+  }
+  return undefined;
+}
+
+/** The `Subscribers` list: email addresses, or one SNS topic. */
+export function subscribersDocument(
+  emails: readonly string[] | undefined,
+  snsTopicArn: string | undefined,
+): Record<string, unknown>[] {
+  if (snsTopicArn !== undefined) return [{ Address: snsTopicArn, Type: "SNS" }];
+  return (emails ?? []).map((address) => ({ Address: address, Type: "EMAIL" }));
+}
+
+/** The `--anomaly-subscription` document. */
+export function subscriptionDocument(input: {
+  readonly name: string;
+  readonly monitorArns: readonly string[];
+  readonly frequency: string;
+  readonly emails?: readonly string[] | undefined;
+  readonly snsTopicArn?: string | undefined;
+  readonly thresholdAbsolute?: number | undefined;
+  readonly thresholdPercent?: number | undefined;
+}): Record<string, unknown> {
+  return {
+    SubscriptionName: input.name,
+    MonitorArnList: [...input.monitorArns],
+    Subscribers: subscribersDocument(input.emails, input.snsTopicArn),
+    Frequency: input.frequency,
+    ThresholdExpression: thresholdExpression({
+      absolute: input.thresholdAbsolute,
+      percent: input.thresholdPercent,
+    }),
+  };
+}

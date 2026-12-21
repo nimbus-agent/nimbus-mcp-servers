@@ -33,6 +33,12 @@ import {
   ceMonitor,
   ceSubscription,
   cliPage,
+  MONITOR_DIMENSIONS,
+  monitorDocument,
+  subscriberProblem,
+  subscribersDocument,
+  subscriptionDocument,
+  thresholdExpression,
 } from "./cost-explorer.ts";
 import { cohRecommendation } from "./cost-hub.ts";
 
@@ -148,6 +154,30 @@ const budgetAlert = z.object({
   thresholdPercent: z.number().positive().max(1000),
   emails: z.array(email).min(1).max(10),
 });
+
+/** An SNS topic ARN, as an IMMEDIATE anomaly alert is sent to. */
+const snsTopicArn = awsCliArg.regex(
+  /^arn:aws[-a-zA-Z]*:sns:[a-z0-9-]+:\d{12}:[\w-]{1,256}(\.fifo)?$/,
+  "not an SNS topic ARN",
+);
+
+/** A monitor's or subscription's name (the documented 0 to 1024 characters). */
+const anomalyName = awsCliArg.max(1024);
+
+const FREQUENCIES = ["DAILY", "IMMEDIATE", "WEEKLY"] as const;
+
+/** The impact an alert fires at: an amount in the account's currency, or a percentage. */
+const impactAmount = z.number().nonnegative().max(1e10);
+
+/** The message of a document builder's refusal, for `refuseBefore`. */
+function refusalOf(build: () => unknown): string | undefined {
+  try {
+    build();
+    return undefined;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
 
 export function registerAwsCostTools(deps: AwsCostToolDeps): void {
   const { reg, registerWriteTool } = deps;
@@ -493,6 +523,278 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
         p.name,
       ]);
       return jsonResult({ ok: true, name: p.name });
+    },
+  );
+
+  /** One record of a `--<kind>-arn-list` read, raw, or "<what> not found". */
+  async function oneByArn(
+    command: string,
+    flag: string,
+    key: string,
+    arn: string,
+    what: string,
+  ): Promise<Record<string, unknown>> {
+    const reply = await deps.run(["ce", command, ...COST_REGION, flag, arn]);
+    const list = isRecord(reply) ? reply[key] : undefined;
+    const found = Array.isArray(list) ? list.find((r) => isRecord(r)) : undefined;
+    if (!isRecord(found)) throw new Error(`${what} not found`);
+    return found;
+  }
+  const getMonitor = (arn: string) =>
+    oneByArn(
+      "get-anomaly-monitors",
+      "--monitor-arn-list",
+      "AnomalyMonitors",
+      arn,
+      "anomaly monitor",
+    );
+  const getSubscription = (arn: string) =>
+    oneByArn(
+      "get-anomaly-subscriptions",
+      "--subscription-arn-list",
+      "AnomalySubscriptions",
+      arn,
+      "anomaly subscription",
+    );
+
+  /** The ARN a create replied with, or an error naming the command. */
+  function arnFrom(reply: unknown, key: string, command: string): string {
+    const arn = isRecord(reply) ? reply[key] : undefined;
+    if (typeof arn !== "string" || arn === "")
+      throw new Error(`unexpected reply from aws ce ${command}`);
+    return arn;
+  }
+
+  registerWriteTool(
+    "aws_cost_anomaly_monitor_create",
+    {
+      mutates: "aws.cost.anomaly_monitor.create",
+      recoverable: true,
+      scopeTargetOf: (p) => ({ kind: "anomaly-monitor", value: p.name }),
+      refuseBefore: (p) => refusalOf(() => monitorDocument(p)),
+    },
+    "Create a Cost Explorer anomaly monitor: AWS-managed over a dimension (SERVICE, LINKED_ACCOUNT, or TAG / COST_CATEGORY with its key), or custom over up to 10 linkedAccounts — exactly one of dimension or linkedAccounts. Returns {ok, monitorArn}; the write scope names a new monitor by its name, and later changes by this ARN. Undone by aws_cost_anomaly_monitor_delete.",
+    z.object({
+      name: anomalyName,
+      dimension: z.enum(MONITOR_DIMENSIONS).optional(),
+      key: awsCliArg.max(1024).optional(),
+      linkedAccounts: z.array(accountIdArg).min(1).max(10).optional(),
+    }),
+    async (p) => {
+      const doc = monitorDocument(p);
+      const reply = await withScratchJson({ monitor: doc }, (urls) =>
+        deps.run([
+          "ce",
+          "create-anomaly-monitor",
+          ...COST_REGION,
+          "--anomaly-monitor",
+          urls.monitor,
+        ]),
+      );
+      return jsonResult({
+        ok: true,
+        monitorArn: arnFrom(reply, "MonitorArn", "create-anomaly-monitor"),
+      });
+    },
+  );
+
+  registerWriteTool(
+    "aws_cost_anomaly_monitor_update",
+    {
+      mutates: "aws.cost.anomaly_monitor.update",
+      recoverable: true,
+      capturePreState: async (p) => getMonitor(p.monitorArn),
+      scopeTargetOf: (p) => ({ kind: "anomaly-monitor", value: p.monitorArn }),
+    },
+    "Rename a Cost Explorer anomaly monitor (its name is all AWS lets change). Returns {ok, monitorArn}.",
+    z.object({ monitorArn, name: anomalyName }),
+    async (p) => {
+      await deps.run([
+        "ce",
+        "update-anomaly-monitor",
+        ...COST_REGION,
+        "--monitor-arn",
+        p.monitorArn,
+        "--monitor-name",
+        p.name,
+      ]);
+      return jsonResult({ ok: true, monitorArn: p.monitorArn });
+    },
+  );
+
+  registerWriteTool(
+    "aws_cost_anomaly_monitor_delete",
+    {
+      mutates: "aws.cost.anomaly_monitor.delete",
+      // A new monitor can be made from the recorded one, but it starts learning again.
+      recoverable: false,
+      capturePreState: async (p) => getMonitor(p.monitorArn),
+      scopeTargetOf: (p) => ({ kind: "anomaly-monitor", value: p.monitorArn }),
+    },
+    "Delete a Cost Explorer anomaly monitor. Returns {ok, monitorArn}.",
+    z.object({ monitorArn }),
+    async (p) => {
+      await deps.runOk([
+        "ce",
+        "delete-anomaly-monitor",
+        ...COST_REGION,
+        "--monitor-arn",
+        p.monitorArn,
+      ]);
+      return jsonResult({ ok: true, monitorArn: p.monitorArn });
+    },
+  );
+
+  registerWriteTool(
+    "aws_cost_anomaly_subscription_create",
+    {
+      mutates: "aws.cost.anomaly_subscription.create",
+      recoverable: true,
+      scopeTargetOf: (p) => ({ kind: "anomaly-subscription", value: p.name }),
+      refuseBefore: (p) =>
+        subscriberProblem(p.frequency, p.emails, p.snsTopicArn) ??
+        refusalOf(() => subscriptionDocument(p)),
+    },
+    "Subscribe to a Cost Explorer anomaly monitor's alerts: IMMEDIATE alerts go to an SNS topic (snsTopicArn), DAILY and WEEKLY summaries to up to 10 emails. An alert fires when the anomaly's total impact is at least thresholdAbsolute (in the account's currency) and/or thresholdPercent of the expected spend; give at least one. Returns {ok, subscriptionArn}; the write scope names a new subscription by its name, and later changes by this ARN. Undone by aws_cost_anomaly_subscription_delete.",
+    z.object({
+      name: anomalyName,
+      monitorArns: z.array(monitorArn).min(1).max(10),
+      frequency: z.enum(FREQUENCIES),
+      emails: z.array(email).min(1).max(10).optional(),
+      snsTopicArn: snsTopicArn.optional(),
+      thresholdAbsolute: impactAmount.optional(),
+      thresholdPercent: impactAmount.optional(),
+    }),
+    async (p) => {
+      const problem = subscriberProblem(p.frequency, p.emails, p.snsTopicArn);
+      if (problem !== undefined) throw new Error(problem);
+      const doc = subscriptionDocument(p);
+      const reply = await withScratchJson({ subscription: doc }, (urls) =>
+        deps.run([
+          "ce",
+          "create-anomaly-subscription",
+          ...COST_REGION,
+          "--anomaly-subscription",
+          urls.subscription,
+        ]),
+      );
+      return jsonResult({
+        ok: true,
+        subscriptionArn: arnFrom(reply, "SubscriptionArn", "create-anomaly-subscription"),
+      });
+    },
+  );
+
+  const subscriptionChange = z.object({
+    subscriptionArn,
+    name: anomalyName.optional(),
+    frequency: z.enum(FREQUENCIES).optional(),
+    monitorArns: z.array(monitorArn).min(1).max(10).optional(),
+    emails: z.array(email).min(1).max(10).optional(),
+    snsTopicArn: snsTopicArn.optional(),
+    thresholdAbsolute: impactAmount.optional(),
+    thresholdPercent: impactAmount.optional(),
+  });
+  type SubscriptionChange = z.infer<typeof subscriptionChange>;
+
+  const nothingToChange = (p: SubscriptionChange): string | undefined =>
+    [
+      p.name,
+      p.frequency,
+      p.monitorArns,
+      p.emails,
+      p.snsTopicArn,
+      p.thresholdAbsolute,
+      p.thresholdPercent,
+    ].every((v) => v === undefined)
+      ? "nothing to change: give a name, frequency, monitorArns, subscribers or a threshold"
+      : undefined;
+
+  /** Why the change would leave the subscription unable to deliver, read against the current one. */
+  async function deliveryProblem(p: SubscriptionChange): Promise<string | undefined> {
+    const newSubscribers = p.emails !== undefined || p.snsTopicArn !== undefined;
+    if (p.frequency === undefined && !newSubscribers) return undefined;
+    const now = await getSubscription(p.subscriptionArn);
+    const subs = Array.isArray(now["Subscribers"]) ? now["Subscribers"].filter(isRecord) : [];
+    const currentEmails = subs
+      .filter((s) => s["Type"] === "EMAIL" && typeof s["Address"] === "string")
+      .map((s) => String(s["Address"]));
+    const currentSns = subs.find((s) => s["Type"] === "SNS")?.["Address"];
+    const emails = newSubscribers ? p.emails : currentEmails.length > 0 ? currentEmails : undefined;
+    const sns = newSubscribers
+      ? p.snsTopicArn
+      : typeof currentSns === "string"
+        ? currentSns
+        : undefined;
+    const frequency = p.frequency ?? (typeof now["Frequency"] === "string" ? now["Frequency"] : "");
+    return subscriberProblem(frequency, emails, sns);
+  }
+
+  registerWriteTool(
+    "aws_cost_anomaly_subscription_update",
+    {
+      mutates: "aws.cost.anomaly_subscription.update",
+      recoverable: true,
+      capturePreState: async (p) => getSubscription(p.subscriptionArn),
+      scopeTargetOf: (p) => ({ kind: "anomaly-subscription", value: p.subscriptionArn }),
+      refuseBefore: (p) =>
+        nothingToChange(p) ??
+        (p.frequency !== undefined && (p.emails !== undefined || p.snsTopicArn !== undefined)
+          ? subscriberProblem(p.frequency, p.emails, p.snsTopicArn)
+          : undefined),
+    },
+    "Change a Cost Explorer anomaly subscription; only the fields given change. A new frequency or new subscribers are checked against the rest of the subscription (IMMEDIATE alerts go to an SNS topic, DAILY and WEEKLY to email). A new threshold replaces the old one. Returns {ok, subscriptionArn}.",
+    subscriptionChange,
+    async (p) => {
+      const problem = nothingToChange(p) ?? (await deliveryProblem(p));
+      if (problem !== undefined) throw new Error(problem);
+      const files: Record<string, unknown> = {};
+      if (p.emails !== undefined || p.snsTopicArn !== undefined) {
+        files["subscribers"] = subscribersDocument(p.emails, p.snsTopicArn);
+      }
+      if (p.thresholdAbsolute !== undefined || p.thresholdPercent !== undefined) {
+        files["threshold"] = thresholdExpression({
+          absolute: p.thresholdAbsolute,
+          percent: p.thresholdPercent,
+        });
+      }
+      await withScratchJson(files, (urls) =>
+        deps.run([
+          "ce",
+          "update-anomaly-subscription",
+          ...COST_REGION,
+          "--subscription-arn",
+          p.subscriptionArn,
+          ...(p.name === undefined ? [] : ["--subscription-name", p.name]),
+          ...(p.frequency === undefined ? [] : ["--frequency", p.frequency]),
+          ...(p.monitorArns === undefined ? [] : ["--monitor-arn-list", ...p.monitorArns]),
+          ...(urls["subscribers"] === undefined ? [] : ["--subscribers", urls["subscribers"]]),
+          ...(urls["threshold"] === undefined ? [] : ["--threshold-expression", urls["threshold"]]),
+        ]),
+      );
+      return jsonResult({ ok: true, subscriptionArn: p.subscriptionArn });
+    },
+  );
+
+  registerWriteTool(
+    "aws_cost_anomaly_subscription_delete",
+    {
+      mutates: "aws.cost.anomaly_subscription.delete",
+      recoverable: false,
+      capturePreState: async (p) => getSubscription(p.subscriptionArn),
+      scopeTargetOf: (p) => ({ kind: "anomaly-subscription", value: p.subscriptionArn }),
+    },
+    "Delete a Cost Explorer anomaly subscription; its subscribers stop receiving alerts. Returns {ok, subscriptionArn}.",
+    z.object({ subscriptionArn }),
+    async (p) => {
+      await deps.runOk([
+        "ce",
+        "delete-anomaly-subscription",
+        ...COST_REGION,
+        "--subscription-arn",
+        p.subscriptionArn,
+      ]);
+      return jsonResult({ ok: true, subscriptionArn: p.subscriptionArn });
     },
   );
 }

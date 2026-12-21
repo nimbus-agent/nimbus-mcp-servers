@@ -9,6 +9,11 @@ import {
   ceMonitor,
   ceSubscription,
   cliPage,
+  monitorDocument,
+  subscriberProblem,
+  subscribersDocument,
+  subscriptionDocument,
+  thresholdExpression,
 } from "../src/cost-explorer.ts";
 
 const SERVICE_AND_TEAM = [
@@ -297,5 +302,110 @@ describe("cliPage", () => {
     expect(() => cliPage({}, "Anomalies", ceAnomaly, "ce get-anomalies")).toThrow(
       "unexpected reply from aws ce get-anomalies",
     );
+  });
+});
+
+describe("the anomaly documents", () => {
+  it("monitorDocument: an AWS-managed monitor by service, by tag key, or a custom one by accounts", () => {
+    expect(monitorDocument({ name: "svc", dimension: "SERVICE" })).toEqual({
+      MonitorName: "svc",
+      MonitorType: "DIMENSIONAL",
+      MonitorDimension: "SERVICE",
+    });
+    expect(monitorDocument({ name: "by-team", dimension: "TAG", key: "team" })).toEqual({
+      MonitorName: "by-team",
+      MonitorType: "DIMENSIONAL",
+      MonitorDimension: "TAG",
+      MonitorSpecification: { Tags: { Key: "team" } },
+    });
+    expect(monitorDocument({ name: "cc", dimension: "COST_CATEGORY", key: "Env" })).toMatchObject({
+      MonitorSpecification: { CostCategories: { Key: "Env" } },
+    });
+    expect(
+      monitorDocument({ name: "two", linkedAccounts: ["123456789012", "210987654321"] }),
+    ).toEqual({
+      MonitorName: "two",
+      MonitorType: "CUSTOM",
+      MonitorSpecification: {
+        Dimensions: { Key: "LINKED_ACCOUNT", Values: ["123456789012", "210987654321"] },
+      },
+    });
+  });
+
+  it.each([
+    [
+      "neither a dimension nor accounts",
+      { name: "x" },
+      "exactly one of dimension or linkedAccounts",
+    ],
+    [
+      "both",
+      { name: "x", dimension: "SERVICE", linkedAccounts: ["123456789012"] },
+      "exactly one of dimension or linkedAccounts",
+    ],
+    ["a tag monitor without a key", { name: "x", dimension: "TAG" }, "needs a key"],
+    [
+      "a service monitor with a key",
+      { name: "x", dimension: "SERVICE", key: "team" },
+      "takes no key",
+    ],
+  ] as const)("monitorDocument refuses %s", (_name, input, message) => {
+    expect(() => monitorDocument(input)).toThrow(message);
+  });
+
+  it("thresholdExpression: one bound alone, both under And, values as strings", () => {
+    const abs = {
+      Dimensions: {
+        Key: "ANOMALY_TOTAL_IMPACT_ABSOLUTE",
+        MatchOptions: ["GREATER_THAN_OR_EQUAL"],
+        Values: ["100"],
+      },
+    };
+    const pct = {
+      Dimensions: {
+        Key: "ANOMALY_TOTAL_IMPACT_PERCENTAGE",
+        MatchOptions: ["GREATER_THAN_OR_EQUAL"],
+        Values: ["12.5"],
+      },
+    };
+    expect(thresholdExpression({ absolute: 100 })).toEqual(abs);
+    expect(thresholdExpression({ absolute: 100, percent: 12.5 })).toEqual({ And: [abs, pct] });
+    expect(() => thresholdExpression({})).toThrow("thresholdAbsolute or thresholdPercent");
+  });
+
+  it("subscriberProblem: IMMEDIATE goes to an SNS topic, DAILY and WEEKLY to email", () => {
+    const sns = "arn:aws:sns:us-east-1:123456789012:alerts";
+    expect(subscriberProblem("IMMEDIATE", undefined, sns)).toBeUndefined();
+    expect(subscriberProblem("DAILY", ["a@example.com"], undefined)).toBeUndefined();
+    expect(subscriberProblem("IMMEDIATE", ["a@example.com"], undefined)).toContain("snsTopicArn");
+    expect(subscriberProblem("WEEKLY", undefined, sns)).toContain("emails");
+    expect(subscriberProblem("DAILY", ["a@example.com"], sns)).toContain("not both");
+  });
+
+  it("subscriptionDocument and subscribersDocument", () => {
+    expect(subscribersDocument(["a@example.com"], undefined)).toEqual([
+      { Address: "a@example.com", Type: "EMAIL" },
+    ]);
+    expect(
+      subscriptionDocument({
+        name: "daily",
+        monitorArns: ["arn:aws:ce::123456789012:anomalymonitor/m-1"],
+        frequency: "DAILY",
+        emails: ["a@example.com"],
+        thresholdAbsolute: 50,
+      }),
+    ).toEqual({
+      SubscriptionName: "daily",
+      MonitorArnList: ["arn:aws:ce::123456789012:anomalymonitor/m-1"],
+      Subscribers: [{ Address: "a@example.com", Type: "EMAIL" }],
+      Frequency: "DAILY",
+      ThresholdExpression: {
+        Dimensions: {
+          Key: "ANOMALY_TOTAL_IMPACT_ABSOLUTE",
+          MatchOptions: ["GREATER_THAN_OR_EQUAL"],
+          Values: ["50"],
+        },
+      },
+    });
   });
 });
