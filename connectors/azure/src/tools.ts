@@ -8,6 +8,7 @@ import {
   mcpJsonResult as jsonResult,
 } from "../../../shared/mcp-tool-kit.ts";
 import { runCliJsonThrowing, runCliOkThrowing } from "../../../shared/run-cli-json.ts";
+import { registerAzureCostTools } from "./cost-tools.ts";
 
 function azEnv(): Record<string, string | undefined> {
   return { ...process.env } as Record<string, string | undefined>;
@@ -79,8 +80,10 @@ export function registerAzureTools(
   const registerWriteTool = createWriteToolRegistrar(server, {
     connector: "azure",
     scopeEnv: "NIMBUS_MCP_AZURE_WRITE_SCOPE",
-    scopeKinds: ["resource_group"],
+    scopeKinds: ["resource_group", "budget", "advisor-recommendation"],
   });
+
+  registerAzureCostTools(reg, registerWriteTool);
 
   reg(
     "azure_app_service_list",
