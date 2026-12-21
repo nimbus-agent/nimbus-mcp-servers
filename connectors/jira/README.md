@@ -38,7 +38,7 @@ Tools exposed:
 
 | Tool | Purpose |
 | --- | --- |
-| `jira_issue_list` | Search issues with `jql` (default `order by updated DESC`) via `POST /rest/api/3/search`; `startAt`, `maxResults` 1-100 (default 50). Returns summary, description, updated, status, issue type, priority and assignee. |
+| `jira_issue_list` | Search issues with `jql` via `POST /rest/api/3/search/jql`, the enhanced search; the JQL must be bounded, and the default is `updated >= -30d ORDER BY updated DESC`. `maxResults` 1-100 (default 50); for the next page pass the reply's `nextPageToken` (none on the last page). Returns summary, description, updated, status, issue type, priority and assignee. |
 | `jira_issue_get` | Get one issue by `issueKey` (`GET /rest/api/3/issue/{key}`), with its comments. |
 | `jira_issue_create` (write) | Create an issue: `projectKey` and `summary` required, optional `description` (plain text, sent as a one-paragraph Atlassian document) and `issueTypeName` (default `Task`). |
 | `jira_issue_update` (write) | Set `summary` and/or `description` on an issue (at least one). |
