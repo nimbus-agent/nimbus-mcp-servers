@@ -280,6 +280,7 @@ export function cliPage<T>(
   key: string,
   read: (raw: unknown) => T | null,
   command: string,
+  tokenKey: string,
 ): CostListPage<T> {
   const list = isRecord(reply) ? reply[key] : undefined;
   if (!isRecord(reply) || !Array.isArray(list)) {
@@ -292,7 +293,7 @@ export function cliPage<T>(
     if (item === null) skipped += 1;
     else items.push(item);
   }
-  return { items, nextCursor: textOrNull(reply["NextToken"]), skipped };
+  return { items, nextCursor: textOrNull(reply[tokenKey]), skipped };
 }
 
 /** One cost-allocation tag key (`list-cost-allocation-tags`). */

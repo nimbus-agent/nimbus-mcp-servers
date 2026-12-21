@@ -290,16 +290,17 @@ describe("ceMonitor and ceSubscription", () => {
 });
 
 describe("cliPage", () => {
-  it("reads a list with NextToken, counting records that do not read", () => {
+  it("reads a list and the page token its command names, counting records that do not read", () => {
     expect(
       cliPage(
-        { Anomalies: [ANOMALY, { AnomalyId: 7 }], NextToken: "t2" },
+        { Anomalies: [ANOMALY, { AnomalyId: 7 }], NextPageToken: "t2", NextToken: "wrong" },
         "Anomalies",
         ceAnomaly,
         "get-anomalies",
+        "NextPageToken",
       ),
     ).toMatchObject({ items: [{ id: "anom-1" }], nextCursor: "t2", skipped: 1 });
-    expect(() => cliPage({}, "Anomalies", ceAnomaly, "ce get-anomalies")).toThrow(
+    expect(() => cliPage({}, "Anomalies", ceAnomaly, "ce get-anomalies", "NextPageToken")).toThrow(
       "unexpected reply from aws ce get-anomalies",
     );
   });

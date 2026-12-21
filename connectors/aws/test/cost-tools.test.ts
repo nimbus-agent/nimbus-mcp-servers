@@ -152,7 +152,7 @@ describe("aws_cost_list", () => {
 describe("the anomaly reads", () => {
   it("aws_cost_anomaly_list sends one get-anomalies over the window, with --max-items and the cursor", async () => {
     const stub = cli({
-      stdout: JSON.stringify({ Anomalies: [{ AnomalyId: "a-1" }], NextToken: "t2" }),
+      stdout: JSON.stringify({ Anomalies: [{ AnomalyId: "a-1" }], NextPageToken: "t2" }),
     });
     const out = await tools.callJson("aws_cost_anomaly_list", {
       sinceMs: SINCE,
@@ -174,11 +174,10 @@ describe("the anomaly reads", () => {
       "arn:aws:ce::123456789012:anomalymonitor/m-1",
       "--feedback",
       "NO",
-      "--page-size",
+      "--no-paginate",
+      "--max-results",
       "50",
-      "--max-items",
-      "50",
-      "--starting-token",
+      "--next-page-token",
       "t1",
       "--output",
       "json",
@@ -217,9 +216,8 @@ describe("the anomaly reads", () => {
         "get-anomaly-monitors",
         "--region",
         "us-east-1",
-        "--page-size",
-        "10",
-        "--max-items",
+        "--no-paginate",
+        "--max-results",
         "10",
         "--output",
         "json",
@@ -232,9 +230,8 @@ describe("the anomaly reads", () => {
         "us-east-1",
         "--monitor-arn",
         "arn:aws:ce::123456789012:anomalymonitor/m-1",
-        "--page-size",
-        "50",
-        "--max-items",
+        "--no-paginate",
+        "--max-results",
         "50",
         "--output",
         "json",
@@ -289,11 +286,10 @@ describe("the budget reads", () => {
         "describe-budgets",
         "--account-id",
         "123456789012",
-        "--page-size",
+        "--no-paginate",
+        "--max-results",
         "20",
-        "--max-items",
-        "20",
-        "--starting-token",
+        "--next-token",
         "b1",
         "--output",
         "json",
@@ -330,6 +326,7 @@ describe("the budget reads", () => {
       "123456789012",
       "--budget-name",
       "gone",
+      "--show-filter-expression",
       "--output",
       "json",
     ]);
@@ -350,7 +347,7 @@ describe("Cost Optimization Hub and cost-allocation tags", () => {
     const stub = cli({
       stdout: JSON.stringify({
         items: [{ recommendationId: "r-1", estimatedMonthlySavings: 3, currencyCode: "USD" }],
-        NextToken: "n2",
+        nextToken: "n2",
       }),
       onSpawn: (c) => {
         filter = fileArg(c, "--filter");
@@ -369,7 +366,7 @@ describe("Cost Optimization Hub and cost-allocation tags", () => {
       "--region",
       "us-east-1",
     ]);
-    expect(command.slice(5, 9)).toEqual(["--page-size", "5", "--max-items", "5"]);
+    expect(command.slice(5, 8)).toEqual(["--no-paginate", "--max-results", "5"]);
     expect(filter).toEqual({ actionTypes: ["Rightsize", "Stop"], accountIds: ["123456789012"] });
     expect(out).toMatchObject({
       items: [{ id: "r-1", saving: { amount: 3, period: "month", currency: "USD" } }],
@@ -415,9 +412,8 @@ describe("Cost Optimization Hub and cost-allocation tags", () => {
       "list-cost-allocation-tags",
       "--region",
       "us-east-1",
-      "--page-size",
-      "50",
-      "--max-items",
+      "--no-paginate",
+      "--max-results",
       "50",
       "--status",
       "Active",
@@ -885,13 +881,56 @@ describe("the review fixes", () => {
     ["aws_cost_anomaly_monitor_list", "AnomalyMonitors"],
     ["aws_cost_anomaly_subscription_list", "AnomalySubscriptions"],
     ["aws_cost_allocation_tag_list", "CostAllocationTags"],
-  ])("%s asks the CLI for one page of limit items, one billed request", async (tool, key) => {
+  ])("%s makes exactly one CLI request (--no-paginate), of limit items", async (tool, key) => {
     const stub = cli({ stdout: JSON.stringify({ [key]: [] }) });
     await tools.callJson(tool, { limit: 20 });
     const argv = stub.calls[0]?.command ?? [];
     expect(stub.calls).toHaveLength(1);
-    expect(argv[argv.indexOf("--page-size") + 1]).toBe("20");
-    expect(argv[argv.indexOf("--max-items") + 1]).toBe("20");
+    expect(argv).toContain("--no-paginate");
+    expect(argv[argv.indexOf("--max-results") + 1]).toBe("20");
+    for (const flag of ["--page-size", "--max-items", "--starting-token"]) {
+      expect(argv).not.toContain(flag);
+    }
+  });
+
+  it.each([
+    ["aws_cost_anomaly_list", "Anomalies", "--next-page-token", "NextPageToken"],
+    ["aws_cost_anomaly_monitor_list", "AnomalyMonitors", "--next-page-token", "NextPageToken"],
+    [
+      "aws_cost_anomaly_subscription_list",
+      "AnomalySubscriptions",
+      "--next-page-token",
+      "NextPageToken",
+    ],
+    ["aws_cost_allocation_tag_list", "CostAllocationTags", "--next-token", "NextToken"],
+    ["aws_cost_recommendation_list", "items", "--next-token", "nextToken"],
+  ])("%s reads the service's own page token and sends it back", async (tool, key, flag, token) => {
+    const stub = cli({ stdout: JSON.stringify({ [key]: [], [token]: "page-2" }) });
+    const out = await tools.callJson(tool, { cursor: "page-1" });
+    const argv = stub.calls[0]?.command ?? [];
+    expect(argv[argv.indexOf(flag) + 1]).toBe("page-1");
+    expect(out).toMatchObject({ nextCursor: "page-2" });
+  });
+
+  it("aws_budget_update keeps a FilterExpression, which describe-budget returns only when asked", async () => {
+    const expression = { Dimensions: { Key: "SERVICE", Values: ["Amazon EC2"] } };
+    let sent: unknown;
+    cliWithAccount((c) => {
+      if (c[2] === "describe-budget") {
+        const shown = c.includes("--show-filter-expression");
+        return {
+          stdout: JSON.stringify({
+            Budget: shown ? { ...BUDGET, FilterExpression: expression } : BUDGET,
+          }),
+        };
+      }
+      sent = fileArg(c, "--new-budget");
+      return { stdout: "" };
+    });
+    await withEnv({ AWS_ACCOUNT_ID: "123456789012" }, () =>
+      tools.callJson("aws_budget_update", { name: "monthly-total", amount: 5 }),
+    );
+    expect(sent).toMatchObject({ FilterExpression: expression });
   });
 
   it("the subscription create says a threshold pair must both be met", () => {

@@ -104,19 +104,37 @@ export const subscriptionArn = awsCliArg.regex(
   "not an anomaly subscription ARN",
 );
 
-/** How many records one list call returns (the CLI's --max-items). */
+/** How many records one list call returns at most (the service's MaxResults). */
 const limit = z.number().int().min(1).max(100).default(50);
 
 /** The CLI's own pagination for an auto-paginated list: one page of `max`, from `cursor`. */
-function pageArgs(max: number, cursor: string | undefined): string[] {
-  // --max-items alone makes the CLI fetch service pages until it has that many items, each a
-  // request (and each a billed one for Cost Explorer); --page-size asks for them in one.
+/**
+ * How one service family pages: the flag that takes its page token and the reply key that holds
+ * the next one. These are the service's own parameters, not the CLI's --starting-token, because
+ * the CLI refuses those beside --no-paginate.
+ */
+interface Paging {
+  readonly tokenFlag: string;
+  readonly tokenKey: string;
+}
+/** The Cost Explorer anomaly commands (GetAnomalies, GetAnomalyMonitors, GetAnomalySubscriptions). */
+const CE_ANOMALY_PAGING: Paging = { tokenFlag: "--next-page-token", tokenKey: "NextPageToken" };
+/** ListCostAllocationTags and Budgets' DescribeBudgets. */
+const NEXT_TOKEN_PAGING: Paging = { tokenFlag: "--next-token", tokenKey: "NextToken" };
+/** Cost Optimization Hub, which spells its token in camelCase. */
+const COH_PAGING: Paging = { tokenFlag: "--next-token", tokenKey: "nextToken" };
+
+/**
+ * One service page of at most `max` records: exactly one request. Without --no-paginate the CLI
+ * follows page tokens itself, and a service may return a short page with a token, so even equal
+ * --page-size and --max-items can mean several requests (each billed, for Cost Explorer).
+ */
+function pageArgs(max: number, cursor: string | undefined, paging: Paging): string[] {
   return [
-    "--page-size",
+    "--no-paginate",
+    "--max-results",
     String(max),
-    "--max-items",
-    String(max),
-    ...(cursor === undefined ? [] : ["--starting-token", cursor]),
+    ...(cursor === undefined ? [] : [paging.tokenFlag, cursor]),
   ];
 }
 
@@ -198,6 +216,9 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
         await accountId(),
         "--budget-name",
         name,
+        // Without it AWS leaves FilterExpression out, and update-budget, which replaces the whole
+        // budget, would then drop the filter.
+        "--show-filter-expression",
       ]);
     } catch (e) {
       if (e instanceof Error && /NotFoundException/.test(e.message)) {
@@ -235,7 +256,7 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
             "cost-optimization-hub",
             "list-recommendations",
             ...COST_REGION,
-            ...pageArgs(p.limit, p.cursor),
+            ...pageArgs(p.limit, p.cursor, COH_PAGING),
             ...(urls["filter"] === undefined ? [] : ["--filter", urls["filter"]]),
           ]),
         );
@@ -249,7 +270,13 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
         throw e;
       }
       return jsonResult(
-        cliPage(reply, "items", cohRecommendation, "cost-optimization-hub list-recommendations"),
+        cliPage(
+          reply,
+          "items",
+          cohRecommendation,
+          "cost-optimization-hub list-recommendations",
+          COH_PAGING.tokenKey,
+        ),
       );
     },
   );
@@ -270,13 +297,14 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
             "ce",
             "list-cost-allocation-tags",
             ...COST_REGION,
-            ...pageArgs(p.limit, p.cursor),
+            ...pageArgs(p.limit, p.cursor, NEXT_TOKEN_PAGING),
             ...(p.status === undefined ? [] : ["--status", p.status]),
             ...(p.type === undefined ? [] : ["--type", p.type]),
           ]),
           "CostAllocationTags",
           ceCostAllocationTag,
           "ce list-cost-allocation-tags",
+          NEXT_TOKEN_PAGING.tokenKey,
         ),
       ),
   );
@@ -293,11 +321,12 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
             "describe-budgets",
             "--account-id",
             await accountId(),
-            ...pageArgs(p.limit, p.cursor),
+            ...pageArgs(p.limit, p.cursor, NEXT_TOKEN_PAGING),
           ]),
           "Budgets",
           awsBudget,
           "budgets describe-budgets",
+          NEXT_TOKEN_PAGING.tokenKey,
         ),
       ),
   );
@@ -334,9 +363,11 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
         `StartDate=${cliDay(window.startMs ?? 0)},EndDate=${cliEndDay(window.endMs)}`,
         ...(p.monitorArn === undefined ? [] : ["--monitor-arn", p.monitorArn]),
         ...(p.feedback === undefined ? [] : ["--feedback", p.feedback]),
-        ...pageArgs(p.limit, p.cursor),
+        ...pageArgs(p.limit, p.cursor, CE_ANOMALY_PAGING),
       ]);
-      return jsonResult(cliPage(reply, "Anomalies", ceAnomaly, "ce get-anomalies"));
+      return jsonResult(
+        cliPage(reply, "Anomalies", ceAnomaly, "ce get-anomalies", CE_ANOMALY_PAGING.tokenKey),
+      );
     },
   );
 
@@ -351,11 +382,12 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
             "ce",
             "get-anomaly-monitors",
             ...COST_REGION,
-            ...pageArgs(p.limit, p.cursor),
+            ...pageArgs(p.limit, p.cursor, CE_ANOMALY_PAGING),
           ]),
           "AnomalyMonitors",
           ceMonitor,
           "ce get-anomaly-monitors",
+          CE_ANOMALY_PAGING.tokenKey,
         ),
       ),
   );
@@ -376,11 +408,12 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
             "get-anomaly-subscriptions",
             ...COST_REGION,
             ...(p.monitorArn === undefined ? [] : ["--monitor-arn", p.monitorArn]),
-            ...pageArgs(p.limit, p.cursor),
+            ...pageArgs(p.limit, p.cursor, CE_ANOMALY_PAGING),
           ]),
           "AnomalySubscriptions",
           ceSubscription,
           "ce get-anomaly-subscriptions",
+          CE_ANOMALY_PAGING.tokenKey,
         ),
       ),
   );
