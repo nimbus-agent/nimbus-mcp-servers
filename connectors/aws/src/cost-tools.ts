@@ -797,4 +797,49 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
       return jsonResult({ ok: true, subscriptionArn: p.subscriptionArn });
     },
   );
+
+  const tagStatuses = z
+    .array(z.object({ key: awsCliArg.max(1024), status: z.enum(["Active", "Inactive"]) }))
+    .min(1)
+    .max(20)
+    .refine((tags) => new Set(tags.map((t) => t.key)).size === tags.length, {
+      message: "a tag key may appear once",
+    });
+
+  registerWriteTool(
+    "aws_cost_allocation_tag_update",
+    {
+      mutates: "aws.cost.allocation_tag.update",
+      // Each key can be set back to its other status; the change reaches Cost Explorer's grouping
+      // only from the next refresh, up to 24 hours later.
+      recoverable: true,
+      scopeTargetOf: (p) => ({
+        kind: "cost-allocation-tag",
+        value: p.tags.map((t) => t.key).join(","),
+      }),
+      scopeTargetsOf: (p) => p.tags.map((t) => ({ kind: "cost-allocation-tag", value: t.key })),
+    },
+    "Activate or deactivate up to 20 cost-allocation tag keys ({key, status: Active | Inactive}), the keys Cost Explorer and budgets can group and filter by. A change shows in cost data only from AWS's next refresh, up to 24 hours later, and never for past costs. Returns {ok, errors}: the keys AWS could not change, with its code and message.",
+    z.object({ tags: tagStatuses }),
+    async (p) => {
+      const reply = await withScratchJson(
+        { statuses: p.tags.map((t) => ({ TagKey: t.key, Status: t.status })) },
+        (urls) =>
+          deps.run([
+            "ce",
+            "update-cost-allocation-tags-status",
+            ...COST_REGION,
+            "--cost-allocation-tags-status",
+            urls.statuses,
+          ]),
+      );
+      const raw = isRecord(reply) && Array.isArray(reply["Errors"]) ? reply["Errors"] : [];
+      const errors = raw.filter(isRecord).map((e) => ({
+        key: typeof e["TagKey"] === "string" ? e["TagKey"] : null,
+        code: typeof e["Code"] === "string" ? e["Code"] : null,
+        message: typeof e["Message"] === "string" ? e["Message"] : null,
+      }));
+      return jsonResult({ ok: true, errors });
+    },
+  );
 }

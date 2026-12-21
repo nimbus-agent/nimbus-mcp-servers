@@ -789,3 +789,82 @@ describe("the anomaly writes are gated (standalone mode)", () => {
     expect(stub.calls).toHaveLength(0);
   });
 });
+
+describe("aws_cost_allocation_tag_update", () => {
+  it("sends the statuses as a file and carries the keys AWS could not find", async () => {
+    let statuses: unknown;
+    const stub = cli({
+      stdout: JSON.stringify({
+        Errors: [{ TagKey: "gone", Code: "404", Message: "tag key missing" }],
+      }),
+      onSpawn: (c) => {
+        statuses = fileArg(c, "--cost-allocation-tags-status");
+      },
+    });
+    const out = await tools.callJson("aws_cost_allocation_tag_update", {
+      tags: [
+        { key: "team", status: "Active" },
+        { key: "gone", status: "Inactive" },
+      ],
+    });
+    expect(stub.calls[0]?.command.slice(0, 6)).toEqual([
+      "aws",
+      "ce",
+      "update-cost-allocation-tags-status",
+      "--region",
+      "us-east-1",
+      "--cost-allocation-tags-status",
+    ]);
+    expect(statuses).toEqual([
+      { TagKey: "team", Status: "Active" },
+      { TagKey: "gone", Status: "Inactive" },
+    ]);
+    expect(out).toEqual({
+      ok: true,
+      errors: [{ key: "gone", code: "404", message: "tag key missing" }],
+    });
+    expect(scratchDirs()).toEqual([]);
+  });
+
+  it("refuses a key twice, more than 20 keys, and a file:// key, before any spawn", async () => {
+    const stub = cli({ stdout: "{}" });
+    await expect(
+      tools.call("aws_cost_allocation_tag_update", {
+        tags: [
+          { key: "team", status: "Active" },
+          { key: "team", status: "Inactive" },
+        ],
+      }),
+    ).rejects.toThrow("a tag key may appear once");
+    await expect(
+      tools.call("aws_cost_allocation_tag_update", {
+        tags: Array.from({ length: 21 }, (_, i) => ({ key: `k${String(i)}`, status: "Active" })),
+      }),
+    ).rejects.toThrow();
+    await expect(
+      tools.call("aws_cost_allocation_tag_update", {
+        tags: [{ key: "file:///etc/passwd", status: "Active" }],
+      }),
+    ).rejects.toThrow(refusalSaying('must not start with "file://"'));
+    expect(stub.calls).toHaveLength(0);
+  });
+
+  it("standalone, every key must be in the write scope", async () => {
+    resetConnectorModeForTests();
+    setConnectorMode("standalone");
+    const stub = cli({ stdout: JSON.stringify({ Errors: [] }) });
+    const run = await approvedStandaloneWrite(
+      registerAwsTools,
+      { NIMBUS_MCP_AWS_WRITE_SCOPE: "cost-allocation-tag:team" },
+      "aws_cost_allocation_tag_update",
+      {
+        tags: [
+          { key: "team", status: "Active" },
+          { key: "env", status: "Active" },
+        ],
+      },
+    );
+    expect(run.answer).toMatchObject({ ok: false, error: expect.stringContaining("out of scope") });
+    expect(stub.calls).toHaveLength(0);
+  });
+});
