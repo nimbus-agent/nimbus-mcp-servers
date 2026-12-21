@@ -271,10 +271,11 @@ export function ceSubscription(raw: unknown): CeSubscription | null {
 }
 
 /**
- * One page of an auto-paginated `aws ce` list (the CLI's `--max-items` / `--starting-token`, whose
- * next token it prints as `NextToken`): the records `read` accepts, and a count of the rest.
+ * One page of an auto-paginated `aws` list (the CLI's `--max-items` / `--starting-token`, whose next
+ * token it prints as `NextToken`): the records `read` accepts, and a count of the rest. `command` is
+ * the subcommand as an error names it, e.g. `ce get-anomalies`.
  */
-export function cePage<T>(
+export function cliPage<T>(
   reply: unknown,
   key: string,
   read: (raw: unknown) => T | null,
@@ -282,7 +283,7 @@ export function cePage<T>(
 ): CostListPage<T> {
   const list = isRecord(reply) ? reply[key] : undefined;
   if (!isRecord(reply) || !Array.isArray(list)) {
-    throw new Error(`unexpected reply from aws ce ${command}`);
+    throw new Error(`unexpected reply from aws ${command}`);
   }
   const items: T[] = [];
   let skipped = 0;

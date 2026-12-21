@@ -6,6 +6,8 @@ import {
   captureTools,
   type SpawnStub,
   stubSpawn,
+  stubSpawnScript,
+  withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerAwsTools } from "../src/tools.ts";
@@ -236,6 +238,97 @@ describe("the anomaly reads", () => {
     await expect(
       tools.call("aws_cost_anomaly_subscription_list", { monitorArn: "file:///etc/passwd" }),
     ).rejects.toThrow("not an anomaly monitor ARN");
+    expect(stub.calls).toHaveLength(0);
+  });
+});
+
+/** Answer `sts get-caller-identity` with an account, and every other command with `reply`. */
+function cliWithAccount(
+  reply: (command: readonly string[]) => {
+    stdout?: string;
+    stderr?: string;
+    exitCode?: number;
+  },
+): SpawnStub {
+  spawn?.restore();
+  spawn = stubSpawnScript((command) =>
+    command[1] === "sts" ? { stdout: JSON.stringify({ Account: "123456789012" }) } : reply(command),
+  );
+  return spawn;
+}
+
+const BUDGET = {
+  BudgetName: "monthly-total",
+  BudgetType: "COST",
+  TimeUnit: "MONTHLY",
+  BudgetLimit: { Amount: "1000", Unit: "USD" },
+};
+
+describe("the budget reads", () => {
+  it("aws_budget_list names the caller's account and pages with --max-items", async () => {
+    const stub = cliWithAccount(() => ({
+      stdout: JSON.stringify({ Budgets: [BUDGET, { BudgetName: "" }], NextToken: "b2" }),
+    }));
+    const out = await withEnv({ AWS_ACCOUNT_ID: undefined }, () =>
+      tools.callJson("aws_budget_list", { limit: 20, cursor: "b1" }),
+    );
+    expect(stub.calls.map((c) => c.command)).toEqual([
+      ["aws", "sts", "get-caller-identity", "--output", "json"],
+      [
+        "aws",
+        "budgets",
+        "describe-budgets",
+        "--account-id",
+        "123456789012",
+        "--max-items",
+        "20",
+        "--starting-token",
+        "b1",
+        "--output",
+        "json",
+      ],
+    ]);
+    expect(out).toMatchObject({
+      items: [{ name: "monthly-total", limit: 1000, currency: "USD" }],
+      nextCursor: "b2",
+      skipped: 1,
+    });
+  });
+
+  it("aws_budget_get reads one budget; a NotFoundException is 'budget not found'", async () => {
+    cliWithAccount(() => ({ stdout: JSON.stringify({ Budget: BUDGET }) }));
+    expect(
+      await withEnv({ AWS_ACCOUNT_ID: "123456789012" }, () =>
+        tools.callJson("aws_budget_get", { name: "monthly-total" }),
+      ),
+    ).toMatchObject({ name: "monthly-total", period: "MONTHLY" });
+    const stub = cliWithAccount(() => ({
+      exitCode: 254,
+      stderr: "An error occurred (NotFoundException) when calling the DescribeBudget operation",
+    }));
+    await expect(
+      withEnv({ AWS_ACCOUNT_ID: "123456789012" }, () =>
+        tools.call("aws_budget_get", { name: "gone" }),
+      ),
+    ).rejects.toThrow("budget not found");
+    expect(stub.calls[0]?.command).toEqual([
+      "aws",
+      "budgets",
+      "describe-budget",
+      "--account-id",
+      "123456789012",
+      "--budget-name",
+      "gone",
+      "--output",
+      "json",
+    ]);
+  });
+
+  it("aws_budget_get refuses a name AWS would refuse, before any spawn", async () => {
+    const stub = cliWithAccount(() => ({ stdout: "{}" }));
+    await expect(tools.call("aws_budget_get", { name: "a:b" })).rejects.toThrow(
+      "a budget name may not hold",
+    );
     expect(stub.calls).toHaveLength(0);
   });
 });

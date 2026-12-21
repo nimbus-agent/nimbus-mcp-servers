@@ -11,18 +11,19 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { awsCliArg } from "../../../shared/cli-json-kit.ts";
+import { awsCliArg, isRecord } from "../../../shared/cli-json-kit.ts";
 import type { WriteToolRegistrar } from "../../../shared/consent-kit.ts";
 import { cliDay, cliEndDay, costWindow, MAX_EPOCH_MS } from "../../../shared/cost-kit.ts";
 import type { createZodToolRegistrar } from "../../../shared/mcp-tool-kit.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
+import { awsBudget, budgetName, createAccountId } from "./budgets.ts";
 import {
   CE_METRICS,
   ceAnomaly,
   ceCostRows,
   ceMonitor,
-  cePage,
   ceSubscription,
+  cliPage,
 } from "./cost-explorer.ts";
 
 /** Cost Explorer and Cost Optimization Hub have one endpoint, in us-east-1 (commercial partition). */
@@ -101,6 +102,62 @@ function pageArgs(max: number, cursor: string | undefined): string[] {
 
 export function registerAwsCostTools(deps: AwsCostToolDeps): void {
   const { reg } = deps;
+  const accountId = createAccountId(process.env, deps.run);
+
+  /** One budget's raw record, or "budget not found" for a name AWS does not have. */
+  async function describeBudget(name: string): Promise<Record<string, unknown>> {
+    let reply: unknown;
+    try {
+      reply = await deps.run([
+        "budgets",
+        "describe-budget",
+        "--account-id",
+        await accountId(),
+        "--budget-name",
+        name,
+      ]);
+    } catch (e) {
+      if (e instanceof Error && /NotFoundException/.test(e.message)) {
+        throw new Error("budget not found", { cause: e });
+      }
+      throw e;
+    }
+    const budget = isRecord(reply) ? reply["Budget"] : undefined;
+    if (!isRecord(budget)) throw new Error("unexpected reply from aws budgets describe-budget");
+    return budget;
+  }
+
+  reg(
+    "aws_budget_list",
+    "The account's AWS Budgets, each {name, type, period, limit, unit, currency, actualSpend, forecastedSpend, startDate, endDate}, as {items, nextCursor, skipped}. A number that cannot be read is null; a usage budget's unit is not a currency. The account is AWS_ACCOUNT_ID, else the caller's (sts get-caller-identity).",
+    z.object({ limit, cursor: awsCliArg.max(8192).optional() }),
+    async (p) =>
+      jsonResult(
+        cliPage(
+          await deps.run([
+            "budgets",
+            "describe-budgets",
+            "--account-id",
+            await accountId(),
+            ...pageArgs(p.limit, p.cursor),
+          ]),
+          "Budgets",
+          awsBudget,
+          "budgets describe-budgets",
+        ),
+      ),
+  );
+
+  reg(
+    "aws_budget_get",
+    "One AWS budget by name, in the shape aws_budget_list returns; 'budget not found' when the account has none of that name. The before-state of aws_budget_update and aws_budget_delete.",
+    z.object({ name: budgetName }),
+    async (p) => {
+      const budget = awsBudget(await describeBudget(p.name));
+      if (budget === null) throw new Error("unexpected reply from aws budgets describe-budget");
+      return jsonResult(budget);
+    },
+  );
 
   reg(
     "aws_cost_anomaly_list",
@@ -127,7 +184,7 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
         ...(p.feedback === undefined ? [] : ["--feedback", p.feedback]),
         ...(p.cursor === undefined ? [] : ["--starting-token", p.cursor]),
       ]);
-      return jsonResult(cePage(reply, "Anomalies", ceAnomaly, "get-anomalies"));
+      return jsonResult(cliPage(reply, "Anomalies", ceAnomaly, "ce get-anomalies"));
     },
   );
 
@@ -137,7 +194,7 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
     z.object({ limit, cursor: awsCliArg.max(8192).optional() }),
     async (p) =>
       jsonResult(
-        cePage(
+        cliPage(
           await deps.run([
             "ce",
             "get-anomaly-monitors",
@@ -146,7 +203,7 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
           ]),
           "AnomalyMonitors",
           ceMonitor,
-          "get-anomaly-monitors",
+          "ce get-anomaly-monitors",
         ),
       ),
   );
@@ -161,7 +218,7 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
     }),
     async (p) =>
       jsonResult(
-        cePage(
+        cliPage(
           await deps.run([
             "ce",
             "get-anomaly-subscriptions",
@@ -172,7 +229,7 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
           ]),
           "AnomalySubscriptions",
           ceSubscription,
-          "get-anomaly-subscriptions",
+          "ce get-anomaly-subscriptions",
         ),
       ),
   );

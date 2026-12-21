@@ -7,8 +7,8 @@ import {
   ceCostRows,
   ceGroupName,
   ceMonitor,
-  cePage,
   ceSubscription,
+  cliPage,
 } from "../src/cost-explorer.ts";
 
 const SERVICE_AND_TEAM = [
@@ -284,17 +284,17 @@ describe("ceMonitor and ceSubscription", () => {
   });
 });
 
-describe("cePage", () => {
+describe("cliPage", () => {
   it("reads a list with NextToken, counting records that do not read", () => {
     expect(
-      cePage(
+      cliPage(
         { Anomalies: [ANOMALY, { AnomalyId: 7 }], NextToken: "t2" },
         "Anomalies",
         ceAnomaly,
         "get-anomalies",
       ),
     ).toMatchObject({ items: [{ id: "anom-1" }], nextCursor: "t2", skipped: 1 });
-    expect(() => cePage({}, "Anomalies", ceAnomaly, "get-anomalies")).toThrow(
+    expect(() => cliPage({}, "Anomalies", ceAnomaly, "ce get-anomalies")).toThrow(
       "unexpected reply from aws ce get-anomalies",
     );
   });
