@@ -10,6 +10,7 @@ import {
 } from "../../../shared/mcp-tool-kit.ts";
 import { withPrivateKubeconfig } from "../../../shared/private-kubeconfig.ts";
 import { runCliJsonThrowing, runCliOkThrowing } from "../../../shared/run-cli-json.ts";
+import { registerGcpCostTools } from "./cost-tools.ts";
 
 async function gcloudJson(args: string[]): Promise<unknown> {
   const cmd = ["gcloud", ...args, "--format", "json"];
@@ -53,6 +54,18 @@ function withGkeCredentials<T>(
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
 export const GCP_TOOL_NAMES = [
+  "gcp_cost_list",
+  "gcp_budget_list",
+  "gcp_budget_get",
+  "gcp_cost_recommendation_list",
+  "gcp_recommendation_get",
+  "gcp_budget_create",
+  "gcp_budget_update",
+  "gcp_budget_delete",
+  "gcp_recommendation_mark_claimed",
+  "gcp_recommendation_mark_succeeded",
+  "gcp_recommendation_mark_failed",
+  "gcp_recommendation_mark_dismissed",
   "gcp_cloud_run_service_list",
   "gcp_cloud_run_deploy",
   "gcp_gke_workload_restart",
@@ -72,8 +85,10 @@ export function registerGcpTools(
   const registerWriteTool = createWriteToolRegistrar(server, {
     connector: "gcp",
     scopeEnv: "NIMBUS_MCP_GCP_WRITE_SCOPE",
-    scopeKinds: ["project"],
+    scopeKinds: ["project", "billing-account", "budget", "recommendation"],
   });
+
+  registerGcpCostTools(reg, registerWriteTool);
 
   reg(
     "gcp_cloud_run_service_list",

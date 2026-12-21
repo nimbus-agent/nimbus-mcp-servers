@@ -2,12 +2,18 @@
   "id": "com.nimbus.gcp",
   "displayName": "Google Cloud",
   "version": "0.1.0",
-  "description": "GCP CLI connector (IAM control plane + OAuth). Service-specific googleapis.com hosts (storage, bigquery, etc.) are a known Task 14 follow-up. Mutations require Gateway HITL.",
+  "description": "Google Cloud connector: Cloud Run and GKE through the gcloud CLI, and cost (the BigQuery billing export, budgets, Recommender) over Google's REST APIs. Mutations require Gateway HITL.",
   "author": "Nimbus",
   "entrypoint": "dist/server.js",
   "runtime": "bun",
   "permissions": {
-    "network": ["cloudresourcemanager.googleapis.com", "oauth2.googleapis.com"]
+    "network": [
+      "cloudresourcemanager.googleapis.com",
+      "oauth2.googleapis.com",
+      "bigquery.googleapis.com",
+      "billingbudgets.googleapis.com",
+      "recommender.googleapis.com"
+    ]
   },
   "hitlRequired": ["write", "delete"],
   "syncInterval": 600,
