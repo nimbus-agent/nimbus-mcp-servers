@@ -61,6 +61,17 @@ function projectNodePool(raw: unknown): Record<string, unknown> {
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
 export const AZURE_TOOL_NAMES = [
+  "azure_cost_list",
+  "azure_budget_list",
+  "azure_budget_get",
+  "azure_advisor_cost_recommendation_list",
+  "azure_advisor_recommendation_get",
+  "azure_budget_create",
+  "azure_budget_update",
+  "azure_budget_delete",
+  "azure_advisor_recommendation_postpone",
+  "azure_advisor_recommendation_dismiss",
+  "azure_advisor_recommendation_reactivate",
   "azure_app_service_list",
   "azure_aks_node_pool_get",
   "azure_app_service_restart",

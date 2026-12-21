@@ -1,4 +1,5 @@
 import { describe, expect, it, test } from "bun:test";
+import { setConnectorMode } from "../../../shared/connector-mode.ts";
 import { recommendationPage, toRecommendation } from "../src/advisor.ts";
 import { DOC_REC, NAME, REC_ID, RESOURCE } from "./azure-fixtures.ts";
 import { ARM, armCalls, azure, SUB, text, useAzureTools } from "./azure-harness.ts";
@@ -43,7 +44,7 @@ describe("toRecommendation", () => {
 });
 
 describe("the Advisor read tools", () => {
-  const t = useAzureTools();
+  const t = useAzureTools(() => setConnectorMode("gateway"));
 
   it("azure_advisor_cost_recommendation_list asks for Cost only, with $top and $skipToken", async () => {
     const stub = azure(() => JSON.stringify({ value: [DOC_REC] }));

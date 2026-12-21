@@ -1,4 +1,5 @@
 import { describe, expect, it, test } from "bun:test";
+import { setConnectorMode } from "../../../shared/connector-mode.ts";
 import { budgetPage, etagOf, toBudget, writableProperties } from "../src/budgets.ts";
 import { DOC_BUDGET } from "./azure-fixtures.ts";
 import { ARM, armCalls, azure, SCOPE, text, useAzureTools } from "./azure-harness.ts";
@@ -57,7 +58,7 @@ describe("toBudget", () => {
 });
 
 describe("the budget read tools", () => {
-  const t = useAzureTools();
+  const t = useAzureTools(() => setConnectorMode("gateway"));
 
   it("azure_budget_list reads a scope's budgets, with the cursor as $skiptoken", async () => {
     const stub = azure(() => JSON.stringify({ value: [DOC_BUDGET] }));

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "bun:test";
+import { setConnectorMode } from "../../../shared/connector-mode.ts";
 import { armCalls, azure, SCOPE, text, useAzureTools } from "./azure-harness.ts";
 
 const DAY_MS = 86_400_000;
 const SINCE = Date.UTC(2026, 10, 1);
 const UNTIL = Date.UTC(2026, 10, 3);
-const t = useAzureTools();
+const t = useAzureTools(() => setConnectorMode("gateway"));
 
 describe("azure_cost_list", () => {
   const REPLY = JSON.stringify({

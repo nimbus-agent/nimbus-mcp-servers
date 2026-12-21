@@ -12,7 +12,7 @@ import {
   stubFetch,
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
-import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
+import { resetConnectorModeForTests } from "../../../shared/connector-mode.ts";
 import { registerAzureTools } from "../src/tools.ts";
 
 export const SUB = "00000000-0000-0000-0000-000000000000";
@@ -53,11 +53,17 @@ export async function text(
 }
 
 /** Fresh gateway-mode tools before each test; the fetch stub put back after. */
-export function useAzureTools(): { readonly tools: () => CapturedTools } {
+/**
+ * The tools, captured fresh for each test after `enterGatewayMode` runs. The caller sets the mode:
+ * only a test file or the entry point may (the consent audit's mode-setter rule).
+ */
+export function useAzureTools(enterGatewayMode: () => void): {
+  readonly tools: () => CapturedTools;
+} {
   let tools: CapturedTools | undefined;
   beforeEach(() => {
     resetConnectorModeForTests();
-    setConnectorMode("gateway");
+    enterGatewayMode();
     tools = captureTools(registerAzureTools);
   });
   afterEach(() => {

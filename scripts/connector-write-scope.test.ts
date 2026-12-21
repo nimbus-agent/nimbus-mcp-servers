@@ -136,6 +136,9 @@ const GCAL_TIMES = {
 };
 /** iCloud event times are format-checked (UTC `YYYYMMDDTHHMMSSZ`), which `fixtureFor` cannot guess. */
 const ICLOUD_TIMES = { start: "20260101T000000Z", end: "20260101T010000Z" };
+/** Azure: an ARM scope and an Advisor recommendation's ARM id, which no generic string satisfies. */
+const AZURE_SCOPE = "/subscriptions/00000000-0000-0000-0000-000000000000";
+const AZURE_RECOMMENDATION = `${AZURE_SCOPE}/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm/providers/Microsoft.Advisor/recommendations/r1`;
 
 /** iac: an absolute plan path, and a change set made for exactly `IAC_TEMPLATE`. */
 const IAC_PLAN_DIR = join(tmpdir(), "nimbus-write-scope", "plan-id");
@@ -312,6 +315,50 @@ const WRITES: Readonly<
         "azure.app_service.restart",
         { resourceGroup: "rg-prod" },
         "resource_group:rg-prod",
+      ],
+      // A budget is named within its scope, and a create or update must pass refuseBefore: a start
+      // on the first of a month, an alert with somewhere to go, something to change.
+      [
+        "azure_budget_create",
+        "azure.budget.create",
+        {
+          scope: AZURE_SCOPE,
+          name: "team",
+          amount: 100,
+          startDate: "2026-12-01",
+          alerts: [{ threshold: 80, contactEmails: ["fin@example.com"] }],
+        },
+        `budget:${AZURE_SCOPE}/team`,
+      ],
+      [
+        "azure_budget_update",
+        "azure.budget.update",
+        { scope: AZURE_SCOPE, name: "team", amount: 200 },
+        `budget:${AZURE_SCOPE}/team`,
+      ],
+      [
+        "azure_budget_delete",
+        "azure.budget.delete",
+        { scope: AZURE_SCOPE, name: "team" },
+        `budget:${AZURE_SCOPE}/team`,
+      ],
+      [
+        "azure_advisor_recommendation_postpone",
+        "azure.advisor.recommendation.postpone",
+        { id: AZURE_RECOMMENDATION, days: 7 },
+        `advisor-recommendation:${AZURE_RECOMMENDATION}`,
+      ],
+      [
+        "azure_advisor_recommendation_dismiss",
+        "azure.advisor.recommendation.dismiss",
+        { id: AZURE_RECOMMENDATION },
+        `advisor-recommendation:${AZURE_RECOMMENDATION}`,
+      ],
+      [
+        "azure_advisor_recommendation_reactivate",
+        "azure.advisor.recommendation.reactivate",
+        { id: AZURE_RECOMMENDATION },
+        `advisor-recommendation:${AZURE_RECOMMENDATION}`,
       ],
     ],
   },

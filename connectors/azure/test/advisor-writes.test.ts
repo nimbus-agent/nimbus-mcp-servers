@@ -5,7 +5,7 @@ import { registerAzureTools } from "../src/tools.ts";
 import { DOC_REC, REC_ID } from "./azure-fixtures.ts";
 import { ARM, armCalls, azure, SP, SUB, text, useAzureTools } from "./azure-harness.ts";
 
-const t = useAzureTools();
+const t = useAzureTools(() => setConnectorMode("gateway"));
 const call = (tool: string, args: Record<string, unknown>) =>
   text(() => t.tools().call(tool, args));
 const UUID_RE =

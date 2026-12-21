@@ -5,7 +5,7 @@ import { registerAzureTools } from "../src/tools.ts";
 import { DOC_BUDGET } from "./azure-fixtures.ts";
 import { ARM, armCalls, azure, SCOPE, SP, SUB, text, useAzureTools } from "./azure-harness.ts";
 
-const t = useAzureTools();
+const t = useAzureTools(() => setConnectorMode("gateway"));
 const BUDGET_URL = `${ARM}${SCOPE}/providers/Microsoft.Consumption/budgets/team?api-version=2026-06-01`;
 const AG = `/subscriptions/${SUB}/resourceGroups/rg/providers/microsoft.insights/actionGroups/ops`;
 const ALERT = { threshold: 80, contactEmails: ["fin@example.com"] };
