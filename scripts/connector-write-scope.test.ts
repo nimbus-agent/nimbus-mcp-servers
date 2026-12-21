@@ -129,6 +129,9 @@ const MAIL_TO = { to: "ada@example.com" };
  * (acme/api, group/repo) must fail here, not coincide with the fixture and pass.
  */
 const GITHUB_REPO = { owner: "zeta-labs", repo: "quokka" };
+const GCP_RECOMMENDATION =
+  "projects/acme-prod/locations/global/recommenders/google.compute.IdleResourceRecommender/recommendations/r1";
+
 /** Google Calendar event times: an ordered pair `fixtureFor` cannot guess, or refuseBefore refuses. */
 const GCAL_TIMES = {
   start: { dateTime: "2026-01-01T09:00:00Z" },
@@ -465,6 +468,55 @@ const WRITES: Readonly<
         "gcp.gke.workload.restart",
         { projectId: "acme-prod" },
         "project:acme-prod",
+      ],
+      // A budget create must pass refuseBefore: an amount with its currency, and a threshold.
+      [
+        "gcp_budget_create",
+        "gcp.budget.create",
+        {
+          billingAccountId: "01A2B3-C4D5E6-F7A8B9",
+          displayName: "Team",
+          amount: 100,
+          currency: "USD",
+          thresholds: [{ percent: 90 }],
+        },
+        "billing-account:01A2B3-C4D5E6-F7A8B9",
+      ],
+      [
+        "gcp_budget_update",
+        "gcp.budget.update",
+        { budget: "billingAccounts/01A2B3-C4D5E6-F7A8B9/budgets/b-1", amount: 200 },
+        "budget:billingAccounts/01A2B3-C4D5E6-F7A8B9/budgets/b-1",
+      ],
+      [
+        "gcp_budget_delete",
+        "gcp.budget.delete",
+        { budget: "billingAccounts/01A2B3-C4D5E6-F7A8B9/budgets/b-1" },
+        "budget:billingAccounts/01A2B3-C4D5E6-F7A8B9/budgets/b-1",
+      ],
+      [
+        "gcp_recommendation_mark_claimed",
+        "gcp.recommendation.mark_claimed",
+        { recommendation: GCP_RECOMMENDATION },
+        `recommendation:${GCP_RECOMMENDATION}`,
+      ],
+      [
+        "gcp_recommendation_mark_succeeded",
+        "gcp.recommendation.mark_succeeded",
+        { recommendation: GCP_RECOMMENDATION },
+        `recommendation:${GCP_RECOMMENDATION}`,
+      ],
+      [
+        "gcp_recommendation_mark_failed",
+        "gcp.recommendation.mark_failed",
+        { recommendation: GCP_RECOMMENDATION },
+        `recommendation:${GCP_RECOMMENDATION}`,
+      ],
+      [
+        "gcp_recommendation_mark_dismissed",
+        "gcp.recommendation.mark_dismissed",
+        { recommendation: GCP_RECOMMENDATION },
+        `recommendation:${GCP_RECOMMENDATION}`,
       ],
     ],
   },

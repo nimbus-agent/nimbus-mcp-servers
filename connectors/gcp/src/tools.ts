@@ -54,6 +54,18 @@ function withGkeCredentials<T>(
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
 export const GCP_TOOL_NAMES = [
+  "gcp_cost_list",
+  "gcp_budget_list",
+  "gcp_budget_get",
+  "gcp_cost_recommendation_list",
+  "gcp_recommendation_get",
+  "gcp_budget_create",
+  "gcp_budget_update",
+  "gcp_budget_delete",
+  "gcp_recommendation_mark_claimed",
+  "gcp_recommendation_mark_succeeded",
+  "gcp_recommendation_mark_failed",
+  "gcp_recommendation_mark_dismissed",
   "gcp_cloud_run_service_list",
   "gcp_cloud_run_deploy",
   "gcp_gke_workload_restart",

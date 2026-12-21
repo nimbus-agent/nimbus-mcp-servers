@@ -81,6 +81,8 @@ const CALL_ENV: Record<string, string | undefined> = {
   AZURE_TENANT_ID: undefined,
   AZURE_CLIENT_ID: undefined,
   AZURE_CLIENT_SECRET: undefined,
+  // Unset, so the gcp cost tools take their token from the stubbed `gcloud` on every machine.
+  GOOGLE_APPLICATION_CREDENTIALS: undefined,
 };
 
 /** Each class of value a CLI would misread, and the CLIs it is hostile to (`*` for every one). */
@@ -122,7 +124,8 @@ const ALLOWED: readonly {
  * argv is fixed. The sweep cannot ask an ordinary value to arrive in argv, so it asks the opposite:
  * an ordinary value of each string argument reaches no CLI (else the tool is not HTTPS-only and
  * belongs in the ordinary sweep), and every hostile value in every string argument reaches none
- * either. `connectors/azure/test/` pins each one's requests.
+ * either. `connectors/azure/test/` and `connectors/gcp/test/` pin each one's requests. The gcp cost
+ * tools are the same: their token may come from `gcloud config config-helper`.
  */
 const HTTPS_ONLY: ReadonlySet<string> = new Set([
   "azure_cost_list",
@@ -136,6 +139,20 @@ const HTTPS_ONLY: ReadonlySet<string> = new Set([
   "azure_advisor_recommendation_postpone",
   "azure_advisor_recommendation_dismiss",
   "azure_advisor_recommendation_reactivate",
+  // gcp cost tools: Google's REST APIs, with a token from a key file or `gcloud config
+  // config-helper`, whose argv is fixed. `connectors/gcp/test/` pins each one's requests.
+  "gcp_cost_list",
+  "gcp_budget_list",
+  "gcp_budget_get",
+  "gcp_budget_create",
+  "gcp_budget_update",
+  "gcp_budget_delete",
+  "gcp_cost_recommendation_list",
+  "gcp_recommendation_get",
+  "gcp_recommendation_mark_claimed",
+  "gcp_recommendation_mark_succeeded",
+  "gcp_recommendation_mark_failed",
+  "gcp_recommendation_mark_dismissed",
 ]);
 
 /**
@@ -274,6 +291,16 @@ const SWEEP_SEED: Record<string, unknown> = {
   subscriptionId: "00000000-0000-0000-0000-000000000000",
   id: "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Advisor/recommendations/r1",
   startDate: "2026-12-01",
+  // gcp cost tools: a billing account, full budget and cost recommendation names, a recommender
+  // parent and location, an export table, and a threshold a budget create needs.
+  billingAccountId: "01A2B3-C4D5E6-F7A8B9",
+  budget: "billingAccounts/01A2B3-C4D5E6-F7A8B9/budgets/b-1",
+  recommendation:
+    "projects/acme-prod/locations/global/recommenders/google.compute.IdleResourceRecommender/recommendations/r1",
+  parent: "projects/acme-prod",
+  location: "global",
+  exportTable: "acme-prod.billing.gcp_billing_export_v1_01A2B3_C4D5E6_F7A8B9",
+  thresholds: [{ percent: 90 }],
   // One alert both budget writes accept: aws reads type, thresholdPercent and emails, azure reads
   // threshold and contactEmails, and each strips the other's keys.
   alerts: [
@@ -323,6 +350,8 @@ const SWEEP_REPLY = JSON.stringify({
   // azure cost tools: the token `az account get-access-token` gives, so their ARM call is made.
   accessToken: "nimbus-sweep-token",
   expires_on: 4102444800,
+  // gcp cost tools: the token `gcloud config config-helper` gives, so their Google call is made.
+  credential: { access_token: "nimbus-sweep-token", token_expiry: "2100-01-01T00:00:00Z" },
 });
 
 /**

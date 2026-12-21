@@ -31,6 +31,7 @@ import {
   captureTools,
   stubFetch,
   stubSpawn,
+  withEnv,
 } from "./connector-tool-harness.ts";
 import { fixtureFor, type ParsableSchema } from "./tool-arg-fixture.ts";
 
@@ -79,6 +80,46 @@ const CLI_BACKED = new Map<string, readonly string[]>([
   ["bigquery", ["gcloud"]],
   ["azure", ["az"]],
   ["kubernetes", ["kubectl"]],
+]);
+
+/**
+ * CLI-backed connectors whose tools also speak HTTPS with a token the CLI mints: how the CLI answers,
+ * the environment the call runs in, and the tools that must reach the network.
+ *
+ * gcp's cost tools take their token from a GOOGLE_APPLICATION_CREDENTIALS key file when it is set,
+ * so it is unset here: on a machine that has one, the suite would otherwise read a real key. With
+ * it unset the token comes from the stubbed `gcloud config config-helper`, and each tool must then
+ * make a request: one that failed before any would pass the https check with nothing checked.
+ */
+const CLI_HTTPS = new Map<
+  string,
+  {
+    readonly stdout: string;
+    readonly env: Record<string, undefined>;
+    readonly tools: readonly string[];
+  }
+>([
+  [
+    "gcp",
+    {
+      stdout: JSON.stringify({ credential: { access_token: "cli-token" } }),
+      env: { GOOGLE_APPLICATION_CREDENTIALS: undefined },
+      tools: [
+        "gcp_cost_list",
+        "gcp_budget_list",
+        "gcp_budget_get",
+        "gcp_budget_create",
+        "gcp_budget_update",
+        "gcp_budget_delete",
+        "gcp_cost_recommendation_list",
+        "gcp_recommendation_get",
+        "gcp_recommendation_mark_claimed",
+        "gcp_recommendation_mark_succeeded",
+        "gcp_recommendation_mark_failed",
+        "gcp_recommendation_mark_dismissed",
+      ],
+    },
+  ],
 ]);
 
 /**
@@ -204,6 +245,25 @@ const ARG_OVERRIDES = new Map<string, Record<string, unknown>>([
       startDate: "2026-12-01",
       amount: 100,
       alerts: [{ threshold: 80, contactEmails: ["fin@example.com"] }],
+    },
+  ],
+  // gcp cost tools: a billing account id, full budget and cost recommendation names, a recommender
+  // parent and location, an export table, and a budget create that passes refuseBefore.
+  [
+    "gcp",
+    {
+      billingAccountId: "01A2B3-C4D5E6-F7A8B9",
+      budget: "billingAccounts/01A2B3-C4D5E6-F7A8B9/budgets/b-1",
+      recommendation:
+        "projects/acme-prod/locations/global/recommenders/google.compute.IdleResourceRecommender/recommendations/r1",
+      parent: "projects/acme-prod",
+      location: "global",
+      recommender: "google.compute.IdleResourceRecommender",
+      exportTable: "acme-prod.billing.gcp_billing_export_v1_01A2B3_C4D5E6_F7A8B9",
+      displayName: "Team",
+      amount: 100,
+      currency: "USD",
+      thresholds: [{ percent: 90 }],
     },
   ],
   // kubernetes: the plan and diff hashes are 64 lower-case hex digits.
@@ -540,13 +600,28 @@ describe("connector tool surfaces", () => {
         describe("cli contract", () => {
           it(`invokes only ${cliBinaries.join(" / ")}`, async () => {
             const tools = capture(surface);
+            const https = CLI_HTTPS.get(surface.id);
+            for (const name of https?.tools ?? []) {
+              expect({ name, registered: tools.names().includes(name) }).toEqual({
+                name,
+                registered: true,
+              });
+            }
             for (const name of tools.names()) {
               const args = argsFor(surface, tools, name) ?? {};
               const assigned = new Set<string>();
-              const spawn = stubSpawn({ stdout: "{}" });
+              const spawn = stubSpawn({ stdout: https?.stdout ?? "{}" });
               const http = stubFetch({ body: "{}" });
               try {
-                await satisfyEnv(() => tools.call(name, args), assigned);
+                await withEnv(https?.env ?? {}, () =>
+                  satisfyEnv(() => tools.call(name, args), assigned),
+                );
+                if (https?.tools.includes(name) === true) {
+                  expect({ name, requested: http.calls.length > 0 }).toEqual({
+                    name,
+                    requested: true,
+                  });
+                }
                 for (const call of spawn.calls) {
                   expect({
                     name,
