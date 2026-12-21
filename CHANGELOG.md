@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.29.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.28.0...connectors-v0.29.0) (2026-12-21)
+
+
+### Features
+
+* **azure:** Cost Management, budgets and Advisor, with writes behind consent ([#161](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/161)) ([c22b9e3](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/c22b9e339fe8839be61cc5e7c85d62297f210190))
+
+
+### Bug Fixes
+
+* **jira:** search issues and epics on the enhanced JQL search ([#163](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/163)) ([020cd6d](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/020cd6d48dcff57331184cd8fef6a463f6ba28a5))
+
 ## [0.28.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.27.0...connectors-v0.28.0) (2026-12-21)
 
 
