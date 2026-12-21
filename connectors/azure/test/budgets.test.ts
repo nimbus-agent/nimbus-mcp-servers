@@ -1,31 +1,7 @@
 import { describe, expect, it, test } from "bun:test";
 import { budgetPage, etagOf, toBudget, writableProperties } from "../src/budgets.ts";
+import { DOC_BUDGET } from "./azure-fixtures.ts";
 import { ARM, armCalls, azure, SCOPE, text, useAzureTools } from "./azure-harness.ts";
-
-/** The documentation's sample budget (Budgets - Create Or Update, 2026-06-01). */
-export const DOC_BUDGET = {
-  name: "TestBudget",
-  type: "Microsoft.Consumption/budgets",
-  eTag: '"1d34d012214157f"',
-  id: "subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Consumption/budgets/TestBudget",
-  properties: {
-    amount: 100.65,
-    category: "Cost",
-    currentSpend: { amount: 80.89, unit: "USD" },
-    filter: { and: [] },
-    notifications: {
-      Actual_GreaterThan_80_Percent: {
-        contactEmails: ["a@example.com"],
-        enabled: true,
-        operator: "GreaterThan",
-        threshold: 80,
-        thresholdType: "Actual",
-      },
-    },
-    timeGrain: "Monthly",
-    timePeriod: { endDate: "2018-10-31T00:00:00Z", startDate: "2017-10-01T00:00:00Z" },
-  },
-};
 
 describe("toBudget", () => {
   test("reads the documentation's sample into the cost kit's shape", () => {

@@ -1,37 +1,7 @@
 import { describe, expect, it, test } from "bun:test";
 import { recommendationPage, toRecommendation } from "../src/advisor.ts";
+import { DOC_REC, NAME, REC_ID, RESOURCE } from "./azure-fixtures.ts";
 import { ARM, armCalls, azure, SUB, text, useAzureTools } from "./azure-harness.ts";
-
-const NAME = "2e7c72b2d7987ec224a1ebae03398b0fbdaa9a5a6a762e6fcf1c806599744b45";
-const RESOURCE = `/subscriptions/${SUB}/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm`;
-export const REC_ID = `${RESOURCE}/providers/Microsoft.Advisor/recommendations/${NAME}`;
-
-/** Shaped on the documentation's list sample (Recommendations - List, 2026-10-01), as a Cost item. */
-export const DOC_REC = {
-  id: REC_ID,
-  name: NAME,
-  type: "Microsoft.Advisor/recommendations",
-  properties: {
-    category: "Cost",
-    impact: "High",
-    impactedField: "Microsoft.Compute/virtualMachines",
-    impactedValue: "vm",
-    recommendationTypeId: "e10b1381-5f0a-47ff-8c7b-37bd13d7c974",
-    recommendationStatus: "New",
-    lastUpdated: "2026-11-24T22:24:43.3216408Z",
-    shortDescription: {
-      problem: "Right-size or shut down underutilized virtual machines",
-      solution: "Resize",
-    },
-    resourceMetadata: { resourceId: RESOURCE },
-    learnMoreLink: "https://aka.ms/aa_lowusagerec_learnmore",
-    extendedProperties: {
-      savingsAmount: "41.5",
-      savingsCurrency: "USD",
-      annualSavingsAmount: "498",
-    },
-  },
-};
 
 describe("toRecommendation", () => {
   test("reads a cost recommendation into the cost kit's shape", () => {
@@ -79,13 +49,11 @@ describe("the Advisor read tools", () => {
     const stub = azure(() => JSON.stringify({ value: [DOC_REC] }));
     const out = JSON.parse(
       await text(() =>
-        t
-          .tools()
-          .call("azure_advisor_cost_recommendation_list", {
-            subscriptionId: SUB,
-            top: 10,
-            cursor: "a&b",
-          }),
+        t.tools().call("azure_advisor_cost_recommendation_list", {
+          subscriptionId: SUB,
+          top: 10,
+          cursor: "a&b",
+        }),
       ),
     );
     expect(out.items[0].id).toBe(REC_ID);

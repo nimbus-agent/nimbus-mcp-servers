@@ -88,3 +88,120 @@ export function writableProperties(raw: unknown): Record<string, unknown> {
   }
   return out;
 }
+
+/** One budget alert as a tool takes it. */
+export interface BudgetAlert {
+  readonly threshold: number;
+  readonly thresholdType?: "Actual" | "Forecasted" | undefined;
+  readonly operator?: "GreaterThan" | "GreaterThanOrEqualTo" | undefined;
+  readonly contactEmails?: readonly string[] | undefined;
+  readonly contactGroups?: readonly string[] | undefined;
+}
+
+export interface BudgetChange {
+  readonly scope: string;
+  readonly amount?: number | undefined;
+  readonly timeGrain?: string | undefined;
+  readonly startDate?: string | undefined;
+  readonly endDate?: string | undefined;
+  readonly alerts?: readonly BudgetAlert[] | undefined;
+}
+
+/** The earliest start the Consumption API accepts. */
+export const EARLIEST_BUDGET_START = "2017-06-01";
+
+const alertKey = (a: BudgetAlert): string =>
+  `${a.thresholdType ?? "Actual"}_${a.operator ?? "GreaterThan"}_${String(a.threshold)}`;
+
+/** True for a subscription or resource-group scope, the only ones an action group may alert at. */
+function takesActionGroups(scope: string): boolean {
+  return /^\/subscriptions\/[^/]+(?:\/resourceGroups\/[^/]+)?$/i.test(scope);
+}
+
+/**
+ * Every cross-field rule of a budget write, as a refusal message, or undefined. Called both by
+ * `refuseBefore` (standalone, before the prompt) and by the handler (gateway mode never calls
+ * `refuseBefore`), so the two cannot drift.
+ */
+export function budgetRefusal(c: BudgetChange, kind: "create" | "update"): string | undefined {
+  if (
+    kind === "update" &&
+    c.amount === undefined &&
+    c.timeGrain === undefined &&
+    c.endDate === undefined &&
+    c.alerts === undefined
+  ) {
+    return "nothing to change: give amount, timeGrain, endDate or alerts";
+  }
+  if (c.startDate !== undefined && c.startDate < EARLIEST_BUDGET_START) {
+    return `a budget cannot start before ${EARLIEST_BUDGET_START}`;
+  }
+  if (c.startDate !== undefined && c.endDate !== undefined && c.endDate <= c.startDate) {
+    return "the end date must be after the start date";
+  }
+  const keys = new Set<string>();
+  for (const a of c.alerts ?? []) {
+    const key = alertKey(a);
+    if (keys.has(key)) return `two alerts have the same type, operator and threshold (${key})`;
+    keys.add(key);
+    const emails = a.contactEmails?.length ?? 0;
+    const groups = a.contactGroups?.length ?? 0;
+    if (emails + groups === 0) return `alert ${key} needs an email or an action group`;
+    if (groups > 0 && !takesActionGroups(c.scope)) {
+      return "action groups can alert only at a subscription or resource group scope";
+    }
+  }
+  return undefined;
+}
+
+/** The alerts as the API's map, keyed `<thresholdType>_<operator>_<threshold>`. */
+export function notificationsMap(alerts: readonly BudgetAlert[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const a of alerts) {
+    out[alertKey(a)] = {
+      enabled: true,
+      operator: a.operator ?? "GreaterThan",
+      threshold: a.threshold,
+      thresholdType: a.thresholdType ?? "Actual",
+      contactEmails: [...(a.contactEmails ?? [])],
+      contactGroups: [...(a.contactGroups ?? [])],
+    };
+  }
+  return out;
+}
+
+const armTime = (day: string): string => `${day}T00:00:00Z`;
+
+/** The PUT body of a new Cost budget. */
+export function createBudgetBody(
+  c: BudgetChange & { amount: number; timeGrain: string; startDate: string },
+): unknown {
+  return {
+    properties: {
+      category: "Cost",
+      amount: c.amount,
+      timeGrain: c.timeGrain,
+      timePeriod: {
+        startDate: armTime(c.startDate),
+        ...(c.endDate === undefined ? {} : { endDate: armTime(c.endDate) }),
+      },
+      ...(c.alerts === undefined ? {} : { notifications: notificationsMap(c.alerts) }),
+    },
+  };
+}
+
+/**
+ * The PUT body of an update: the read budget's writable properties with the change merged in, and
+ * its eTag (when it had one), so a budget edited since the read is refused rather than overwritten.
+ */
+export function updatedBudgetBody(current: unknown, c: BudgetChange): unknown {
+  const properties = writableProperties(current);
+  if (c.amount !== undefined) properties["amount"] = c.amount;
+  if (c.timeGrain !== undefined) properties["timeGrain"] = c.timeGrain;
+  if (c.endDate !== undefined) {
+    properties["timePeriod"] = { ...record(properties["timePeriod"]), endDate: armTime(c.endDate) };
+  }
+  if (c.alerts !== undefined) properties["notifications"] = notificationsMap(c.alerts);
+  const etag = etagOf(current);
+  return etag === null ? { properties } : { eTag: etag, properties };
+}
