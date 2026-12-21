@@ -8,8 +8,8 @@ status (postpone, dismiss, reactivate) behind the consent gate.
 
 **Architecture:** The new tools call the ARM REST API over HTTPS (owner, 2026-12-21: option A), not
 the `az` CLI. One transport file, `connectors/azure/src/arm.ts`, gets a management-scope token and
-sends one request per call with `redirect: "manual"` on every method, refusing any 3xx, and throws a
-typed `ArmError` that keeps the status and the retry-after seconds. (`createJsonSender` is not used:
+sends one request per call with `redirect: "manual"` and a timeout on every method, refusing any 3xx,
+and throws a typed `ArmError` that keeps the status and the retry-after seconds. (`createJsonSender` is not used:
 it follows a same-origin redirect on GET, calls a POST read's redirect "a write", and drops the
 response headers.) Pure converters, one per API family (`cost-query.ts`, `budgets.ts`,
 `advisor.ts`), are tested on documentation-shaped replies. The 11 tools are registered by
@@ -21,7 +21,8 @@ with its two registrars. The four existing `az` tools are unchanged.
 **Spec:** `docs/superpowers/specs/2026-12-20-cost-connectors-design.md` (step 2 row; Goals;
 Anti-goals; Constraints).
 
-**Reviewed:** Antigravity, 2026-12-21; its findings are folded in below. Two were not taken: Advisor
+**Reviewed:** Antigravity, twice on 2026-12-21; the findings of both passes are folded in below. Two
+of the first pass were not taken: Advisor
 has `properties.suppressionId` (singular) in the 2026-10-01 reference read for this plan, not
 `suppressionIds`; and the `Tag` column name for a `TagKey` grouping could not be confirmed, so both
 forms are read (Task 2) and the README marks it UNVERIFIED.
@@ -41,6 +42,8 @@ forms are read (Task 2) and the README marks it UNVERIFIED.
   finite number, else the token is used for this call only. A cached token is reused until 60 s
   before it expires and dropped on a 401 from ARM. No token, secret or form body appears in a
   result, an error or a log; a token-endpoint error quotes only the OAuth `error` code.
+- **Timeouts.** A token request is aborted after 60 s, an ARM request after 30 s, a Cost Management
+  query after 120 s (the gateway's own token and query timeouts are 60 s and 120 s).
 - **Hosts.** Requests go to `https://management.azure.com` and `https://login.microsoftonline.com`
   only; both are already in `nimbus.extension.json`. A 3xx is refused on every method. A `nextLink`
   is never fetched: its `$skiptoken` (read through `new URL(…).searchParams`, any case) becomes
@@ -166,13 +169,25 @@ overwritten. `scopeKinds` gains `budget` and `advisor-recommendation`.
 
 **Interfaces:**
 - Produces: `class ArmError extends Error { status: number; retryAfterSeconds: number | null }`;
-  `armClient(deps?: { fetch?: typeof fetch; azToken?: () => Promise<unknown>; env?: Record<string, string | undefined>; now?: () => number }): (method: "GET" | "PUT" | "POST" | "DELETE", path: string, query: Record<string, string>, body?: unknown, headers?: Record<string, string>) => Promise<{ status: number; body: unknown }>`
-  (`query` always includes `api-version`; a 204 resolves `{status: 204, body: null}`);
-  `ARM_BASE = "https://management.azure.com"`; `skipTokenOf(nextLink: unknown): string | null`.
-- Produces (arm-paths.ts): zod schemas `armScope` (the scope forms of the docs check, normalised
-  without a trailing `/`), `subscriptionId` (a GUID), `budgetName` (`^[A-Za-z0-9._-]{1,63}$`, not
-  `.` or `..`), `recommendationArmId` (`/subscriptions/{guid}/…/providers/Microsoft.Advisor/recommendations/{name}`,
-  parsed into `{ subscriptionId, resourceUri, recommendationName }`), and `encodedPath(...segments)`.
+  `type ArmFetch = (url: string, init: RequestInit) => Promise<Response>`;
+  `armClient(deps?: { fetch?: ArmFetch; azToken?: () => Promise<unknown>; env?: () => Record<string, string | undefined>; now?: () => number }): (method: "GET" | "PUT" | "POST" | "DELETE", path: string, query: Record<string, string>, body?: unknown, opts?: { headers?: Record<string, string>; timeoutMs?: number }) => Promise<{ status: number; body: unknown }>`
+  (`query` always includes `api-version`; a 204, or any 2xx with an empty or non-JSON body, resolves
+  `body: null`, never a throw after an applied write; `path` must start with `/` and the built URL's
+  origin must equal `ARM_BASE`, else it throws before any request; the env is read at call time and
+  a whitespace-only value counts as unset); `ARM_BASE = "https://management.azure.com"`;
+  `skipTokenOf(nextLink: unknown): string | null`.
+- Produces (arm-paths.ts): zod string schemas `armScope` (the scope forms of the docs check,
+  normalised without a trailing `/`), `subscriptionId` (a GUID), `budgetName`
+  (`^[A-Za-z0-9._-]{1,63}$`, not `.` or `..`), `recommendationArmId` (a string; both
+  `/subscriptions/{guid}/providers/Microsoft.Advisor/recommendations/{name}` and the same under a
+  resource), `actionGroupId` (`/subscriptions/{guid}/resourceGroups/{rg}/providers/microsoft.insights/actionGroups/{name}`,
+  any case), `firstOfMonth` (a real calendar date `YYYY-MM-01`) and `isoDay` (a real `YYYY-MM-DD`);
+  `parseRecommendationArmId(id: string): { subscriptionId; resourceUri; recommendationName }`
+  (`resourceUri` is `/subscriptions/{guid}` for a subscription-level one); `isSafeArmSegment(s:
+  string): boolean`; `encodedPath(scope: string, ...segments: string[]): string`, which splits the
+  scope on `/` and encodes each part, never turning `/` into `%2F`; and `armDay(value: unknown):
+  string | null`, the pattern-based day reader (`YYYYMMDD` number or text, `YYYY-MM-DD…` text) every
+  converter uses instead of `utcDay`.
 
 - [ ] **Step 1: Write the failing tests.** `arm-paths.test.ts`: each documented scope form passes;
   `/subscriptions/x/../y`, `/subscriptions/{guid}/./x`, `…\x`, `…?a`, `…#`, `…%2F…`, `//evil.example/x`,
@@ -185,10 +200,15 @@ overwritten. `scopeKinds` gains `budget` and `advisor-recommendation`.
   an expired one does not; a 401 from ARM drops it; with one or two env vars set the call fails
   naming the missing ones and calls neither fetch nor `az`; with none, the injected `azToken` is
   used and `expires_on` read; a 302 or 307 from the login host and a 302 from ARM (GET and POST) are
-  refused; a token reply of 401 throws an error containing the OAuth `error` code and neither the
-  secret, the form body nor the reply text; a 429 with `…-qpu-retry-after: 12` gives
-  `retryAfterSeconds: 12`, with `x` or no header `null`; `skipTokenOf` reads `$skiptoken` or
-  `$skipToken` and returns `null` for no link or a link that is not a URL.
+  refused; a token reply of 401 throws an error containing the OAuth `error` code when it matches
+  `^[A-Za-z0-9_.-]{1,64}$` (else only the status) and neither the secret, the form body nor the
+  reply text; a stalled token or ARM request is aborted at its timeout; a 429 reads, in order,
+  `x-ms-ratelimit-microsoft.costmanagement-qpu-retry-after`, `…-entity-retry-after`,
+  `…-tenant-retry-after` and `retry-after`, taking the first positive integer (`12` gives
+  `retryAfterSeconds: 12`, `x` or none gives `null`); a DELETE answered 200 with an empty body
+  resolves `body: null`; a path `evil.example/x` (no leading `/`) throws before any request;
+  `skipTokenOf` reads `$skiptoken` or `$skipToken` and returns `null` for no link or a link that is
+  not a URL. `parseRecommendationArmId` splits both id forms.
 - [ ] **Step 2: Run them and watch them fail** (`bun test connectors/azure/test/arm`): module not
   found.
 - [ ] **Step 3: Implement.** The default `azToken` runs `az account get-access-token --resource
@@ -208,11 +228,12 @@ overwritten. `scopeKinds` gains `budget` and `advisor-recommendation`.
 
 **Interfaces:**
 - Produces: `queryBody(args): unknown`; `queryRows(reply: unknown, groupBy: readonly {type, name}[]): CostListPage<CostRow>`;
-  `registerAzureCostTools(reg, registerWriteTool, arm = armClient())`.
+  `registerAzureCostTools(reg, registerWriteTool, deps = { arm: armClient(), now: Date.now })`.
 
 - [ ] **Step 1: Write the failing tests.** On the docs' reply shape: columns found by name in any
   order; `UsageDate` 20261103 → `2026-11-03`; a Monthly `BillingMonth` `"2026-11-01T00:00:00"` →
-  `2026-11-01` with `TZ` east of UTC; `Currency` → `currency`; a `Dimension` group → `{name, value}`;
+  `2026-11-01` (read by `armDay`, whose test sets `TZ` east of UTC and restores it in `finally`;
+  `TZ` has no effect on Windows, where the pattern alone is what the test proves); `Currency` → `currency`; a `Dimension` group → `{name, value}`;
   a `TagKey` group named `tag:<key>`, read from a column named by the key or from `Tag` holding
   `key:value`, with an empty value `null`; a cost cell `""`, `null` or `"NaN"` is skipped and
   counted; no `Currency` column gives `currency: null`; a 204 gives an empty page. The tool:
@@ -241,7 +262,7 @@ overwritten. `scopeKinds` gains `budget` and `advisor-recommendation`.
 - [ ] **Step 1: Failing tests.** The docs' sample → `{name, type: "Cost", period: "Monthly", limit:
   100.65, unit: "USD" (currentSpend.unit, else forecastSpend.unit, else null), currency (that unit
   when three letters, `null` for a category other than Cost), actualSpend: 80.89, forecastedSpend:
-  null, startDate: "2017-10-01", endDate: "2018-10-31"}`; an amount that is not a finite number →
+  null, startDate: "2017-10-01", endDate: "2018-10-31"}` (dates through `armDay`); an amount that is not a finite number →
   `limit: null`; a list item with no name is skipped and counted; `azure_budget_list` (scope,
   cursor) GETs `{scope}/providers/Microsoft.Consumption/budgets` with the cursor as `$skiptoken`;
   `azure_budget_get` (scope, name) GETs `…/budgets/{name}`; a 404 says the budget was not found in
@@ -261,7 +282,7 @@ overwritten. `scopeKinds` gains `budget` and `advisor-recommendation`.
   shortDescription.problem, type: recommendationTypeId, category, saving: {amount: savingsAmount,
   period: "month", currency: savingsCurrency}, resourcesAffected: null, createdAt: lastUpdated,
   documentationUrl: learnMoreLink, status: recommendationStatus}`; a non-numeric `savingsAmount` →
-  `amount: null`; `azure_advisor_cost_recommendation_list` sends `$filter=Category eq 'Cost'`, `$top`
+  `amount: null`; a subscription-level recommendation id is accepted; `azure_advisor_cost_recommendation_list` sends `$filter=Category eq 'Cost'`, `$top`
   (1–100, default 50) and the cursor as `$skipToken`, all through `URLSearchParams`;
   `azure_advisor_recommendation_get` takes the full ARM id, refuses one that is not an Advisor
   recommendation id, GETs `{resourceUri}/providers/Microsoft.Advisor/recommendations/{name}`, and a
@@ -276,12 +297,16 @@ overwritten. `scopeKinds` gains `budget` and `advisor-recommendation`.
 - [ ] **Step 1: Failing tests.** `azure_budget_create` (scope, name, amount > 0, timeGrain
   `Monthly|Quarterly|Annually`, startDate `YYYY-MM-01`, optional endDate, 1–5 alerts of `{threshold
   0–1000, thresholdType, operator, contactEmails (≤ 50, emails), contactGroups (action group ARM
-  ids)}`) PUTs `{properties{category: "Cost", …, notifications: {<key>: …}}}`, the alerts turned into
-  a map keyed `<thresholdType>_<operator>_<threshold>` (a duplicate key refused). `refuseBefore`
-  refuses, before any prompt: a startDate not on the first of a month or before 2017-06-01, an
-  endDate not after startDate, an alert with neither an email nor an action group, an action group
-  outside subscription or resource-group scope. `azure_budget_update` (scope, name, any of amount,
-  timeGrain, endDate, alerts) refuses "nothing to change" before the prompt, GETs, keeps only the
+  ids, `actionGroupId`)}`) PUTs `{properties{category: "Cost", …, timePeriod: {startDate:
+  "<day>T00:00:00Z", …}, notifications: {<key>: …}}}`, the alerts turned into a map keyed
+  `<thresholdType>_<operator>_<threshold>`. One validator, `budgetRefusal(args, kind)`, holds every
+  cross-field rule and is called by BOTH `refuseBefore` (standalone, before the prompt) and the
+  handler (gateway mode never calls `refuseBefore`; consent-kit.ts says so), as the AWS budget
+  writes do: a startDate before 2017-06-01, an endDate not after startDate, two alerts with the same
+  key, an alert with neither an email nor an action group, an action group outside subscription or
+  resource-group scope. A test calls each handler directly (the gateway path) with each bad input and
+  sees the same refusal. `azure_budget_update` (scope, name, any of amount, timeGrain, endDate,
+  alerts) runs the same alert rules and refuses "nothing to change", then GETs, keeps only the
   writable properties, merges, and PUTs with the read `eTag`; a 412 becomes "the budget changed
   since it was read; read it again"; a budget with no `eTag` is PUT without one; a 404 says not
   found. `azure_budget_delete` sends `DELETE`. Each write registers through `registerWriteTool` with
@@ -298,13 +323,15 @@ overwritten. `scopeKinds` gains `budget` and `advisor-recommendation`.
   suppression named by a fresh UUID with `ttl` `DD:00:00:00` (`07:00:00:00` for 7);
   `azure_advisor_recommendation_dismiss` (id) PUTs one with no `ttl`;
   `azure_advisor_recommendation_reactivate` (id) lists
-  `/subscriptions/{sub}/providers/Microsoft.Advisor/suppressions`, following its `$skiptoken` for
-  at most 10 pages, picks each whose id starts with the recommendation's id + `/suppressions/`
-  compared case-insensitively, DELETEs `{resourceUri}/…/recommendations/{name}/suppressions/{suppression}`
+  `/subscriptions/{sub}/providers/Microsoft.Advisor/suppressions`, following `$skipToken` for at
+  most 10 pages and stopping on a repeated token, picks each whose id is the recommendation's id +
+  `/suppressions/<one safe segment>` compared case-insensitively, DELETEs `{resourceUri}/…/recommendations/{name}/suppressions/{suppression}`
   built from the validated parts with only the suppression's last segment taken from the reply
   (checked by the segment rule and encoded), returns `{reactivated: n, failed: [...]}` (a failed
   DELETE is listed, not thrown, after the others are tried), and reports `n = 0` as "no postpone or
-  dismissal found" without a DELETE. Scope target `{kind: "advisor-recommendation", value: id}`.
+  dismissal found" without a DELETE; when the 10th page still had a `nextLink` the result carries
+  `truncated: true`, and `n = 0` with `truncated` says the list was not read to its end rather than
+  "none found". Scope target `{kind: "advisor-recommendation", value: id}`.
 - [ ] **Steps 2–4:** fail, implement, pass.
 - [ ] **Step 5: Commit** `feat(azure): postpone, dismiss and reactivate Advisor recommendations behind consent`.
 
@@ -313,14 +340,19 @@ overwritten. `scopeKinds` gains `budget` and `advisor-recommendation`.
 - [ ] `bun run sync:tool-names`; check by hand that each of the six writes is registered through
   `registerWriteTool` and each read through `reg`.
 - [ ] `scripts/connector-write-scope.test.ts`: add the six writes to `WRITES.azure` with their
-  `mutates`.
+  `mutates`, each with arguments its `refuseBefore` passes (a full `alerts` list on create, an
+  `amount` on update), so the scope check is what refuses it.
 - [ ] `scripts/connector-tool-contract.test.ts`: add an `azure` entry to `ARG_OVERRIDES` with values
   the new schemas accept (a subscription scope, a GUID, a budget name, an Advisor recommendation id,
-  a first-of-month date), and a fake fetch so no test reaches Azure.
+  a first-of-month date, an `amount` and a one-element `alerts` list: `fixtureFor` cannot build an
+  object inside an array). The test already stubs `fetch`.
 - [ ] `scripts/cli-argument-guards.test.ts`: `azure` is pinned as a spawning connector, and every
-  one of its tools is expected to spawn. Teach the sweep the HTTPS tools: a connector may list
-  tools that spawn only for the token (or not at all) as non-CLI, and the test still proves no
-  hostile value reaches `az` argv from any tool. Do not weaken the check for the four `az` tools.
+  one of its tools is expected to spawn. Add the azure seeds to `SWEEP_SEED` (scope, subscription
+  id, recommendation id, dates, amount, alerts), set `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and
+  `AZURE_CLIENT_SECRET` to `undefined` in `CALL_ENV`, and teach the sweep the HTTPS tools: a
+  connector may list tools that spawn only for the token (or not at all) as non-CLI, and the test
+  still proves no hostile value reaches `az` argv from any tool. Do not weaken the check for the
+  four `az` tools.
 - [ ] `connectors/azure/README.md`: the auth order (service principal from the environment, else
   `az login`; a partial set is an error), the required roles (Cost Management Reader; Cost
   Management Contributor or Contributor for budgets; Advisor Contributor for suppressions), the
