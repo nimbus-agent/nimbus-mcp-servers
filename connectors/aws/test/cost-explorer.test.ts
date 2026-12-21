@@ -2,7 +2,14 @@
 // https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html),
 // never a live recording.
 import { describe, expect, it } from "bun:test";
-import { ceCostRows, ceGroupName } from "../src/cost-explorer.ts";
+import {
+  ceAnomaly,
+  ceCostRows,
+  ceGroupName,
+  ceMonitor,
+  cePage,
+  ceSubscription,
+} from "../src/cost-explorer.ts";
 
 const SERVICE_AND_TEAM = [
   { type: "DIMENSION", key: "SERVICE" },
@@ -150,6 +157,145 @@ describe("ceCostRows", () => {
   it("a reply without ResultsByTime is refused, not read as no spend", () => {
     expect(() => ceCostRows({}, "UnblendedCost", [])).toThrow(
       "unexpected reply from aws ce get-cost-and-usage",
+    );
+  });
+});
+
+// The documented Anomaly, AnomalyMonitor and AnomalySubscription objects
+// (API_Anomaly.html, API_AnomalyMonitor.html, API_AnomalySubscription.html).
+const ANOMALY = {
+  AnomalyId: "anom-1",
+  AnomalyStartDate: "2026-12-01",
+  AnomalyEndDate: "2026-12-02",
+  DimensionValue: "Amazon EC2",
+  MonitorArn: "arn:aws:ce::123456789012:anomalymonitor/m-1",
+  Feedback: "YES",
+  AnomalyScore: { MaxScore: 0.9, CurrentScore: 0.4 },
+  Impact: {
+    MaxImpact: 120,
+    TotalImpact: 300,
+    TotalActualSpend: 500,
+    TotalExpectedSpend: 200,
+    TotalImpactPercentage: 150,
+  },
+  RootCauses: [
+    {
+      Service: "Amazon EC2",
+      Region: "us-east-1",
+      LinkedAccount: "123456789012",
+      LinkedAccountName: "prod",
+      UsageType: "BoxUsage:m5.large",
+      Impact: { Contribution: 280 },
+    },
+  ],
+};
+
+describe("ceAnomaly", () => {
+  it("reads the documented anomaly", () => {
+    expect(ceAnomaly(ANOMALY)).toEqual({
+      id: "anom-1",
+      startDate: "2026-12-01",
+      endDate: "2026-12-02",
+      monitorArn: "arn:aws:ce::123456789012:anomalymonitor/m-1",
+      dimensionValue: "Amazon EC2",
+      feedback: "YES",
+      score: { max: 0.9, current: 0.4 },
+      impact: { total: 300, actual: 500, expected: 200, percentage: 150, max: 120 },
+      rootCauses: [
+        {
+          service: "Amazon EC2",
+          region: "us-east-1",
+          linkedAccount: "123456789012",
+          usageType: "BoxUsage:m5.large",
+          contribution: 280,
+        },
+      ],
+    });
+  });
+
+  it("an anomaly without an id is not read; an impact that is not a number is null", () => {
+    expect(ceAnomaly({ ...ANOMALY, AnomalyId: undefined })).toBeNull();
+    expect(ceAnomaly({ ...ANOMALY, Impact: { TotalImpact: "300" } })?.impact).toEqual({
+      total: null,
+      actual: null,
+      expected: null,
+      percentage: null,
+      max: null,
+    });
+  });
+});
+
+describe("ceMonitor and ceSubscription", () => {
+  it("reads the documented monitor", () => {
+    expect(
+      ceMonitor({
+        MonitorArn: "arn:aws:ce::123456789012:anomalymonitor/m-1",
+        MonitorName: "services",
+        MonitorType: "DIMENSIONAL",
+        MonitorDimension: "SERVICE",
+        CreationDate: "2026-11-01",
+        LastEvaluatedDate: "2026-12-01",
+        DimensionalValueCount: 40,
+      }),
+    ).toEqual({
+      arn: "arn:aws:ce::123456789012:anomalymonitor/m-1",
+      name: "services",
+      type: "DIMENSIONAL",
+      dimension: "SERVICE",
+      specification: null,
+      createdAt: "2026-11-01",
+      lastEvaluatedAt: "2026-12-01",
+    });
+    expect(ceMonitor({ MonitorName: "no arn" })).toBeNull();
+  });
+
+  it("reads the documented subscription", () => {
+    expect(
+      ceSubscription({
+        SubscriptionArn: "arn:aws:ce::123456789012:anomalysubscription/s-1",
+        AccountId: "123456789012",
+        SubscriptionName: "daily",
+        MonitorArnList: ["arn:aws:ce::123456789012:anomalymonitor/m-1"],
+        Subscribers: [{ Address: "ops@example.com", Type: "EMAIL", Status: "CONFIRMED" }],
+        Frequency: "DAILY",
+        ThresholdExpression: {
+          Dimensions: {
+            Key: "ANOMALY_TOTAL_IMPACT_ABSOLUTE",
+            MatchOptions: ["GREATER_THAN_OR_EQUAL"],
+            Values: ["100"],
+          },
+        },
+      }),
+    ).toEqual({
+      arn: "arn:aws:ce::123456789012:anomalysubscription/s-1",
+      name: "daily",
+      frequency: "DAILY",
+      monitorArns: ["arn:aws:ce::123456789012:anomalymonitor/m-1"],
+      subscribers: [{ address: "ops@example.com", type: "EMAIL", status: "CONFIRMED" }],
+      thresholdExpression: {
+        Dimensions: {
+          Key: "ANOMALY_TOTAL_IMPACT_ABSOLUTE",
+          MatchOptions: ["GREATER_THAN_OR_EQUAL"],
+          Values: ["100"],
+        },
+      },
+    });
+    expect(ceSubscription({ SubscriptionName: "no arn" })).toBeNull();
+  });
+});
+
+describe("cePage", () => {
+  it("reads a list with NextToken, counting records that do not read", () => {
+    expect(
+      cePage(
+        { Anomalies: [ANOMALY, { AnomalyId: 7 }], NextToken: "t2" },
+        "Anomalies",
+        ceAnomaly,
+        "get-anomalies",
+      ),
+    ).toMatchObject({ items: [{ id: "anom-1" }], nextCursor: "t2", skipped: 1 });
+    expect(() => cePage({}, "Anomalies", ceAnomaly, "get-anomalies")).toThrow(
+      "unexpected reply from aws ce get-anomalies",
     );
   });
 });

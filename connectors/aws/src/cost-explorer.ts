@@ -138,3 +138,158 @@ export function ceCostRows(
   }
   return { items, nextCursor: textOrNull(reply["NextPageToken"]), skipped };
 }
+
+/** One cost anomaly (`get-anomalies`), its numbers read strictly: one that is not a number is null. */
+export interface CeAnomaly {
+  readonly id: string;
+  readonly startDate: string | null;
+  readonly endDate: string | null;
+  readonly monitorArn: string | null;
+  readonly dimensionValue: string | null;
+  readonly feedback: string | null;
+  readonly score: { readonly max: number | null; readonly current: number | null };
+  readonly impact: {
+    readonly total: number | null;
+    readonly actual: number | null;
+    readonly expected: number | null;
+    readonly percentage: number | null;
+    readonly max: number | null;
+  };
+  readonly rootCauses: readonly {
+    readonly service: string | null;
+    readonly region: string | null;
+    readonly linkedAccount: string | null;
+    readonly usageType: string | null;
+    readonly contribution: number | null;
+  }[];
+}
+
+/** One anomaly monitor (`get-anomaly-monitors`). */
+export interface CeMonitor {
+  readonly arn: string;
+  readonly name: string | null;
+  readonly type: string | null;
+  readonly dimension: string | null;
+  /** The monitor's specification expression, as AWS returned it, or null. */
+  readonly specification: unknown;
+  readonly createdAt: string | null;
+  readonly lastEvaluatedAt: string | null;
+}
+
+/** One anomaly subscription (`get-anomaly-subscriptions`). */
+export interface CeSubscription {
+  readonly arn: string;
+  readonly name: string | null;
+  readonly frequency: string | null;
+  readonly monitorArns: readonly string[];
+  readonly subscribers: readonly {
+    readonly address: string;
+    readonly type: string | null;
+    readonly status: string | null;
+  }[];
+  /** The threshold expression, as AWS returned it, or null. */
+  readonly thresholdExpression: unknown;
+}
+
+const record = (v: unknown): Record<string, unknown> => (isRecord(v) ? v : {});
+
+/** A JSON number (Cost Explorer's anomaly fields are numbers, not strings), else null. */
+function num(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+export function ceAnomaly(raw: unknown): CeAnomaly | null {
+  const r = record(raw);
+  const id = textOrNull(r["AnomalyId"]);
+  if (id === null) return null;
+  const score = record(r["AnomalyScore"]);
+  const impact = record(r["Impact"]);
+  return {
+    id,
+    startDate: textOrNull(r["AnomalyStartDate"]),
+    endDate: textOrNull(r["AnomalyEndDate"]),
+    monitorArn: textOrNull(r["MonitorArn"]),
+    dimensionValue: textOrNull(r["DimensionValue"]),
+    feedback: textOrNull(r["Feedback"]),
+    score: { max: num(score["MaxScore"]), current: num(score["CurrentScore"]) },
+    impact: {
+      total: num(impact["TotalImpact"]),
+      actual: num(impact["TotalActualSpend"]),
+      expected: num(impact["TotalExpectedSpend"]),
+      percentage: num(impact["TotalImpactPercentage"]),
+      max: num(impact["MaxImpact"]),
+    },
+    rootCauses: (Array.isArray(r["RootCauses"]) ? r["RootCauses"] : []).map((c) => {
+      const cause = record(c);
+      return {
+        service: textOrNull(cause["Service"]),
+        region: textOrNull(cause["Region"]),
+        linkedAccount: textOrNull(cause["LinkedAccount"]),
+        usageType: textOrNull(cause["UsageType"]),
+        contribution: num(record(cause["Impact"])["Contribution"]),
+      };
+    }),
+  };
+}
+
+export function ceMonitor(raw: unknown): CeMonitor | null {
+  const r = record(raw);
+  const arn = textOrNull(r["MonitorArn"]);
+  if (arn === null) return null;
+  return {
+    arn,
+    name: textOrNull(r["MonitorName"]),
+    type: textOrNull(r["MonitorType"]),
+    dimension: textOrNull(r["MonitorDimension"]),
+    specification: isRecord(r["MonitorSpecification"]) ? r["MonitorSpecification"] : null,
+    createdAt: textOrNull(r["CreationDate"]),
+    lastEvaluatedAt: textOrNull(r["LastEvaluatedDate"]),
+  };
+}
+
+export function ceSubscription(raw: unknown): CeSubscription | null {
+  const r = record(raw);
+  const arn = textOrNull(r["SubscriptionArn"]);
+  if (arn === null) return null;
+  const subscribers = (Array.isArray(r["Subscribers"]) ? r["Subscribers"] : []).flatMap((s) => {
+    const sub = record(s);
+    const address = textOrNull(sub["Address"]);
+    return address === null
+      ? []
+      : [{ address, type: textOrNull(sub["Type"]), status: textOrNull(sub["Status"]) }];
+  });
+  return {
+    arn,
+    name: textOrNull(r["SubscriptionName"]),
+    frequency: textOrNull(r["Frequency"]),
+    monitorArns: (Array.isArray(r["MonitorArnList"]) ? r["MonitorArnList"] : []).filter(
+      (a): a is string => typeof a === "string",
+    ),
+    subscribers,
+    thresholdExpression: isRecord(r["ThresholdExpression"]) ? r["ThresholdExpression"] : null,
+  };
+}
+
+/**
+ * One page of an auto-paginated `aws ce` list (the CLI's `--max-items` / `--starting-token`, whose
+ * next token it prints as `NextToken`): the records `read` accepts, and a count of the rest.
+ */
+export function cePage<T>(
+  reply: unknown,
+  key: string,
+  read: (raw: unknown) => T | null,
+  command: string,
+): CostListPage<T> {
+  const list = isRecord(reply) ? reply[key] : undefined;
+  if (!isRecord(reply) || !Array.isArray(list)) {
+    throw new Error(`unexpected reply from aws ce ${command}`);
+  }
+  const items: T[] = [];
+  let skipped = 0;
+  for (const raw of list) {
+    const item = read(raw);
+    if (item === null) skipped += 1;
+    else items.push(item);
+  }
+  return { items, nextCursor: textOrNull(reply["NextToken"]), skipped };
+}

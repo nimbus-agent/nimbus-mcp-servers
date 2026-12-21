@@ -143,3 +143,99 @@ describe("aws_cost_list", () => {
     expect(existsSync(tmpdir())).toBe(true);
   });
 });
+
+describe("the anomaly reads", () => {
+  it("aws_cost_anomaly_list sends one get-anomalies over the window, with --max-items and the cursor", async () => {
+    const stub = cli({
+      stdout: JSON.stringify({ Anomalies: [{ AnomalyId: "a-1" }], NextToken: "t2" }),
+    });
+    const out = await tools.callJson("aws_cost_anomaly_list", {
+      sinceMs: SINCE,
+      untilMs: UNTIL,
+      feedback: "NO",
+      monitorArn: "arn:aws:ce::123456789012:anomalymonitor/m-1",
+      cursor: "t1",
+    });
+    expect(stub.calls).toHaveLength(1);
+    expect(stub.calls[0]?.command).toEqual([
+      "aws",
+      "ce",
+      "get-anomalies",
+      "--region",
+      "us-east-1",
+      "--date-interval",
+      "StartDate=2026-12-01,EndDate=2026-12-03",
+      "--max-items",
+      "50",
+      "--monitor-arn",
+      "arn:aws:ce::123456789012:anomalymonitor/m-1",
+      "--feedback",
+      "NO",
+      "--starting-token",
+      "t1",
+      "--output",
+      "json",
+    ]);
+    expect(out).toMatchObject({ items: [{ id: "a-1" }], nextCursor: "t2", skipped: 0 });
+  });
+
+  it("aws_cost_anomaly_list refuses a window over the 90 days AWS keeps", async () => {
+    const stub = cli({ stdout: "{}" });
+    await expect(
+      tools.call("aws_cost_anomaly_list", { sinceMs: UNTIL - 91 * DAY_MS, untilMs: UNTIL }),
+    ).rejects.toThrow("may not exceed 90 days");
+    expect(stub.calls).toHaveLength(0);
+  });
+
+  it("aws_cost_anomaly_monitor_list and aws_cost_anomaly_subscription_list page with --max-items", async () => {
+    const stub = cli({
+      stdout: JSON.stringify({
+        AnomalyMonitors: [{ MonitorArn: "arn:m" }],
+        AnomalySubscriptions: [{ SubscriptionArn: "arn:s" }],
+      }),
+    });
+    expect(await tools.callJson("aws_cost_anomaly_monitor_list", { limit: 10 })).toMatchObject({
+      items: [{ arn: "arn:m" }],
+      nextCursor: null,
+    });
+    expect(
+      await tools.callJson("aws_cost_anomaly_subscription_list", {
+        monitorArn: "arn:aws:ce::123456789012:anomalymonitor/m-1",
+      }),
+    ).toMatchObject({ items: [{ arn: "arn:s" }] });
+    expect(stub.calls.map((c) => c.command)).toEqual([
+      [
+        "aws",
+        "ce",
+        "get-anomaly-monitors",
+        "--region",
+        "us-east-1",
+        "--max-items",
+        "10",
+        "--output",
+        "json",
+      ],
+      [
+        "aws",
+        "ce",
+        "get-anomaly-subscriptions",
+        "--region",
+        "us-east-1",
+        "--max-items",
+        "50",
+        "--monitor-arn",
+        "arn:aws:ce::123456789012:anomalymonitor/m-1",
+        "--output",
+        "json",
+      ],
+    ]);
+  });
+
+  it("refuses a monitor ARN that is not one", async () => {
+    const stub = cli({ stdout: "{}" });
+    await expect(
+      tools.call("aws_cost_anomaly_subscription_list", { monitorArn: "file:///etc/passwd" }),
+    ).rejects.toThrow("not an anomaly monitor ARN");
+    expect(stub.calls).toHaveLength(0);
+  });
+});
