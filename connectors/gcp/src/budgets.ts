@@ -94,3 +94,167 @@ export function budgetPage(reply: unknown): CostListPage<GcpBudget> {
 export function etagOf(raw: unknown): string | null {
   return textOrNull(record(raw)["etag"]);
 }
+
+export const SPEND_BASES = ["CURRENT_SPEND", "FORECASTED_SPEND"] as const;
+export const CALENDAR_PERIODS = ["MONTH", "QUARTER", "YEAR"] as const;
+
+export interface BudgetThreshold {
+  /** Percent of the budget, 0-1000; sent as a fraction. */
+  readonly percent: number;
+  readonly basis?: (typeof SPEND_BASES)[number] | undefined;
+}
+
+/** What a budget write takes; create and update share it, and each refuses what it cannot use. */
+export interface BudgetChange {
+  readonly displayName?: string | undefined;
+  readonly amount?: number | undefined;
+  readonly currency?: string | undefined;
+  readonly lastPeriodAmount?: boolean | undefined;
+  readonly calendarPeriod?: (typeof CALENDAR_PERIODS)[number] | undefined;
+  readonly customPeriod?:
+    | { readonly startDate: string; readonly endDate?: string | undefined }
+    | undefined;
+  readonly projectNumbers?: readonly string[] | undefined;
+  readonly thresholds?: readonly BudgetThreshold[] | undefined;
+  readonly notificationChannels?: readonly string[] | undefined;
+}
+
+/** The first day a budget's custom period may start after. */
+const EARLIEST_START = "2017-01-01";
+
+/**
+ * Why a budget write is refused, or undefined. Called by `refuseBefore` (standalone) and again by
+ * the handler, since gateway mode runs no `refuseBefore`.
+ */
+export function budgetRefusal(c: BudgetChange, kind: "create" | "update"): string | undefined {
+  const specified = c.amount !== undefined;
+  if (kind === "create") {
+    if (specified === (c.lastPeriodAmount === true)) {
+      return "give either amount with currency, or lastPeriodAmount: true";
+    }
+    if (specified && c.currency === undefined)
+      return "amount needs its currency (the billing account's)";
+    if (c.calendarPeriod !== undefined && c.customPeriod !== undefined) {
+      return "give calendarPeriod or customPeriod, not both";
+    }
+    if (c.lastPeriodAmount === true && c.customPeriod !== undefined) {
+      return "lastPeriodAmount follows a calendar period; it cannot be used with customPeriod";
+    }
+  } else if (
+    c.displayName === undefined &&
+    c.amount === undefined &&
+    c.thresholds === undefined &&
+    c.notificationChannels === undefined
+  ) {
+    return "nothing to change: give displayName, amount, thresholds or notificationChannels (currency alone is not a change)";
+  }
+  if (c.currency !== undefined && !specified) return "currency is given only with amount";
+  const period = c.customPeriod;
+  if (period !== undefined) {
+    if (period.startDate <= EARLIEST_START)
+      return `a custom period must start after ${EARLIEST_START}`;
+    if (period.endDate !== undefined && period.endDate < period.startDate) {
+      return "the custom period's endDate must be on or after its startDate";
+    }
+  }
+  const seen = new Set<string>();
+  for (const t of c.thresholds ?? []) {
+    const key = `${String(t.percent)}/${t.basis ?? "CURRENT_SPEND"}`;
+    if (seen.has(key))
+      return `the threshold ${String(t.percent)}% of ${t.basis ?? "CURRENT_SPEND"} is given twice`;
+    seen.add(key);
+  }
+  return undefined;
+}
+
+/** An amount as a `google.type.Money`, rounded to nanos, with a rounded billion carried into units. */
+export function toMoney(
+  amount: number,
+  currency: string,
+): { currencyCode: string; units: string; nanos: number } {
+  let units = Math.trunc(amount);
+  let nanos = Math.round((amount - units) * NANOS_PER_UNIT);
+  if (Math.abs(nanos) >= NANOS_PER_UNIT) {
+    units += Math.sign(nanos);
+    nanos = 0;
+  }
+  return { currencyCode: currency, units: String(units), nanos };
+}
+
+function googleDate(day: string): { year: number; month: number; day: number } {
+  const [y = 0, m = 0, d = 0] = day.split("-").map(Number);
+  return { year: y, month: m, day: d };
+}
+
+const thresholdRules = (ts: readonly BudgetThreshold[]) =>
+  ts.map((t) => ({ thresholdPercent: t.percent / 100, spendBasis: t.basis ?? "CURRENT_SPEND" }));
+
+/** The body of a create; `budgetRefusal(c, "create")` has passed. */
+export function createBudgetBody(c: BudgetChange): Record<string, unknown> {
+  const filter: Record<string, unknown> = {};
+  if (c.projectNumbers !== undefined && c.projectNumbers.length > 0) {
+    filter["projects"] = c.projectNumbers.map((n) => `projects/${n}`);
+  }
+  if (c.customPeriod !== undefined) {
+    filter["customPeriod"] = {
+      startDate: googleDate(c.customPeriod.startDate),
+      ...(c.customPeriod.endDate === undefined
+        ? {}
+        : { endDate: googleDate(c.customPeriod.endDate) }),
+    };
+  } else {
+    filter["calendarPeriod"] = c.calendarPeriod ?? "MONTH";
+  }
+  return {
+    displayName: c.displayName,
+    budgetFilter: filter,
+    amount:
+      c.lastPeriodAmount === true
+        ? { lastPeriodAmount: {} }
+        : { specifiedAmount: toMoney(c.amount ?? 0, c.currency ?? "") },
+    thresholdRules: thresholdRules(c.thresholds ?? []),
+    ...(c.notificationChannels === undefined
+      ? {}
+      : { notificationsRule: { monitoringNotificationChannels: [...c.notificationChannels] } }),
+  };
+}
+
+/**
+ * The PATCH of an update: only the fields given, named in `updateMask`, and the etag read so a
+ * budget changed in between is refused. An amount without a currency keeps the budget's own.
+ */
+export function budgetPatch(
+  current: unknown,
+  c: BudgetChange,
+): { body: Record<string, unknown>; updateMask: string } {
+  const body: Record<string, unknown> = {};
+  const mask: string[] = [];
+  if (c.displayName !== undefined) {
+    body["displayName"] = c.displayName;
+    mask.push("displayName");
+  }
+  if (c.amount !== undefined) {
+    const held = currencyOrNull(
+      record(record(record(current)["amount"])["specifiedAmount"])["currencyCode"],
+    );
+    const currency = c.currency ?? held;
+    if (currency === null) {
+      throw new Error(
+        "the budget follows last period's spend; give currency with amount to set a fixed one",
+      );
+    }
+    body["amount"] = { specifiedAmount: toMoney(c.amount, currency) };
+    mask.push("amount");
+  }
+  if (c.thresholds !== undefined) {
+    body["thresholdRules"] = thresholdRules(c.thresholds);
+    mask.push("thresholdRules");
+  }
+  if (c.notificationChannels !== undefined) {
+    body["notificationsRule"] = { monitoringNotificationChannels: [...c.notificationChannels] };
+    mask.push("notificationsRule.monitoringNotificationChannels");
+  }
+  const etag = etagOf(current);
+  if (etag !== null) body["etag"] = etag;
+  return { body, updateMask: mask.join(",") };
+}
