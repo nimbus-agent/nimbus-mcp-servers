@@ -46,6 +46,9 @@ export const DOC_REC = {
   },
   stateInfo: { state: "ACTIVE" },
   etag: '"rec-etag-1"',
+  targetResources: [
+    "//compute.googleapis.com/projects/my-project/zones/us-central1-a/instances/vm-1",
+  ],
   content: {
     overview: {
       resourceName:
