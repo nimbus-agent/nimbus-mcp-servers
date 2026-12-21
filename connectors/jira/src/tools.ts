@@ -75,6 +75,15 @@ type JiraConfig = { baseUrl: string; email: string; token: string };
 type HttpText = { ok: boolean; status: number; text: string };
 
 /** Atlassian's API gateway for JSM Operations. The host is fixed: it is never taken from an argument. */
+/**
+ * Jira Cloud's enhanced JQL search. Atlassian removed `POST /rest/api/3/search` (410 Gone); this
+ * one pages by `nextPageToken`, has no `startAt` or `total`, and refuses an unbounded query.
+ */
+const JQL_SEARCH_PATH = "/rest/api/3/search/jql";
+
+/** A bounded default: the enhanced search refuses a query with no search restriction. */
+const DEFAULT_ISSUE_LIST_JQL = "updated >= -30d ORDER BY updated DESC";
+
 const OPS_API_ROOT = "https://api.atlassian.com/jsm/ops/api";
 
 /** A cloud id is a UUID. It enters a URL path, so anything else is refused, not encoded. */
@@ -288,20 +297,20 @@ export function registerJiraTools(
 
   const jiraIssueListSchema = z.object({
     jql: z.string().min(1).optional(),
-    startAt: z.number().int().min(0).optional(),
+    nextPageToken: z.string().min(1).max(4096).optional(),
     maxResults: z.number().int().min(1).max(100).optional(),
   });
 
   reg(
     "jira_issue_list",
-    "Search Jira issues with JQL (Jira Cloud REST POST /rest/api/3/search).",
+    "Search Jira issues with JQL (Jira Cloud REST POST /rest/api/3/search/jql). The JQL must be bounded (a search restriction, not only an ORDER BY); with none, issues updated in the last 30 days. For the next page, pass the reply's `nextPageToken`; there is none on the last page.",
     jiraIssueListSchema,
     async (parsed) => {
       const { baseUrl, email, token } = requireJiraConfig();
-      const jql = parsed.jql ?? "order by updated DESC";
+      const jql = parsed.jql ?? DEFAULT_ISSUE_LIST_JQL;
       const body = JSON.stringify({
         jql,
-        startAt: parsed.startAt ?? 0,
+        ...(parsed.nextPageToken === undefined ? {} : { nextPageToken: parsed.nextPageToken }),
         maxResults: parsed.maxResults ?? 50,
         fields: [
           "summary",
@@ -313,7 +322,7 @@ export function registerJiraTools(
           "assignee",
         ],
       });
-      const res = await jiraFetch(baseUrl, email, token, "/rest/api/3/search", {
+      const res = await jiraFetch(baseUrl, email, token, JQL_SEARCH_PATH, {
         method: "POST",
         body,
       });
@@ -661,11 +670,10 @@ export function registerJiraTools(
       const jql = `project = ${pk} AND issuetype = Epic ORDER BY updated DESC`;
       const body = JSON.stringify({
         jql,
-        startAt: 0,
         maxResults: parsed.maxResults ?? 50,
         fields: ["summary", "updated", "status"],
       });
-      const res = await jiraFetch(baseUrl, email, token, "/rest/api/3/search", {
+      const res = await jiraFetch(baseUrl, email, token, JQL_SEARCH_PATH, {
         method: "POST",
         body,
       });
