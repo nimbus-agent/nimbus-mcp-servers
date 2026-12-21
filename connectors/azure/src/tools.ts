@@ -94,7 +94,7 @@ export function registerAzureTools(
     scopeKinds: ["resource_group", "budget", "advisor-recommendation"],
   });
 
-  registerAzureCostTools(reg, registerWriteTool);
+  registerAzureCostTools({ reg, registerWriteTool });
 
   reg(
     "azure_app_service_list",

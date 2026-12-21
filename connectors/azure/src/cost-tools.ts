@@ -102,11 +102,18 @@ export async function armOrExplain<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/**
+ * The registrars come in one object, as `aws` passes them: the gateway's write scan follows a
+ * registrar passed that way, and not one passed as a positional argument.
+ */
 export function registerAzureCostTools(
-  reg: ReturnType<typeof createZodToolRegistrar>,
-  registerWriteTool: WriteToolRegistrar,
+  registrars: {
+    readonly reg: ReturnType<typeof createZodToolRegistrar>;
+    readonly registerWriteTool: WriteToolRegistrar;
+  },
   deps: AzureCostToolDeps = { arm: armClient(), now: Date.now },
 ): void {
+  const { reg, registerWriteTool } = registrars;
   const { arm } = deps;
 
   reg(

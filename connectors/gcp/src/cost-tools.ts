@@ -170,11 +170,18 @@ function replyPage(
   return { ...page, nextCursor: typeof token === "string" && token !== "" ? next(token) : null };
 }
 
+/**
+ * The registrars come in one object, as `aws` passes them: the gateway's write scan follows a
+ * registrar passed that way, and not one passed as a positional argument.
+ */
 export function registerGcpCostTools(
-  reg: ReturnType<typeof createZodToolRegistrar>,
-  registerWriteTool: WriteToolRegistrar,
+  registrars: {
+    readonly reg: ReturnType<typeof createZodToolRegistrar>;
+    readonly registerWriteTool: WriteToolRegistrar;
+  },
   deps: GcpCostToolDeps = { google: googleClient(), now: Date.now },
 ): void {
+  const { reg, registerWriteTool } = registrars;
   const { google } = deps;
 
   reg(
@@ -541,19 +548,23 @@ export function registerGcpCostTools(
     },
   ] as const;
 
-  for (const mark of MARKS) {
+  /** A mark's write config. Its action type is passed as a literal, which the gateway's scan reads. */
+  const markWrite = (mutates: string) => ({
+    mutates,
+    recoverable: false,
+    capturePreState: async (p: { recommendation: string }) => readRecommendation(p.recommendation),
+    scopeTargetOf: (p: { recommendation: string }) => ({
+      kind: "recommendation",
+      value: p.recommendation,
+    }),
+  });
+
+  /** One mark's description and handler. */
+  const markParts = (tool: (typeof MARKS)[number]["tool"]) => {
+    const mark = MARKS.find((m) => m.tool === tool);
+    if (mark === undefined) throw new Error(`no mark ${tool}`);
     const takesMetadata = mark.verb !== "markDismissed";
     const state = mark.verb.slice("mark".length).toUpperCase();
-    const config = {
-      mutates: `gcp.recommendation.${mark.tool.slice("gcp_recommendation_".length)}`,
-      recoverable: false,
-      capturePreState: async (p: { recommendation: string }) =>
-        readRecommendation(p.recommendation),
-      scopeTargetOf: (p: { recommendation: string }) => ({
-        kind: "recommendation",
-        value: p.recommendation,
-      }),
-    };
     const description = `Mark a cost recommendation ${state}: ${mark.meaning}. Allowed from ${mark.from.join(", ")} only. It is read first and marked with the etag read, so one changed in between is refused. Recommender has no way back to ACTIVE: this cannot be undone.${takesMetadata ? " stateMetadata (up to 10 key/value pairs) is stored with the state." : ""} Changes only the recommendation's state, never the resource. Returns {ok, recommendation, state}.`;
     const run = async (name: string, metadata: Record<string, string> | undefined) => {
       const current = await readRecommendation(name);
@@ -598,22 +609,45 @@ export function registerGcpCostTools(
         state: toRecommendation(reply)?.status ?? null,
       });
     };
-    if (takesMetadata) {
-      registerWriteTool(
-        mark.tool,
-        config,
-        description,
-        z.object({ recommendation: recommendationName, stateMetadata: stateMetadata.optional() }),
-        (p) => run(p.recommendation, p.stateMetadata),
-      );
-    } else {
-      registerWriteTool(
-        mark.tool,
-        config,
-        description,
-        z.object({ recommendation: recommendationName }),
-        (p) => run(p.recommendation, undefined),
-      );
-    }
-  }
+    return { description, run };
+  };
+
+  // Each mark is registered by its literal id: the gateway's write scan reads the id from the call,
+  // and an id read from a table (`mark.tool`) is one it cannot resolve.
+  const withMetadata = z.object({
+    recommendation: recommendationName,
+    stateMetadata: stateMetadata.optional(),
+  });
+  const claimed = markParts("gcp_recommendation_mark_claimed");
+  registerWriteTool(
+    "gcp_recommendation_mark_claimed",
+    markWrite("gcp.recommendation.mark_claimed"),
+    claimed.description,
+    withMetadata,
+    (p) => claimed.run(p.recommendation, p.stateMetadata),
+  );
+  const succeeded = markParts("gcp_recommendation_mark_succeeded");
+  registerWriteTool(
+    "gcp_recommendation_mark_succeeded",
+    markWrite("gcp.recommendation.mark_succeeded"),
+    succeeded.description,
+    withMetadata,
+    (p) => succeeded.run(p.recommendation, p.stateMetadata),
+  );
+  const failed = markParts("gcp_recommendation_mark_failed");
+  registerWriteTool(
+    "gcp_recommendation_mark_failed",
+    markWrite("gcp.recommendation.mark_failed"),
+    failed.description,
+    withMetadata,
+    (p) => failed.run(p.recommendation, p.stateMetadata),
+  );
+  const dismissed = markParts("gcp_recommendation_mark_dismissed");
+  registerWriteTool(
+    "gcp_recommendation_mark_dismissed",
+    markWrite("gcp.recommendation.mark_dismissed"),
+    dismissed.description,
+    z.object({ recommendation: recommendationName }),
+    (p) => dismissed.run(p.recommendation, undefined),
+  );
 }
