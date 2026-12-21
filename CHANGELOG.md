@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.29.0...connectors-v0.30.0) (2026-12-21)
+
+
+### Features
+
+* **gcp:** cost reads and writes over Google REST and the BigQuery billing export ([#164](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/164)) ([195e1c9](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/195e1c943110fb4ae6d3599dff580966064461e4))
+
 ## [0.29.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.28.0...connectors-v0.29.0) (2026-12-21)
 
 
