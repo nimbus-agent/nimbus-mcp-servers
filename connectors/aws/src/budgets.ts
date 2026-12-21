@@ -88,3 +88,85 @@ export function awsBudget(raw: unknown): Budget | null {
     endDate: budgetDay(period["End"]),
   };
 }
+
+/** The periods a budget this connector creates may have. */
+export const BUDGET_TIME_UNITS = ["DAILY", "MONTHLY", "QUARTERLY", "ANNUALLY"] as const;
+export type BudgetTimeUnit = (typeof BUDGET_TIME_UNITS)[number];
+
+/** One alert on a new budget: a percentage of its limit, actual or forecast, sent by email. */
+export interface BudgetAlert {
+  readonly type: "ACTUAL" | "FORECASTED";
+  readonly thresholdPercent: number;
+  readonly emails: readonly string[];
+}
+
+/** The `--budget` document of `create-budget`: a COST budget, its limit in the caller's currency. */
+export function budgetDocument(input: {
+  readonly name: string;
+  readonly amount: number;
+  readonly currency: string;
+  readonly timeUnit: BudgetTimeUnit;
+}): Record<string, unknown> {
+  return {
+    BudgetName: input.name,
+    BudgetType: "COST",
+    TimeUnit: input.timeUnit,
+    BudgetLimit: { Amount: String(input.amount), Unit: input.currency },
+  };
+}
+
+/** The `--notifications-with-subscribers` document: one notification per alert. */
+export function notificationsDocument(alerts: readonly BudgetAlert[]): Record<string, unknown>[] {
+  return alerts.map((a) => ({
+    Notification: {
+      NotificationType: a.type,
+      ComparisonOperator: "GREATER_THAN",
+      Threshold: a.thresholdPercent,
+      ThresholdType: "PERCENTAGE",
+    },
+    Subscribers: a.emails.map((address) => ({ SubscriptionType: "EMAIL", Address: address })),
+  }));
+}
+
+/**
+ * The fields of a budget `update-budget` takes back. `--new-budget` replaces the whole budget, so
+ * the current one is read and sent again; everything AWS computes (`CalculatedSpend`,
+ * `LastUpdatedTime`, `HealthStatus`, ...) is left out.
+ */
+const BUDGET_INPUT_FIELDS = [
+  "BudgetName",
+  "BudgetType",
+  "TimeUnit",
+  "TimePeriod",
+  "BudgetLimit",
+  "PlannedBudgetLimits",
+  "CostFilters",
+  "CostTypes",
+  "FilterExpression",
+  "Metrics",
+  "AutoAdjustData",
+  "BillingViewArn",
+] as const;
+
+/** The `--new-budget` document: the current budget's input fields, with the change applied. */
+export function updatedBudgetDocument(
+  current: Record<string, unknown>,
+  change: {
+    readonly amount?: number | undefined;
+    readonly timeUnit?: BudgetTimeUnit | undefined;
+  },
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of BUDGET_INPUT_FIELDS) {
+    if (current[key] !== undefined && current[key] !== null) out[key] = current[key];
+  }
+  if (change.amount !== undefined) {
+    if (out["PlannedBudgetLimits"] !== undefined) {
+      throw new Error("this budget has planned limits per period; its amount cannot be set here");
+    }
+    const limit = isRecord(out["BudgetLimit"]) ? out["BudgetLimit"] : {};
+    out["BudgetLimit"] = { ...limit, Amount: String(change.amount) };
+  }
+  if (change.timeUnit !== undefined) out["TimeUnit"] = change.timeUnit;
+  return out;
+}

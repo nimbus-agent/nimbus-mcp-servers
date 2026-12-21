@@ -1,6 +1,13 @@
 // Documentation-shaped Budgets objects (API_budgets_Budget.html), never a live recording.
 import { describe, expect, it } from "bun:test";
-import { awsBudget, budgetName, createAccountId } from "../src/budgets.ts";
+import {
+  awsBudget,
+  budgetDocument,
+  budgetName,
+  createAccountId,
+  notificationsDocument,
+  updatedBudgetDocument,
+} from "../src/budgets.ts";
 
 const COST_BUDGET = {
   BudgetName: "monthly-total",
@@ -90,5 +97,74 @@ describe("createAccountId", () => {
   it("an sts answer that is not an account id is an error", async () => {
     const id = createAccountId({}, async () => ({ Account: "oops" }));
     await expect(id()).rejects.toThrow("could not determine the AWS account id");
+  });
+});
+
+describe("the budget documents", () => {
+  it("budgetDocument is a COST budget with its limit as a string in the given currency", () => {
+    expect(
+      budgetDocument({ name: "team-web", amount: 250.5, currency: "EUR", timeUnit: "QUARTERLY" }),
+    ).toEqual({
+      BudgetName: "team-web",
+      BudgetType: "COST",
+      TimeUnit: "QUARTERLY",
+      BudgetLimit: { Amount: "250.5", Unit: "EUR" },
+    });
+  });
+
+  it("notificationsDocument is one notification per alert, a percentage of the limit, by email", () => {
+    expect(
+      notificationsDocument([
+        { type: "FORECASTED", thresholdPercent: 100, emails: ["a@example.com", "b@example.com"] },
+      ]),
+    ).toEqual([
+      {
+        Notification: {
+          NotificationType: "FORECASTED",
+          ComparisonOperator: "GREATER_THAN",
+          Threshold: 100,
+          ThresholdType: "PERCENTAGE",
+        },
+        Subscribers: [
+          { SubscriptionType: "EMAIL", Address: "a@example.com" },
+          { SubscriptionType: "EMAIL", Address: "b@example.com" },
+        ],
+      },
+    ]);
+  });
+
+  const CURRENT = {
+    BudgetName: "team-web",
+    BudgetType: "COST",
+    TimeUnit: "MONTHLY",
+    TimePeriod: { Start: 1_767_225_600, End: 3_706_473_600 },
+    BudgetLimit: { Amount: "100", Unit: "USD" },
+    CostFilters: { Service: ["Amazon EC2"] },
+    CostTypes: { IncludeTax: true },
+    CalculatedSpend: { ActualSpend: { Amount: "40", Unit: "USD" } },
+    LastUpdatedTime: 1_767_225_600,
+    HealthStatus: { Status: "HEALTHY" },
+  };
+
+  it("updatedBudgetDocument keeps the input fields, applies the change and drops the rest", () => {
+    expect(updatedBudgetDocument(CURRENT, { amount: 150 })).toEqual({
+      BudgetName: "team-web",
+      BudgetType: "COST",
+      TimeUnit: "MONTHLY",
+      TimePeriod: { Start: 1_767_225_600, End: 3_706_473_600 },
+      BudgetLimit: { Amount: "150", Unit: "USD" },
+      CostFilters: { Service: ["Amazon EC2"] },
+      CostTypes: { IncludeTax: true },
+    });
+    expect(updatedBudgetDocument(CURRENT, { timeUnit: "ANNUALLY" })["TimeUnit"]).toBe("ANNUALLY");
+  });
+
+  it("updatedBudgetDocument refuses a new amount on a budget with planned limits", () => {
+    expect(() =>
+      updatedBudgetDocument(
+        { ...CURRENT, BudgetLimit: undefined, PlannedBudgetLimits: { "1767225600": {} } },
+        { amount: 1 },
+      ),
+    ).toThrow("planned limits");
   });
 });

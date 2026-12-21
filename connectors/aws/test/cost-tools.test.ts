@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import {
+  approvedStandaloneWrite,
   type CapturedTools,
+  captureStandaloneTools,
   captureTools,
+  refusalSaying,
   type SpawnStub,
   stubSpawn,
   stubSpawnScript,
@@ -413,5 +416,159 @@ describe("Cost Optimization Hub and cost-allocation tags", () => {
       "--output",
       "json",
     ]);
+  });
+});
+
+describe("the budget writes", () => {
+  const ACCOUNT = { AWS_ACCOUNT_ID: "123456789012" };
+
+  it("aws_budget_create sends the budget and its alerts as files", async () => {
+    let budget: unknown;
+    let notifications: unknown;
+    const stub = cli({
+      stdout: "",
+      onSpawn: (c) => {
+        budget = fileArg(c, "--budget");
+        notifications = fileArg(c, "--notifications-with-subscribers");
+      },
+    });
+    const out = await withEnv(ACCOUNT, () =>
+      tools.callJson("aws_budget_create", {
+        name: "team-web",
+        amount: 250,
+        currency: "USD",
+        alerts: [{ type: "ACTUAL", thresholdPercent: 80, emails: ["ops@example.com"] }],
+      }),
+    );
+    const command = stub.calls[0]?.command ?? [];
+    expect(command.slice(0, 5)).toEqual([
+      "aws",
+      "budgets",
+      "create-budget",
+      "--account-id",
+      "123456789012",
+    ]);
+    expect(budget).toEqual({
+      BudgetName: "team-web",
+      BudgetType: "COST",
+      TimeUnit: "MONTHLY",
+      BudgetLimit: { Amount: "250", Unit: "USD" },
+    });
+    expect(notifications).toMatchObject([
+      { Notification: { NotificationType: "ACTUAL", Threshold: 80 } },
+    ]);
+    expect(out).toEqual({ ok: true, name: "team-web" });
+    expect(scratchDirs()).toEqual([]);
+  });
+
+  it("aws_budget_create needs a currency and a plain amount; it never assumes USD", async () => {
+    const stub = cli({ stdout: "" });
+    await expect(
+      withEnv(ACCOUNT, () => tools.call("aws_budget_create", { name: "b", amount: 10 })),
+    ).rejects.toThrow();
+    await expect(
+      withEnv(ACCOUNT, () =>
+        tools.call("aws_budget_create", { name: "b", amount: 1e-9, currency: "USD" }),
+      ),
+    ).rejects.toThrow("a plain amount");
+    expect(stub.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ["file://x", 'must not start with "file://"'],
+    ["-x", 'must not start with "-"'],
+    ["a:b", "a budget name may not hold"],
+    ["a\\b", "a budget name may not hold"],
+  ])("refuses the budget name %s before any spawn", async (name, refusal) => {
+    const stub = cli({ stdout: "" });
+    await expect(tools.call("aws_budget_delete", { name })).rejects.toThrow(refusalSaying(refusal));
+    expect(stub.calls).toHaveLength(0);
+  });
+
+  it("aws_budget_create leaves no scratch directory when the CLI fails", async () => {
+    cli({ exitCode: 255, stderr: "An error occurred (DuplicateRecordException)" });
+    await expect(
+      withEnv(ACCOUNT, () =>
+        tools.call("aws_budget_create", { name: "b", amount: 1, currency: "USD" }),
+      ),
+    ).rejects.toThrow("DuplicateRecordException");
+    expect(scratchDirs()).toEqual([]);
+  });
+
+  it("aws_budget_update reads the budget and sends it back whole with the change", async () => {
+    let sent: unknown;
+    const stub = cliWithAccount((c) => {
+      if (c[2] === "describe-budget") return { stdout: JSON.stringify({ Budget: BUDGET }) };
+      sent = fileArg(c, "--new-budget");
+      return { stdout: "" };
+    });
+    await withEnv(ACCOUNT, () =>
+      tools.callJson("aws_budget_update", { name: "monthly-total", amount: 1200 }),
+    );
+    expect(stub.calls.map((c) => c.command[2])).toEqual(["describe-budget", "update-budget"]);
+    expect(sent).toEqual({ ...BUDGET, BudgetLimit: { Amount: "1200", Unit: "USD" } });
+    await expect(
+      withEnv(ACCOUNT, () => tools.call("aws_budget_update", { name: "monthly-total" })),
+    ).rejects.toThrow("amount or timeUnit");
+  });
+
+  it("aws_budget_delete names the budget", async () => {
+    const stub = cli({ stdout: "" });
+    await withEnv(ACCOUNT, () => tools.callJson("aws_budget_delete", { name: "old" }));
+    expect(stub.calls[0]?.command).toEqual([
+      "aws",
+      "budgets",
+      "delete-budget",
+      "--account-id",
+      "123456789012",
+      "--budget-name",
+      "old",
+    ]);
+  });
+});
+
+describe("the budget writes are gated (standalone mode)", () => {
+  beforeEach(() => {
+    resetConnectorModeForTests();
+    setConnectorMode("standalone");
+  });
+
+  it("aws_budget_delete runs once approved and in scope, recording the budget it deleted", async () => {
+    cliWithAccount((c) =>
+      c[2] === "describe-budget" ? { stdout: JSON.stringify({ Budget: BUDGET }) } : { stdout: "" },
+    );
+    const run = await withEnv({ AWS_ACCOUNT_ID: "123456789012" }, () =>
+      approvedStandaloneWrite(
+        registerAwsTools,
+        { NIMBUS_MCP_AWS_WRITE_SCOPE: "budget:monthly-total" },
+        "aws_budget_delete",
+        { name: "monthly-total" },
+      ),
+    );
+    expect(run.answer).toEqual({ ok: true, name: "monthly-total" });
+    expect(run.audit.find((e) => e.outcome === "executed")?.detail["preState"]).toEqual(BUDGET);
+    expect(run.chain.ok).toBe(true);
+  });
+
+  it("a budget outside the write scope is refused without running aws", async () => {
+    const stub = cliWithAccount(() => ({ stdout: "" }));
+    const run = await withEnv({ AWS_ACCOUNT_ID: "123456789012" }, () =>
+      approvedStandaloneWrite(
+        registerAwsTools,
+        { NIMBUS_MCP_AWS_WRITE_SCOPE: "budget:other" },
+        "aws_budget_create",
+        { name: "team-web", amount: 5, currency: "USD" },
+      ),
+    );
+    expect(run.answer).toMatchObject({ ok: false, error: expect.stringContaining("out of scope") });
+    expect(stub.calls).toHaveLength(0);
+  });
+
+  it("a client that cannot prompt is not offered the budget writes", () => {
+    const { tools: listed } = captureStandaloneTools(registerAwsTools, { elicitation: false });
+    expect(listed.names()).toContain("aws_budget_list");
+    for (const tool of ["aws_budget_create", "aws_budget_update", "aws_budget_delete"]) {
+      expect(listed.names()).not.toContain(tool);
+    }
   });
 });
