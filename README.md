@@ -77,7 +77,8 @@ quickstart. Until they are filled in, let the connector tell you: a tool called 
 credential refuses before sending anything, with an error naming the variable to set
 (`GITHUB_PAT is not set`). Those that drive a CLI — `aws`, `azure`, `gcp`, `kubernetes`, `iac` —
 use that tool's own credentials and configuration instead; `azure`'s cost tools also take a service
-principal from `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET`.
+principal from `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET`, and `gcp`'s a
+service account key file named by `GOOGLE_APPLICATION_CREDENTIALS`.
 
 ## Documentation
 

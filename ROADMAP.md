@@ -51,8 +51,9 @@ them, which [`NOTICE`](./NOTICE) states exactly. Nothing below changes that spli
   - [x] **Step 2, Azure (on `azure`).** *Built; ships in the next release.* Cost Management spend,
     budgets and Advisor cost recommendations as five reads over the ARM REST API; budget and
     recommendation-status writes (six), behind consent.
-  - [ ] Step 3, GCP (on `gcp`): budgets, Recommender, the billing export; budget and recommendation
-    writes.
+  - [x] **Step 3, GCP (on `gcp`).** *Built; ships in the next release.* Spend from the BigQuery
+    billing export (with a bytes-billed cap), budgets and Recommender cost recommendations as five
+    reads over Google's REST APIs; budget and recommendation-state writes (seven), behind consent.
   - [ ] Steps 4 and 5: Vantage and Kubecost writes (budgets, alerts, reports).
   - [ ] Steps 6 to 9: CloudHealth, Flexera One, CloudZero (new connectors) and Datadog Cloud Cost
     (on `datadog`), reads and writes.
