@@ -169,7 +169,7 @@ export function registerGcpCostTools(
 
   reg(
     "gcp_cost_list",
-    `Spend from the Cloud Billing export to BigQuery, as daily or monthly cost rows, optionally grouped by up to two of service, sku, project, region, cost_type or label:<key>. Net spend (cost plus credits) by default. Each call without a cursor runs one BigQuery query, billed to jobProjectId (default: the table's project) and refused unless it scans at most maxBytesBilled (default 10 GiB; at most 100 GiB, or ${BYTES_ENV}). A query still running returns pending: true and a cursor to poll; pass nextCursor back for the next page.`,
+    `Spend from the Cloud Billing export to BigQuery, as daily or monthly cost rows, optionally grouped by up to two of service, sku, project, region, cost_type or label:<key>. Net spend (cost plus credits) by default. Each call without a cursor runs one BigQuery query, billed to jobProjectId (default: the table's project) at BigQuery's on-demand price ($6.25 per TiB scanned) and refused unless it scans at most maxBytesBilled (default 10 GiB; at most 100 GiB, or ${BYTES_ENV}). A query still running returns pending: true and a cursor to poll; pass nextCursor back for the next page.`,
     z.object({
       exportTable: exportTable.describe("The export table, project.dataset.table."),
       jobProjectId: projectId
