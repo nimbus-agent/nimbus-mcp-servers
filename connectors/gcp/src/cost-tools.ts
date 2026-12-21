@@ -48,6 +48,7 @@ import {
   projectNumber,
   recommendationName,
   recommenderParent,
+  stateMetadata,
 } from "./gcp-paths.ts";
 import { GoogleApiError, type GoogleCall, googleClient } from "./google-api.ts";
 import { RECOMMENDATION_STATES, recommendationPage, toRecommendation } from "./recommender.ts";
@@ -492,4 +493,117 @@ export function registerGcpCostTools(
       return jsonResult({ ok: true, budget: p.budget });
     },
   );
+
+  const readRecommendation = async (name: string): Promise<Record<string, unknown>> => {
+    const { body } = await googleOrNotFound(
+      () => google("recommender", "GET", `/v1/${encodedName(name)}`, {}),
+      `no recommendation ${name}`,
+    );
+    return typeof body === "object" && body !== null && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : {};
+  };
+  const FROM_ANY = ["ACTIVE", "CLAIMED", "SUCCEEDED", "FAILED"] as const;
+  const MARKS = [
+    {
+      tool: "gcp_recommendation_mark_claimed",
+      verb: "markClaimed",
+      from: FROM_ANY,
+      meaning: "you are acting on it",
+    },
+    {
+      tool: "gcp_recommendation_mark_succeeded",
+      verb: "markSucceeded",
+      from: FROM_ANY,
+      meaning: "it was applied",
+    },
+    {
+      tool: "gcp_recommendation_mark_failed",
+      verb: "markFailed",
+      from: FROM_ANY,
+      meaning: "applying it failed",
+    },
+    {
+      tool: "gcp_recommendation_mark_dismissed",
+      verb: "markDismissed",
+      from: ["ACTIVE"],
+      meaning: "it will not be acted on",
+    },
+  ] as const;
+
+  for (const mark of MARKS) {
+    const takesMetadata = mark.verb !== "markDismissed";
+    const state = mark.verb.slice("mark".length).toUpperCase();
+    const config = {
+      mutates: `gcp.recommendation.${mark.tool.slice("gcp_recommendation_".length)}`,
+      recoverable: false,
+      capturePreState: async (p: { recommendation: string }) =>
+        readRecommendation(p.recommendation),
+      scopeTargetOf: (p: { recommendation: string }) => ({
+        kind: "recommendation",
+        value: p.recommendation,
+      }),
+    };
+    const description = `Mark a cost recommendation ${state}: ${mark.meaning}. Allowed from ${mark.from.join(", ")} only. It is read first and marked with the etag read, so one changed in between is refused. Recommender has no way back to ACTIVE: this cannot be undone.${takesMetadata ? " stateMetadata (up to 10 key/value pairs) is stored with the state." : ""} Changes only the recommendation's state, never the resource. Returns {ok, recommendation, state}.`;
+    const run = async (name: string, metadata: Record<string, string> | undefined) => {
+      const current = await readRecommendation(name);
+      const stateInfo = current["stateInfo"];
+      const now =
+        typeof stateInfo === "object" && stateInfo !== null
+          ? (stateInfo as Record<string, unknown>)["state"]
+          : undefined;
+      if (typeof now !== "string" || !(mark.from as readonly string[]).includes(now)) {
+        throw new Error(
+          `the recommendation is ${typeof now === "string" ? now : "in an unknown state"}; ${mark.tool} applies only from ${mark.from.join(", ")}`,
+        );
+      }
+      const etag = current["etag"];
+      if (typeof etag !== "string" || etag === "") {
+        throw new Error(
+          "the recommendation came back without an etag, so it cannot be marked safely",
+        );
+      }
+      let reply: unknown;
+      try {
+        reply = (
+          await google(
+            "recommender",
+            "POST",
+            `/v1/${encodedName(name)}:${mark.verb}`,
+            {},
+            { etag, ...(metadata === undefined ? {} : { stateMetadata: metadata }) },
+          )
+        ).body;
+      } catch (e) {
+        if (e instanceof GoogleApiError && (e.status === 409 || e.status === 412)) {
+          throw new Error(
+            `the recommendation changed since it was read; read it again (${e.message})`,
+          );
+        }
+        return googleFailure(e);
+      }
+      return jsonResult({
+        ok: true,
+        recommendation: name,
+        state: toRecommendation(reply)?.status ?? null,
+      });
+    };
+    if (takesMetadata) {
+      registerWriteTool(
+        mark.tool,
+        config,
+        description,
+        z.object({ recommendation: recommendationName, stateMetadata: stateMetadata.optional() }),
+        (p) => run(p.recommendation, p.stateMetadata),
+      );
+    } else {
+      registerWriteTool(
+        mark.tool,
+        config,
+        description,
+        z.object({ recommendation: recommendationName }),
+        (p) => run(p.recommendation, undefined),
+      );
+    }
+  }
 }
