@@ -332,3 +332,86 @@ describe("the budget reads", () => {
     expect(stub.calls).toHaveLength(0);
   });
 });
+
+describe("Cost Optimization Hub and cost-allocation tags", () => {
+  it("aws_cost_recommendation_list sends the filter as a file to us-east-1", async () => {
+    let filter: unknown;
+    const stub = cli({
+      stdout: JSON.stringify({
+        items: [{ recommendationId: "r-1", estimatedMonthlySavings: 3, currencyCode: "USD" }],
+        NextToken: "n2",
+      }),
+      onSpawn: (c) => {
+        filter = fileArg(c, "--filter");
+      },
+    });
+    const out = await tools.callJson("aws_cost_recommendation_list", {
+      actionTypes: ["Rightsize", "Stop"],
+      accountIds: ["123456789012"],
+      limit: 5,
+    });
+    const command = stub.calls[0]?.command ?? [];
+    expect(command.slice(0, 5)).toEqual([
+      "aws",
+      "cost-optimization-hub",
+      "list-recommendations",
+      "--region",
+      "us-east-1",
+    ]);
+    expect(command.slice(5, 7)).toEqual(["--max-items", "5"]);
+    expect(filter).toEqual({ actionTypes: ["Rightsize", "Stop"], accountIds: ["123456789012"] });
+    expect(out).toMatchObject({
+      items: [{ id: "r-1", saving: { amount: 3, period: "month", currency: "USD" } }],
+      nextCursor: "n2",
+    });
+    expect(scratchDirs()).toEqual([]);
+  });
+
+  it("aws_cost_recommendation_list with no filter sends none; an unknown action is refused", async () => {
+    const stub = cli({ stdout: JSON.stringify({ items: [] }) });
+    await tools.callJson("aws_cost_recommendation_list", {});
+    expect(stub.calls[0]?.command).not.toContain("--filter");
+    await expect(
+      tools.call("aws_cost_recommendation_list", { actionTypes: ["Explode"] }),
+    ).rejects.toThrow();
+    expect(stub.calls).toHaveLength(1);
+  });
+
+  it("says to opt in when Cost Optimization Hub is not enabled", async () => {
+    cli({
+      exitCode: 254,
+      stderr:
+        "An error occurred (AccessDeniedException): The account is not enrolled in Cost Optimization Hub",
+    });
+    await expect(tools.call("aws_cost_recommendation_list", {})).rejects.toThrow(
+      "Cost Optimization Hub is not enabled for this account",
+    );
+  });
+
+  it("aws_cost_allocation_tag_list narrows by status and type", async () => {
+    const stub = cli({
+      stdout: JSON.stringify({ CostAllocationTags: [{ TagKey: "team", Status: "Active" }] }),
+    });
+    expect(
+      await tools.callJson("aws_cost_allocation_tag_list", {
+        status: "Active",
+        type: "UserDefined",
+      }),
+    ).toMatchObject({ items: [{ key: "team", status: "Active" }], nextCursor: null });
+    expect(stub.calls[0]?.command).toEqual([
+      "aws",
+      "ce",
+      "list-cost-allocation-tags",
+      "--region",
+      "us-east-1",
+      "--max-items",
+      "50",
+      "--status",
+      "Active",
+      "--type",
+      "UserDefined",
+      "--output",
+      "json",
+    ]);
+  });
+});

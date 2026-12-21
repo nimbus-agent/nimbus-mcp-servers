@@ -294,3 +294,25 @@ export function cliPage<T>(
   }
   return { items, nextCursor: textOrNull(reply["NextToken"]), skipped };
 }
+
+/** One cost-allocation tag key (`list-cost-allocation-tags`). */
+export interface CeCostAllocationTag {
+  readonly key: string;
+  readonly type: string | null;
+  readonly status: string | null;
+  readonly lastUpdatedDate: string | null;
+  readonly lastUsedDate: string | null;
+}
+
+export function ceCostAllocationTag(raw: unknown): CeCostAllocationTag | null {
+  const r = record(raw);
+  const key = textOrNull(r["TagKey"]);
+  if (key === null) return null;
+  return {
+    key,
+    type: textOrNull(r["Type"]),
+    status: textOrNull(r["Status"]),
+    lastUpdatedDate: textOrNull(r["LastUpdatedDate"]),
+    lastUsedDate: textOrNull(r["LastUsedDate"]),
+  };
+}

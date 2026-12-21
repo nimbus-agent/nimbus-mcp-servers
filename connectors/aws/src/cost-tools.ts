@@ -20,11 +20,13 @@ import { awsBudget, budgetName, createAccountId } from "./budgets.ts";
 import {
   CE_METRICS,
   ceAnomaly,
+  ceCostAllocationTag,
   ceCostRows,
   ceMonitor,
   ceSubscription,
   cliPage,
 } from "./cost-explorer.ts";
+import { cohRecommendation } from "./cost-hub.ts";
 
 /** Cost Explorer and Cost Optimization Hub have one endpoint, in us-east-1 (commercial partition). */
 export const COST_REGION = ["--region", "us-east-1"] as const;
@@ -100,6 +102,21 @@ function pageArgs(max: number, cursor: string | undefined): string[] {
   ];
 }
 
+/** The action types Cost Optimization Hub documents. */
+const COH_ACTIONS = [
+  "Rightsize",
+  "Stop",
+  "Upgrade",
+  "PurchaseSavingsPlans",
+  "PurchaseReservedInstances",
+  "MigrateToGraviton",
+  "Delete",
+  "ScaleIn",
+] as const;
+
+/** A 12-digit AWS account id. */
+const accountIdArg = awsCliArg.regex(/^\d{12}$/, "not a 12-digit AWS account id");
+
 export function registerAwsCostTools(deps: AwsCostToolDeps): void {
   const { reg } = deps;
   const accountId = createAccountId(process.env, deps.run);
@@ -126,6 +143,77 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
     if (!isRecord(budget)) throw new Error("unexpected reply from aws budgets describe-budget");
     return budget;
   }
+
+  reg(
+    "aws_cost_recommendation_list",
+    "Cost Optimization Hub recommendations (list-recommendations), each in the cost kit's recommendation shape {id, provider, accountId, service, resource, description, type, category, saving: {amount, period: 'month', currency}, resourcesAffected, createdAt, documentationUrl, status}, as {items, nextCursor, skipped}. The account must have opted in to Cost Optimization Hub. Narrow by actionTypes, resourceTypes (e.g. Ec2Instance, EbsVolume, RdsDbInstance), regions and accountIds. A recommendation id is valid for about 24 hours: AWS refreshes them daily.",
+    z.object({
+      actionTypes: z.array(z.enum(COH_ACTIONS)).min(1).max(8).optional(),
+      resourceTypes: z.array(awsCliArg.max(64)).min(1).max(25).optional(),
+      regions: z.array(awsCliArg.max(32)).min(1).max(30).optional(),
+      accountIds: z.array(accountIdArg).min(1).max(100).optional(),
+      limit,
+      cursor: awsCliArg.max(8192).optional(),
+    }),
+    async (p) => {
+      const filter: Record<string, unknown> = {};
+      if (p.actionTypes !== undefined) filter["actionTypes"] = p.actionTypes;
+      if (p.resourceTypes !== undefined) filter["resourceTypes"] = p.resourceTypes;
+      if (p.regions !== undefined) filter["regions"] = p.regions;
+      if (p.accountIds !== undefined) filter["accountIds"] = p.accountIds;
+      const files: Record<string, unknown> = Object.keys(filter).length > 0 ? { filter } : {};
+      let reply: unknown;
+      try {
+        reply = await withScratchJson(files, (urls) =>
+          deps.run([
+            "cost-optimization-hub",
+            "list-recommendations",
+            ...COST_REGION,
+            ...pageArgs(p.limit, p.cursor),
+            ...(urls["filter"] === undefined ? [] : ["--filter", urls["filter"]]),
+          ]),
+        );
+      } catch (e) {
+        if (e instanceof Error && /opt(?:ed)?[- ]?in|enrol/i.test(e.message)) {
+          throw new Error(
+            "Cost Optimization Hub is not enabled for this account: opt in first (aws cost-optimization-hub update-enrollment-status --status Active)",
+            { cause: e },
+          );
+        }
+        throw e;
+      }
+      return jsonResult(
+        cliPage(reply, "items", cohRecommendation, "cost-optimization-hub list-recommendations"),
+      );
+    },
+  );
+
+  reg(
+    "aws_cost_allocation_tag_list",
+    `The account's cost-allocation tag keys (list-cost-allocation-tags), each {key, type, status, lastUpdatedDate, lastUsedDate}, as {items, nextCursor, skipped}. Only an Active key groups spend (aws_cost_list's groupBy TAG). ${CE_CHARGE}`,
+    z.object({
+      status: z.enum(["Active", "Inactive"]).optional(),
+      type: z.enum(["AWSGenerated", "UserDefined"]).optional(),
+      limit,
+      cursor: awsCliArg.max(8192).optional(),
+    }),
+    async (p) =>
+      jsonResult(
+        cliPage(
+          await deps.run([
+            "ce",
+            "list-cost-allocation-tags",
+            ...COST_REGION,
+            ...pageArgs(p.limit, p.cursor),
+            ...(p.status === undefined ? [] : ["--status", p.status]),
+            ...(p.type === undefined ? [] : ["--type", p.type]),
+          ]),
+          "CostAllocationTags",
+          ceCostAllocationTag,
+          "ce list-cost-allocation-tags",
+        ),
+      ),
+  );
 
   reg(
     "aws_budget_list",
