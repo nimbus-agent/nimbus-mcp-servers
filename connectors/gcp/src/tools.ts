@@ -88,7 +88,7 @@ export function registerGcpTools(
     scopeKinds: ["project", "billing-account", "budget", "recommendation"],
   });
 
-  registerGcpCostTools(reg, registerWriteTool);
+  registerGcpCostTools({ reg, registerWriteTool });
 
   reg(
     "gcp_cloud_run_service_list",
