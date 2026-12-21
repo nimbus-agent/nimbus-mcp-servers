@@ -134,7 +134,9 @@ export function registerAzureCostTools(
         type: p.type ?? "ActualCost",
         granularity: p.granularity ?? "Daily",
         from: cliDay(window.startMs ?? window.endMs - 30 * DAY_MS),
-        to: cliDay(window.endMs),
+        // Cost Management's `to` is inclusive: the day before the kit's exclusive end day, so a
+        // midnight untilMs excludes its day here as it does in every other cost tool.
+        to: cliDay(Math.ceil(window.endMs / DAY_MS) * DAY_MS - DAY_MS),
         groupBy,
       });
       const query: Record<string, string> = { "api-version": QUERY_API_VERSION };
@@ -431,12 +433,13 @@ export function registerAzureCostTools(
   registerWriteTool(
     "azure_advisor_recommendation_reactivate",
     advisorWrite("azure.advisor.recommendation.reactivate"),
-    `Reactivate a postponed or dismissed Azure Advisor recommendation (by its ARM id): every suppression the subscription lists for it is deleted. Reads at most ${String(SUPPRESSION_PAGES)} pages of the subscription's suppressions. Returns {ok, id, reactivated, failed: [{suppression, error}]}; a delete that fails is listed after the others are tried.`,
+    `Reactivate a postponed or dismissed Azure Advisor recommendation (by its ARM id): every suppression the subscription lists for it is deleted. Reads at most ${String(SUPPRESSION_PAGES)} pages of the subscription's suppressions. Returns {ok, id, reactivated, failed: [{suppression, error}]}: ok is false when any delete failed, with partial: true when others succeeded; a delete that fails is listed after the others are tried.`,
     z.object({ id: recommendationArmId }),
     async (p) => {
       const { subscriptionId: sub } = parseRecommendationArmId(p.id);
       const prefix = `${p.id}/suppressions/`.toLowerCase();
-      const names: string[] = [];
+      // A Set: a suppression on two pages (the list shifted between them) is deleted once.
+      const names = new Set<string>();
       const seen = new Set<string>();
       let token: string | null = null;
       let truncated = false;
@@ -459,7 +462,7 @@ export function registerAzureCostTools(
           const id = (item as { id?: unknown } | null)?.id;
           if (typeof id !== "string" || !id.toLowerCase().startsWith(prefix)) continue;
           const name = id.slice(prefix.length);
-          if (isSafeArmSegment(name)) names.push(name);
+          if (isSafeArmSegment(name)) names.add(name);
         }
         token = skipTokenOf(body?.nextLink);
         if (token === null || seen.has(token)) break;
@@ -477,7 +480,7 @@ export function registerAzureCostTools(
           failed.push({ suppression: name, error: e instanceof Error ? e.message : String(e) });
         }
       }
-      if (names.length === 0) {
+      if (names.size === 0) {
         return jsonResult({
           ok: true,
           id: p.id,
@@ -489,10 +492,12 @@ export function registerAzureCostTools(
         });
       }
       return jsonResult({
-        ok: true,
+        // ok only when every delete succeeded; partial when some did and some did not.
+        ok: failed.length === 0,
         id: p.id,
         reactivated,
         failed,
+        ...(reactivated > 0 && failed.length > 0 ? { partial: true } : {}),
         ...(truncated ? { truncated } : {}),
       });
     },

@@ -118,7 +118,7 @@ with `nextCursor` rather than repeating short queries.
 | `azure_budget_delete` (write) | Delete a budget and its alerts. |
 | `azure_advisor_recommendation_postpone` (write) | Hide a recommendation for 1-90 `days`. |
 | `azure_advisor_recommendation_dismiss` (write) | Hide a recommendation until it is reactivated. |
-| `azure_advisor_recommendation_reactivate` (write) | Delete every postpone or dismissal of a recommendation that the subscription lists (at most 10 pages of them), returning `{reactivated, failed}`. |
+| `azure_advisor_recommendation_reactivate` (write) | Delete every postpone or dismissal of a recommendation that the subscription lists (at most 10 pages of them), returning `{ok, reactivated, failed}`: `ok` is false when any delete failed, with `partial: true` when others succeeded. |
 
 The six writes are registered through `createWriteToolRegistrar`. The budget delete declares
 `recoverable: false` (its alert history is gone), and the others `recoverable: true`. The update,

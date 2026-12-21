@@ -56,6 +56,8 @@ export interface ArmDeps {
   /** Read at call time, so a test (or a changed environment) is seen on the next call. */
   readonly env?: () => Record<string, string | undefined>;
   readonly now?: () => number;
+  /** How long `az account get-access-token` may take; default 60 s, as for the login host. */
+  readonly tokenTimeoutMs?: number;
 }
 
 export interface ArmReply {
@@ -169,8 +171,28 @@ async function servicePrincipalToken(
   return { value, expiresAt: life === null ? null : now + life * 1000 };
 }
 
-async function azCliToken(azToken: () => Promise<unknown>): Promise<Token> {
-  const reply = record(await azToken());
+/**
+ * `az`'s token, abandoned after `timeoutMs`. The spawn layer cannot kill the child, so a hung `az`
+ * may linger, but the tool answers.
+ */
+async function azCliToken(azToken: () => Promise<unknown>, timeoutMs: number): Promise<Token> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new Error(
+          `az account get-access-token did not answer within ${String(Math.round(timeoutMs / 1000))} s`,
+        ),
+      );
+    }, timeoutMs);
+  });
+  let raw: unknown;
+  try {
+    raw = await Promise.race([azToken(), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+  const reply = record(raw);
   const value = reply["accessToken"];
   if (typeof value !== "string" || value === "") {
     throw new Error(
@@ -232,7 +254,7 @@ export function armClient(deps: ArmDeps = {}): ArmCall {
         `the Azure service principal is incomplete: set ${missing.join(" and ")}, or unset all three to use az login`,
       );
     } else {
-      fresh = await azCliToken(azToken);
+      fresh = await azCliToken(azToken, deps.tokenTimeoutMs ?? TOKEN_TIMEOUT_MS);
     }
     cached = fresh.expiresAt === null ? null : fresh;
     return fresh.value;

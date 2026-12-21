@@ -187,6 +187,18 @@ describe("the az fallback", () => {
     expect(azCalls).toBe(2);
   });
 
+  test("an az that never answers is abandoned at the token timeout", async () => {
+    const arm = armClient({
+      fetch: fakeFetch([]).fetch,
+      env: () => ({}),
+      azToken: () => new Promise(() => {}),
+      tokenTimeoutMs: 20,
+    });
+    expect((await caught(arm("GET", "/a", { "api-version": "1" }))).message).toContain(
+      "az account get-access-token did not answer",
+    );
+  });
+
   test("an az reply without a token is an error", async () => {
     const arm = armClient({
       fetch: fakeFetch([]).fetch,

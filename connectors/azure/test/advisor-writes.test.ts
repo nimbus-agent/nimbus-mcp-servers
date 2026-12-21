@@ -89,8 +89,31 @@ describe("reactivate", () => {
       return JSON.stringify({ value: [sup("s1"), sup("s2")] });
     });
     const out = JSON.parse(await call("azure_advisor_recommendation_reactivate", { id: REC_ID }));
-    expect(out.reactivated).toBe(1);
+    expect(out).toMatchObject({ ok: false, partial: true, reactivated: 1 });
     expect(out.failed).toEqual([{ suppression: "s1", error: expect.stringContaining("500") }]);
+  });
+
+  it("every delete failing is not ok and not partial", async () => {
+    azure((req) =>
+      req.method === "DELETE"
+        ? { status: 403, body: "no" }
+        : JSON.stringify({ value: [sup("s1")] }),
+    );
+    const out = JSON.parse(await call("azure_advisor_recommendation_reactivate", { id: REC_ID }));
+    expect(out).toMatchObject({ ok: false, reactivated: 0 });
+    expect(out.partial).toBeUndefined();
+  });
+
+  it("a suppression listed on two pages is deleted once", async () => {
+    const stub = azure((req) => {
+      if (req.method === "DELETE") return { status: 200, body: "" };
+      return req.url === LIST_URL
+        ? JSON.stringify({ value: [sup("s1")], nextLink: `${ARM}/x?$skipToken=p2` })
+        : JSON.stringify({ value: [sup("s1")] });
+    });
+    const out = JSON.parse(await call("azure_advisor_recommendation_reactivate", { id: REC_ID }));
+    expect(out).toEqual({ ok: true, id: REC_ID, reactivated: 1, failed: [] });
+    expect(armCalls(stub).filter((c) => c.method === "DELETE")).toHaveLength(1);
   });
 
   it("none found says so without a delete; a list not read to its end says that instead", async () => {

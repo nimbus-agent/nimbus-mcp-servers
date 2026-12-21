@@ -21,6 +21,21 @@ describe("azure_cost_list", () => {
     },
   });
 
+  it("ends the window as the cost kit does: a midnight untilMs excludes its day, any later time includes it", async () => {
+    const body = async (untilMs: number) => {
+      const stub = azure(() => REPLY);
+      await text(() =>
+        t.tools().call("azure_cost_list", { scope: SCOPE, sinceMs: SINCE, untilMs }),
+      );
+      return JSON.parse(armCalls(stub)[0]?.body ?? "{}").timePeriod;
+    };
+    expect(await body(Date.UTC(2026, 11, 1))).toEqual({
+      from: "2026-11-01T00:00:00Z",
+      to: "2026-11-30T23:59:59Z",
+    });
+    expect((await body(Date.UTC(2026, 11, 1, 12))).to).toBe("2026-12-01T23:59:59Z");
+  });
+
   it("states the quota and that it never pages on its own", () => {
     const d = t.tools().get("azure_cost_list").description;
     expect(d).toContain("600 per hour");
@@ -46,7 +61,7 @@ describe("azure_cost_list", () => {
     expect(call?.redirect).toBe("manual");
     expect(JSON.parse(call?.body ?? "{}")).toMatchObject({
       type: "ActualCost",
-      timePeriod: { from: "2026-11-01T00:00:00Z", to: "2026-11-03T23:59:59Z" },
+      timePeriod: { from: "2026-11-01T00:00:00Z", to: "2026-11-02T23:59:59Z" },
       dataset: { granularity: "Daily", grouping: [{ type: "Dimension", name: "ServiceName" }] },
     });
     expect(JSON.parse(out)).toEqual({
