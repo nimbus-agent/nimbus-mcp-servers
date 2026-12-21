@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
+  cliDay,
+  cliEndDay,
   costWindow,
   currencyOrNull,
   finiteNumber,
@@ -121,5 +123,17 @@ describe("costWindow", () => {
 
   it("has no cap when maxDays is absent", () => {
     expect(() => costWindow(NOW - 400 * DAY_MS, NOW, NOW, { defaultDays: 7 })).not.toThrow();
+  });
+});
+
+describe("cliDay and cliEndDay", () => {
+  it("cliDay is the UTC day of an instant", () => {
+    expect(cliDay(Date.UTC(2026, 11, 21, 15))).toBe("2026-12-21");
+  });
+
+  it("cliEndDay is the instant's day at midnight, else the next day (an exclusive end)", () => {
+    expect(cliEndDay(Date.UTC(2026, 11, 21))).toBe("2026-12-21");
+    expect(cliEndDay(Date.UTC(2026, 11, 21, 0, 0, 0, 1))).toBe("2026-12-22");
+    expect(cliEndDay(Date.UTC(2026, 11, 31, 23))).toBe("2027-01-01");
   });
 });

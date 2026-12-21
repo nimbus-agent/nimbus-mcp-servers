@@ -11,6 +11,7 @@ import {
   mcpJsonResult as jsonResult,
 } from "../../../shared/mcp-tool-kit.ts";
 import { runCliCode, runCliJsonThrowing, runCliOkThrowing } from "../../../shared/run-cli-json.ts";
+import { registerAwsCostTools } from "./cost-tools.ts";
 
 function awsEnv(): Record<string, string | undefined> {
   const e = { ...process.env } as Record<string, string | undefined>;
@@ -289,6 +290,24 @@ function projectEcsService(raw: unknown): Record<string, unknown> {
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
 export const AWS_TOOL_NAMES = [
+  "aws_cost_recommendation_list",
+  "aws_cost_allocation_tag_list",
+  "aws_budget_list",
+  "aws_budget_get",
+  "aws_cost_anomaly_list",
+  "aws_cost_anomaly_monitor_list",
+  "aws_cost_anomaly_subscription_list",
+  "aws_cost_list",
+  "aws_budget_create",
+  "aws_budget_update",
+  "aws_budget_delete",
+  "aws_cost_anomaly_monitor_create",
+  "aws_cost_anomaly_monitor_update",
+  "aws_cost_anomaly_monitor_delete",
+  "aws_cost_anomaly_subscription_create",
+  "aws_cost_anomaly_subscription_update",
+  "aws_cost_anomaly_subscription_delete",
+  "aws_cost_allocation_tag_update",
   "aws_ecs_service_list",
   "aws_ecs_service_get",
   "aws_lambda_list",
@@ -313,7 +332,23 @@ export function registerAwsTools(
   const registerWriteTool = createWriteToolRegistrar(server, {
     connector: "aws",
     scopeEnv: "NIMBUS_MCP_AWS_WRITE_SCOPE",
-    scopeKinds: ["cluster", "function", "instance"],
+    scopeKinds: [
+      "cluster",
+      "function",
+      "instance",
+      "budget",
+      "anomaly-monitor",
+      "anomaly-subscription",
+      "cost-allocation-tag",
+    ],
+  });
+
+  registerAwsCostTools({
+    reg,
+    registerWriteTool,
+    run: (args) => awsJson([...args]),
+    runOk: (args) => runCliOkThrowing(["aws", ...args], awsEnv()),
+    now: () => Date.now(),
   });
 
   reg(

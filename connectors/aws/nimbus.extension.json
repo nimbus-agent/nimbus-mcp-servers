@@ -2,7 +2,7 @@
   "id": "com.nimbus.aws",
   "displayName": "AWS",
   "version": "0.1.0",
-  "description": "AWS CLI connector (region-agnostic control plane). Non-default regions / data-plane hosts are a known Task 14 follow-up. Mutations require Gateway HITL.",
+  "description": "AWS CLI connector (region-agnostic control plane), with Cost Explorer, Budgets, cost anomaly detection and Cost Optimization Hub. Non-default regions / data-plane hosts are a known Task 14 follow-up. Mutations require Gateway HITL.",
   "author": "Nimbus",
   "entrypoint": "dist/server.js",
   "runtime": "bun",
@@ -12,7 +12,10 @@
       "iam.amazonaws.com",
       "s3.amazonaws.com",
       "ec2.amazonaws.com",
-      "cloudfront.amazonaws.com"
+      "cloudfront.amazonaws.com",
+      "ce.us-east-1.amazonaws.com",
+      "budgets.amazonaws.com",
+      "cost-optimization-hub.us-east-1.amazonaws.com"
     ]
   },
   "hitlRequired": ["write", "delete"],

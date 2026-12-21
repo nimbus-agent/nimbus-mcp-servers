@@ -42,11 +42,12 @@ them, which [`NOTICE`](./NOTICE) states exactly. Nothing below changes that spli
   cost-allocation tags), never infrastructure. One platform per release, in the order of the
   [design](./docs/superpowers/specs/2026-12-20-cost-connectors-design.md); sync and indexing stay in
   the gateway, and a step's writes ship before the owner's gateway write rulings.
-  - [x] **Step 0, the shared cost kit.** *Built; ships in the next release.* `shared/cost-kit.ts`
+  - [x] **Step 0, the shared cost kit.** *Shipped in 0.27.0.* `shared/cost-kit.ts`
     defines the cost row and the recommendation; `vantage`, `kubecost` and `opencost` return them
     (a breaking change to their output; the gateway's mappers move with its pin bump).
-  - [ ] Step 1, AWS (on `aws`): Cost Explorer, budgets, anomalies, Cost Optimization Hub; budget,
-    anomaly-monitor and cost-allocation-tag writes.
+  - [x] **Step 1, AWS (on `aws`).** *Built; ships in the next release.* Cost Explorer, budgets,
+    anomalies, Cost Optimization Hub and cost-allocation tags as eight reads; budget, anomaly-monitor,
+    anomaly-subscription and cost-allocation-tag writes (ten), behind consent.
   - [ ] Step 2, Azure (on `azure`): Cost Management, budgets, Advisor; budget and recommendation writes.
   - [ ] Step 3, GCP (on `gcp`): budgets, Recommender, the billing export; budget and recommendation
     writes.

@@ -32,6 +32,7 @@ connector re-sets the four below to their trimmed values when they are set and n
 | `AWS_DEFAULT_REGION` | no | Passed through to the `aws` CLI. |
 | `AWS_PROFILE` | no | Passed through to the `aws` CLI. |
 | `NIMBUS_MCP_AWS_WRITE_SCOPE` | standalone writes only | The write allow-list; see [The writes](#the-writes). Unset means no write is authorised. |
+| `AWS_ACCOUNT_ID` | no | The 12-digit account the budget tools name. Unset, it is read once from `aws sts get-caller-identity`. |
 
 The reads run `aws <service> <subcommand> ... --output json`. A non-zero exit is reported as
 `aws exited <code>:` followed by the first 500 characters of stderr. Every argument value a caller supplies is checked by the
@@ -76,7 +77,8 @@ invocation's side effects cannot be undone, and records the `functionName` as it
 other three declare `recoverable: true` and capture none. Standalone, each needs owner consent and a target allowed by
 `NIMBUS_MCP_AWS_WRITE_SCOPE`, a comma-separated list of `kind:value` terms matched exactly (no prefix
 match; an empty or unset scope allows nothing, and an unknown kind fails at startup). The kinds are
-`cluster`, `function` and `instance`.
+`cluster`, `function`, `instance`, and for [the cost tools](#the-cost-tools) `budget`,
+`anomaly-monitor`, `anomaly-subscription` and `cost-allocation-tag`.
 
 | Write | Changes | Scope term |
 | --- | --- | --- |
@@ -87,6 +89,61 @@ match; an empty or unset scope allows nothing, and an unknown kind fails at star
 
 The scope value is compared with the argument exactly as given: a function by the same name or ARN
 spelling, and `instanceIds` as the one string passed.
+
+### The cost tools
+
+Cost Explorer, Budgets, cost anomaly detection and Cost Optimization Hub, as eight reads and ten
+writes. Spend comes back as the shared cost row and recommendations as the shared recommendation
+(`shared/cost-kit.ts`), so an agent reads AWS spend the way it reads Vantage or Kubecost; a budget
+comes back as the kit's budget shape. Each list returns `{items, nextCursor, skipped}`: pass
+`nextCursor` back as `cursor` for the next page, and `skipped` counts vendor records too malformed to
+return.
+
+- Cost Explorer and Cost Optimization Hub are reached through `us-east-1` whatever the configured
+  region, since that is where AWS serves them; their answers cover every region.
+- **Cost Explorer charges for its API**: $0.01 per request, each page a request. `aws_cost_list` and
+  the anomaly, monitor, subscription and cost-allocation-tag tools are Cost Explorer calls.
+- Cost Optimization Hub answers only for an account that has opted in; otherwise
+  `aws_cost_recommendation_list` says so rather than returning an empty list.
+- A window is `sinceMs` / `untilMs` (epoch milliseconds), 30 days back by default; `aws_cost_list`
+  takes up to 400 days and `aws_cost_anomaly_list` up to 90.
+- Every structured value the CLI needs (a filter, a group-by, a budget, a monitor, a subscription, a
+  tag list) is written to a private temporary directory and passed as a `file://` document, never
+  built into an argument; the directory is removed however the call ends.
+
+| Tool | Purpose |
+| --- | --- |
+| `aws_cost_list` | Spend over a window (`granularity` DAILY or MONTHLY, `metric`, up to two `groupBy` of a dimension, a tag key or a cost category, optional `services`): one cost row per period and group. A usage metric has no currency. |
+| `aws_cost_anomaly_list` | The anomalies detected in a window (90 days at most), optionally for one `monitorArn` or by `feedback`. |
+| `aws_cost_anomaly_monitor_list` | The anomaly monitors. |
+| `aws_cost_anomaly_subscription_list` | The alert subscriptions, optionally for one `monitorArn`. |
+| `aws_cost_recommendation_list` | Cost Optimization Hub recommendations, filtered by `actionTypes`, `resourceTypes`, `regions` or `accountIds`; the saving is monthly. |
+| `aws_cost_allocation_tag_list` | The cost-allocation tag keys, by `status` and `type`. |
+| `aws_budget_list` | The account's budgets, each with its limit and actual and forecast spend. |
+| `aws_budget_get` | One budget by `name`; `budget not found` when there is none. |
+
+| Write | Changes | Scope term |
+| --- | --- | --- |
+| `aws_budget_create` | A COST budget of `amount` in `currency` (required; never assumed) per `timeUnit`, with up to 5 alerts emailed at a percentage of the limit. | `budget:<name>` |
+| `aws_budget_update` | The `amount` or `timeUnit` of a budget. The budget is read and sent back whole, since AWS replaces it; one with planned limits per period cannot have its amount set here. | `budget:<name>` |
+| `aws_budget_delete` | Deletes the budget with its alerts. Not recoverable; the budget is recorded first. | `budget:<name>` |
+| `aws_cost_anomaly_monitor_create` | An AWS-managed monitor over a dimension (a tag or cost-category one names its `key`), or a custom one over up to 10 linked accounts. Returns `monitorArn`. | `anomaly-monitor:<name>` |
+| `aws_cost_anomaly_monitor_update` | Renames a monitor, all AWS lets change. | `anomaly-monitor:<monitorArn>` |
+| `aws_cost_anomaly_monitor_delete` | Deletes a monitor. Not recoverable: a new one starts learning again. | `anomaly-monitor:<monitorArn>` |
+| `aws_cost_anomaly_subscription_create` | Alerts on monitors at an absolute or percentage impact: IMMEDIATE to an SNS topic, DAILY or WEEKLY to email. Returns `subscriptionArn`. | `anomaly-subscription:<name>` |
+| `aws_cost_anomaly_subscription_update` | Changes only the fields given, checked against the current subscription. | `anomaly-subscription:<subscriptionArn>` |
+| `aws_cost_anomaly_subscription_delete` | Deletes a subscription. Not recoverable. | `anomaly-subscription:<subscriptionArn>` |
+| `aws_cost_allocation_tag_update` | Activates or deactivates up to 20 tag keys. Shows in cost data from AWS's next refresh, up to 24 hours later, and never for past costs. | `cost-allocation-tag:<key>`, every key in the call |
+
+A monitor or subscription does not have an ARN until it exists, so its create is scoped by the name
+it is given, and every later change by the ARN the create returned: allowing one does not allow the
+other. The budget tools name the account by `AWS_ACCOUNT_ID`, or by the account the credentials
+belong to.
+
+**Unverified against a live account.** The reply shapes these tools read are taken from AWS's API
+reference and CLI documentation, not recorded from a real account; a field AWS spells or nests
+differently in practice turns into a skipped record or an `unexpected reply` error, not a wrong
+number.
 
 ## See also
 
