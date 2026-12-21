@@ -263,3 +263,29 @@ describe("the budget writes standalone", () => {
     expect(apiCalls(http).map((c) => c.method)).toEqual(["GET", "DELETE"]);
   });
 });
+
+describe("final review fixes", () => {
+  test("I2: a 400 FAILED_PRECONDITION on a budget PATCH reads as changed since it was read", async () => {
+    google((req) =>
+      req.method === "GET"
+        ? JSON.stringify(DOC_BUDGET)
+        : {
+            status: 400,
+            body: '{"error":{"code":400,"status":"FAILED_PRECONDITION","message":"etag mismatch"}}',
+          },
+    );
+    expect(await call("gcp_budget_update", { budget: BUDGET, displayName: "New" })).toContain(
+      "the budget changed since it was read",
+    );
+  });
+
+  test("I4: a budget read back without an etag is not updated", async () => {
+    const http = google((req) =>
+      req.method === "GET" ? JSON.stringify({ ...DOC_BUDGET, etag: undefined }) : "{}",
+    );
+    expect(await call("gcp_budget_update", { budget: BUDGET, displayName: "New" })).toContain(
+      "etag",
+    );
+    expect(apiCalls(http).map((c) => c.method)).toEqual(["GET"]);
+  });
+});

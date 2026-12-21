@@ -158,3 +158,27 @@ describe("gcp path schemas", () => {
     expect(encodedName("projects/a b/x")).toBe("projects/a%20b/x");
   });
 });
+
+describe("final review fixes", () => {
+  test("C1: a recommendation or parent named by project number, as Recommender names them, is accepted", () => {
+    const num =
+      "projects/123456789012/locations/us-central1-a/recommenders/google.compute.instance.IdleResourceRecommender/recommendations/rec-9";
+    expect(refusal(recommendationName, num)).toBe("");
+    expect(parseRecommendationName(num)).toMatchObject({
+      accountId: "123456789012",
+      parent: "projects/123456789012",
+    });
+    expect(refusal(recommenderParent, "projects/123456789012")).toBe("");
+  });
+
+  test("I1: a parent is the whole value: no suffix, no prefix", () => {
+    for (const bad of [
+      "projects/my-project/locations/global/recommenders/x/recommendations/y",
+      "projects/my-project%2Fz",
+      "zzz/anything/billingAccounts/012345-012345-012345",
+      "billingAccounts/012345-012345-012345/x",
+    ]) {
+      expect(refusal(recommenderParent, bad)).not.toBe("");
+    }
+  });
+});

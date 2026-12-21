@@ -122,6 +122,16 @@ function bytesCeiling(): number {
   return n;
 }
 
+/**
+ * An etag that no longer matches: a 409 (ABORTED) or a 412, or a 400 FAILED_PRECONDITION, which is
+ * how Google's JSON APIs send FAILED_PRECONDITION.
+ */
+const isConflict = (e: unknown): e is GoogleApiError =>
+  e instanceof GoogleApiError &&
+  (e.status === 409 ||
+    e.status === 412 ||
+    (e.status === 400 && e.reason === "FAILED_PRECONDITION"));
+
 const isBytesRefusal = (e: unknown): boolean =>
   e instanceof GoogleApiError &&
   e.status === 400 &&
@@ -466,7 +476,7 @@ export function registerGcpCostTools(
           body,
         );
       } catch (e) {
-        if (e instanceof GoogleApiError && (e.status === 409 || e.status === 412)) {
+        if (isConflict(e)) {
           throw new Error(`the budget changed since it was read; read it again (${e.message})`);
         }
         return googleFailure(e);
@@ -575,7 +585,7 @@ export function registerGcpCostTools(
           )
         ).body;
       } catch (e) {
-        if (e instanceof GoogleApiError && (e.status === 409 || e.status === 412)) {
+        if (isConflict(e)) {
           throw new Error(
             `the recommendation changed since it was read; read it again (${e.message})`,
           );

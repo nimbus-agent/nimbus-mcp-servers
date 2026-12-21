@@ -336,6 +336,8 @@ function checkedUrl(service: GoogleService, path: string): URL {
     path.includes("//") ||
     path.includes("?") ||
     path.includes("#") ||
+    // An encoded dot segment (%2e%2e) is resolved by the URL parser; no tool path holds a %.
+    path.includes("%") ||
     segments.some((s) => s === "." || s === "..")
   ) {
     throw new Error(`Google ${service} request path is not one of its own: ${path.slice(0, 80)}`);

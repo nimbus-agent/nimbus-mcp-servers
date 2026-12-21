@@ -150,7 +150,7 @@ delete and the marks record the object's state before they change it.
 | --- | --- |
 | `gcp_budget_create` | `billing-account:<id>`, for example `billing-account:01A2B3-C4D5E6-F7A8B9` |
 | `gcp_budget_update`, `_delete` | `budget:<the budget's full name>` |
-| `gcp_recommendation_mark_*` | `recommendation:<the recommendation's full name>` |
+| `gcp_recommendation_mark_*` | `recommendation:<the recommendation's full name>`, as the list returns it: Recommender names the project by its number, `projects/123456789012/...` |
 
 Standalone, a write with a fractional number in its arguments (an `amount` of `1500.25`, a
 threshold of `87.5`) currently fails before anything is sent, in the consent layer's request
@@ -161,8 +161,9 @@ digest; a whole number works. Through the gateway it works.
 - The key file's field names and the `authorized_user` refresh grant, and the
   `credential.access_token` and `token_expiry` fields of `gcloud config config-helper`.
 - The billing account id form `XXXXXX-XXXXXX-XXXXXX` (hexadecimal, either case).
-- An etag mismatch is read as "changed since it was read" on either a 409 (`ABORTED`) or a 412
-  (`FAILED_PRECONDITION`).
+- An etag mismatch is read as "changed since it was read" on a 409 (`ABORTED`), a 412, or a 400
+  whose status is `FAILED_PRECONDITION`. A budget or recommendation read back without an etag is
+  not changed.
 - The refusal of an over-cap query is recognised by the reason `bytesBilledLimitExceeded`, or a 400
   whose message says "bytes billed".
 - The export table's partitioning is read from `tables.get`, never assumed.

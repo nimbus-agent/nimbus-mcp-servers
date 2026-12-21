@@ -255,6 +255,9 @@ export function budgetPatch(
     mask.push("notificationsRule.monitoringNotificationChannels");
   }
   const etag = etagOf(current);
-  if (etag !== null) body["etag"] = etag;
+  // Without an etag the PATCH would overwrite a change made in between, which the tool promises not to.
+  if (etag === null)
+    throw new Error("the budget came back without an etag, so it cannot be updated safely");
+  body["etag"] = etag;
   return { body, updateMask: mask.join(",") };
 }

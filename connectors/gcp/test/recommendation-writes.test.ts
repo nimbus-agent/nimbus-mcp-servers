@@ -128,3 +128,19 @@ describe("the marks standalone", () => {
     expect(ok.answer).toEqual({ ok: true, recommendation: REC_NAME, state: "DISMISSED" });
   });
 });
+
+describe("final review fixes", () => {
+  test("I2: a 400 FAILED_PRECONDITION on a mark reads as changed since it was read", async () => {
+    google((req) =>
+      req.method === "GET"
+        ? inState("ACTIVE")
+        : {
+            status: 400,
+            body: '{"error":{"code":400,"status":"FAILED_PRECONDITION","message":"etag mismatch"}}',
+          },
+    );
+    expect(await call("gcp_recommendation_mark_claimed", { recommendation: REC_NAME })).toContain(
+      "the recommendation changed since it was read",
+    );
+  });
+});

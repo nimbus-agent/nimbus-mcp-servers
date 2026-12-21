@@ -38,7 +38,10 @@ export const BILLING_ACCOUNT_RECOMMENDER =
 
 const COST_SET: ReadonlySet<string> = new Set(COST_RECOMMENDERS);
 
-const anchored = (body: string): RegExp => new RegExp(`^${body}$`);
+/** The whole value, alternation included: `^a|b$` would anchor only one end of each branch. */
+const anchored = (body: string): RegExp => new RegExp(`^(?:${body})$`);
+/** Recommender names a project by its NUMBER in the names it returns; a caller may use the id. */
+const PROJECT_OR_NUMBER = `${PROJECT}|[0-9]{1,20}`;
 
 export const billingAccountId = z
   .string()
@@ -72,7 +75,7 @@ export const budgetResourceName = z
   );
 
 const PROJECT_REC = anchored(
-  `projects/(${PROJECT})/locations/(${LOCATION})/recommenders/([A-Za-z0-9.]{1,128})/recommendations/[A-Za-z0-9_-]{1,256}`,
+  `projects/(${PROJECT_OR_NUMBER})/locations/(${LOCATION})/recommenders/([A-Za-z0-9.]{1,128})/recommendations/[A-Za-z0-9_-]{1,256}`,
 );
 const ACCOUNT_REC = anchored(
   `billingAccounts/(${ACCOUNT})/locations/(${LOCATION})/recommenders/([A-Za-z0-9.]{1,128})/recommendations/[A-Za-z0-9_-]{1,256}`,
@@ -124,7 +127,7 @@ export function parseRecommendationName(name: string): {
 export const recommenderParent = z
   .string()
   .regex(
-    anchored(`projects/${PROJECT}|billingAccounts/${ACCOUNT}`),
+    anchored(`projects/(?:${PROJECT_OR_NUMBER})|billingAccounts/${ACCOUNT}`),
     "not a recommender parent (projects/<id> or billingAccounts/<id>)",
   );
 

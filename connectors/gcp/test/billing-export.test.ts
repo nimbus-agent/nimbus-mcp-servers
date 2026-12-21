@@ -63,7 +63,7 @@ describe("exportSql", () => {
         exportSql(TABLE, { kind: "column", name: "export_day", type: "DATE" }, [], "Daily", "net")
           .sql,
       ),
-    ).toContain("WHERE `export_day` >= DATE_SUB(DATE(@start), INTERVAL 1 DAY) AND");
+    ).toContain("WHERE `export_day` >= DATE_SUB(CAST(@start AS DATE), INTERVAL 1 DAY) AND");
     expect(
       flat(
         exportSql(
@@ -199,5 +199,16 @@ describe("the cursor", () => {
     ]) {
       expect(() => decodeCursor(bad)).toThrow("cursor");
     }
+  });
+});
+
+describe("final review fixes", () => {
+  test("I3: a DATE partition column is compared with the start cast to DATE, not DATE(STRING)", () => {
+    const s = flat(
+      exportSql(TABLE, { kind: "column", name: "export_day", type: "DATE" }, [], "Daily", "net")
+        .sql,
+    );
+    expect(s).toContain("WHERE `export_day` >= DATE_SUB(CAST(@start AS DATE), INTERVAL 1 DAY) AND");
+    expect(s).not.toContain("DATE(@start)");
   });
 });

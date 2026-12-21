@@ -139,3 +139,30 @@ describe("recommendation read tools", () => {
     ).toBe(`no recommendation ${REC_NAME}`);
   });
 });
+
+describe("final review fixes", () => {
+  test("C1: a listed recommendation named by project number maps, and can be read and marked", async () => {
+    const num =
+      "projects/123456789012/locations/us-central1-a/recommenders/google.compute.instance.IdleResourceRecommender/recommendations/rec-9";
+    expect(toRecommendation({ ...DOC_REC, name: num })).toMatchObject({
+      accountId: "123456789012",
+      service: IDLE,
+    });
+    const http = google((req) =>
+      req.method === "GET"
+        ? JSON.stringify({ ...DOC_REC, name: num })
+        : JSON.stringify({ ...DOC_REC, name: num, stateInfo: { state: "CLAIMED" } }),
+    );
+    expect(
+      JSON.parse(await text(() => tools().call("gcp_recommendation_get", { recommendation: num }))),
+    ).toMatchObject({
+      id: num,
+    });
+    expect(
+      JSON.parse(
+        await text(() => tools().call("gcp_recommendation_mark_claimed", { recommendation: num })),
+      ),
+    ).toEqual({ ok: true, recommendation: num, state: "CLAIMED" });
+    expect(apiCalls(http).map((c) => c.method)).toEqual(["GET", "GET", "POST"]);
+  });
+});

@@ -390,3 +390,14 @@ describe("Google requests", () => {
     );
   });
 });
+
+describe("final review fixes", () => {
+  test("I1: a percent-encoded dot segment never reaches the network", async () => {
+    const f = fakeFetch([]);
+    const call = googleClient({ fetch: f.fetch, env: () => ({}), gcloudToken: async () => ({}) });
+    for (const path of ["/v1/projects/a/%2e%2e/%2E%2e/organizations/1", "/v1/a%2Fb"]) {
+      expect((await caught(call("recommender", "GET", path, {}))).message).toContain("path");
+    }
+    expect(f.calls).toHaveLength(0);
+  });
+});

@@ -90,7 +90,7 @@ function partitionClause(p: Partition): string {
       return "_PARTITIONTIME >= TIMESTAMP_SUB(TIMESTAMP(@start), INTERVAL 1 DAY) AND ";
     case "column":
       return p.type === "DATE"
-        ? `\`${p.name}\` >= DATE_SUB(DATE(@start), INTERVAL 1 DAY) AND `
+        ? `\`${p.name}\` >= DATE_SUB(CAST(@start AS DATE), INTERVAL 1 DAY) AND `
         : `\`${p.name}\` >= TIMESTAMP_SUB(TIMESTAMP(@start), INTERVAL 1 DAY) AND `;
     case "none":
       return "";
