@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.1](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.30.0...connectors-v0.30.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **cost:** register the azure and gcp cost writes in a shape the gateway's write scan reads ([#167](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/167)) ([18066fe](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/18066fed81f7cafbe0fbe67fb1426e89332c2042))
+
 ## [0.30.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.29.0...connectors-v0.30.0) (2026-12-21)
 
 
