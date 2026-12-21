@@ -168,3 +168,68 @@ describe("the budget documents", () => {
     ).toThrow("planned limits");
   });
 });
+
+describe("updatedBudgetDocument sends only what update-budget accepts", () => {
+  const BASE = {
+    BudgetName: "b",
+    BudgetType: "COST",
+    TimeUnit: "MONTHLY",
+    TimePeriod: { Start: 1_767_225_600, End: 3_706_473_600 },
+    BudgetLimit: { Amount: "100", Unit: "USD" },
+  };
+
+  it("a planned budget (describe-budget returns BudgetLimit beside it) refuses an amount or a timeUnit", () => {
+    const planned = {
+      ...BASE,
+      PlannedBudgetLimits: { "1767225600": { Amount: "100", Unit: "USD" } },
+    };
+    expect(() => updatedBudgetDocument(planned, { amount: 5 })).toThrow("planned limits");
+    expect(() => updatedBudgetDocument(planned, { timeUnit: "ANNUALLY" })).toThrow(
+      "planned limits",
+    );
+  });
+
+  it("FilterExpression and Metrics win over CostFilters and CostTypes; never both sets", () => {
+    const out = updatedBudgetDocument(
+      {
+        ...BASE,
+        FilterExpression: { Dimensions: { Key: "SERVICE", Values: ["Amazon EC2"] } },
+        Metrics: ["UnblendedCost"],
+        CostFilters: {},
+        CostTypes: { IncludeTax: true },
+      },
+      { amount: 5 },
+    );
+    expect(out["FilterExpression"]).toBeDefined();
+    expect(out["Metrics"]).toEqual(["UnblendedCost"]);
+    expect(out).not.toHaveProperty("CostFilters");
+    expect(out).not.toHaveProperty("CostTypes");
+  });
+
+  it("an empty CostFilters is dropped; CostTypes is kept", () => {
+    const out = updatedBudgetDocument(
+      { ...BASE, CostFilters: {}, CostTypes: { IncludeTax: true } },
+      { amount: 5 },
+    );
+    expect(out).not.toHaveProperty("CostFilters");
+    expect(out["CostTypes"]).toEqual({ IncludeTax: true });
+  });
+
+  it("BudgetLimitDimensions and SpendAttributions are kept, since the update replaces the budget", () => {
+    const out = updatedBudgetDocument(
+      { ...BASE, BudgetLimitDimensions: { x: 1 }, SpendAttributions: [{ y: 2 }] },
+      { amount: 5 },
+    );
+    expect(out["BudgetLimitDimensions"]).toEqual({ x: 1 });
+    expect(out["SpendAttributions"]).toEqual([{ y: 2 }]);
+  });
+
+  it("an auto-adjusting budget refuses a new amount, which AWS computes", () => {
+    expect(() =>
+      updatedBudgetDocument(
+        { ...BASE, AutoAdjustData: { AutoAdjustType: "HISTORICAL" } },
+        { amount: 5 },
+      ),
+    ).toThrow("adjusts its own amount");
+  });
+});

@@ -140,6 +140,8 @@ const BUDGET_INPUT_FIELDS = [
   "TimePeriod",
   "BudgetLimit",
   "PlannedBudgetLimits",
+  "BudgetLimitDimensions",
+  "SpendAttributions",
   "CostFilters",
   "CostTypes",
   "FilterExpression",
@@ -160,9 +162,27 @@ export function updatedBudgetDocument(
   for (const key of BUDGET_INPUT_FIELDS) {
     if (current[key] !== undefined && current[key] !== null) out[key] = current[key];
   }
+  // update-budget takes one limit and one filter set. describe-budget returns the current period's
+  // BudgetLimit beside PlannedBudgetLimits, and may return an empty CostFilters beside a
+  // FilterExpression.
+  if (out["PlannedBudgetLimits"] !== undefined) {
+    if (change.amount !== undefined || change.timeUnit !== undefined) {
+      throw new Error(
+        "this budget has planned limits per period; its amount and timeUnit cannot be set here",
+      );
+    }
+    delete out["BudgetLimit"];
+  }
+  if (out["FilterExpression"] !== undefined || out["Metrics"] !== undefined) {
+    delete out["CostFilters"];
+    delete out["CostTypes"];
+  } else if (isRecord(out["CostFilters"]) && Object.keys(out["CostFilters"]).length === 0) {
+    delete out["CostFilters"];
+  }
   if (change.amount !== undefined) {
-    if (out["PlannedBudgetLimits"] !== undefined) {
-      throw new Error("this budget has planned limits per period; its amount cannot be set here");
+    const auto = out["AutoAdjustData"];
+    if (isRecord(auto) && auto["AutoAdjustType"] !== undefined) {
+      throw new Error("this budget adjusts its own amount from past or forecast spend");
     }
     const limit = isRecord(out["BudgetLimit"]) ? out["BudgetLimit"] : {};
     out["BudgetLimit"] = { ...limit, Amount: String(change.amount) };

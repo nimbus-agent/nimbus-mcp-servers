@@ -109,7 +109,11 @@ const limit = z.number().int().min(1).max(100).default(50);
 
 /** The CLI's own pagination for an auto-paginated list: one page of `max`, from `cursor`. */
 function pageArgs(max: number, cursor: string | undefined): string[] {
+  // --max-items alone makes the CLI fetch service pages until it has that many items, each a
+  // request (and each a billed one for Cost Explorer); --page-size asks for them in one.
   return [
+    "--page-size",
+    String(max),
     "--max-items",
     String(max),
     ...(cursor === undefined ? [] : ["--starting-token", cursor]),
@@ -300,7 +304,7 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
 
   reg(
     "aws_budget_get",
-    "One AWS budget by name, in the shape aws_budget_list returns; 'budget not found' when the account has none of that name. The before-state of aws_budget_update and aws_budget_delete.",
+    "One AWS budget by name, in the shape aws_budget_list returns; 'budget not found' when the account has none of that name.",
     z.object({ name: budgetName }),
     async (p) => {
       const budget = awsBudget(await describeBudget(p.name));
@@ -328,11 +332,9 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
         ...COST_REGION,
         "--date-interval",
         `StartDate=${cliDay(window.startMs ?? 0)},EndDate=${cliEndDay(window.endMs)}`,
-        "--max-items",
-        String(p.limit),
         ...(p.monitorArn === undefined ? [] : ["--monitor-arn", p.monitorArn]),
         ...(p.feedback === undefined ? [] : ["--feedback", p.feedback]),
-        ...(p.cursor === undefined ? [] : ["--starting-token", p.cursor]),
+        ...pageArgs(p.limit, p.cursor),
       ]);
       return jsonResult(cliPage(reply, "Anomalies", ceAnomaly, "ce get-anomalies"));
     },
@@ -373,9 +375,8 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
             "ce",
             "get-anomaly-subscriptions",
             ...COST_REGION,
-            ...pageArgs(p.limit, undefined),
             ...(p.monitorArn === undefined ? [] : ["--monitor-arn", p.monitorArn]),
-            ...(p.cursor === undefined ? [] : ["--starting-token", p.cursor]),
+            ...pageArgs(p.limit, p.cursor),
           ]),
           "AnomalySubscriptions",
           ceSubscription,
@@ -655,7 +656,7 @@ export function registerAwsCostTools(deps: AwsCostToolDeps): void {
         subscriberProblem(p.frequency, p.emails, p.snsTopicArn) ??
         refusalOf(() => subscriptionDocument(p)),
     },
-    "Subscribe to a Cost Explorer anomaly monitor's alerts: IMMEDIATE alerts go to an SNS topic (snsTopicArn), DAILY and WEEKLY summaries to up to 10 emails. An alert fires when the anomaly's total impact is at least thresholdAbsolute (in the account's currency) and/or thresholdPercent of the expected spend; give at least one. Returns {ok, subscriptionArn}; the write scope names a new subscription by its name, and later changes by this ARN. Undone by aws_cost_anomaly_subscription_delete.",
+    "Subscribe to a Cost Explorer anomaly monitor's alerts: IMMEDIATE alerts go to an SNS topic (snsTopicArn), DAILY and WEEKLY summaries to up to 10 emails. An alert fires when the anomaly's total impact is at least thresholdAbsolute (in the account's currency), or at least thresholdPercent of the expected spend; give one, or both and both must be met. Returns {ok, subscriptionArn}; the write scope names a new subscription by its name, and later changes by this ARN. Undone by aws_cost_anomaly_subscription_delete.",
     z.object({
       name: anomalyName,
       monitorArns: z.array(monitorArn).min(1).max(10),

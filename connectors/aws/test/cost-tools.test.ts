@@ -170,12 +170,14 @@ describe("the anomaly reads", () => {
       "us-east-1",
       "--date-interval",
       "StartDate=2026-12-01,EndDate=2026-12-03",
-      "--max-items",
-      "50",
       "--monitor-arn",
       "arn:aws:ce::123456789012:anomalymonitor/m-1",
       "--feedback",
       "NO",
+      "--page-size",
+      "50",
+      "--max-items",
+      "50",
       "--starting-token",
       "t1",
       "--output",
@@ -215,6 +217,8 @@ describe("the anomaly reads", () => {
         "get-anomaly-monitors",
         "--region",
         "us-east-1",
+        "--page-size",
+        "10",
         "--max-items",
         "10",
         "--output",
@@ -226,10 +230,12 @@ describe("the anomaly reads", () => {
         "get-anomaly-subscriptions",
         "--region",
         "us-east-1",
-        "--max-items",
-        "50",
         "--monitor-arn",
         "arn:aws:ce::123456789012:anomalymonitor/m-1",
+        "--page-size",
+        "50",
+        "--max-items",
+        "50",
         "--output",
         "json",
       ],
@@ -283,6 +289,8 @@ describe("the budget reads", () => {
         "describe-budgets",
         "--account-id",
         "123456789012",
+        "--page-size",
+        "20",
         "--max-items",
         "20",
         "--starting-token",
@@ -361,7 +369,7 @@ describe("Cost Optimization Hub and cost-allocation tags", () => {
       "--region",
       "us-east-1",
     ]);
-    expect(command.slice(5, 7)).toEqual(["--max-items", "5"]);
+    expect(command.slice(5, 9)).toEqual(["--page-size", "5", "--max-items", "5"]);
     expect(filter).toEqual({ actionTypes: ["Rightsize", "Stop"], accountIds: ["123456789012"] });
     expect(out).toMatchObject({
       items: [{ id: "r-1", saving: { amount: 3, period: "month", currency: "USD" } }],
@@ -407,6 +415,8 @@ describe("Cost Optimization Hub and cost-allocation tags", () => {
       "list-cost-allocation-tags",
       "--region",
       "us-east-1",
+      "--page-size",
+      "50",
       "--max-items",
       "50",
       "--status",
@@ -866,5 +876,31 @@ describe("aws_cost_allocation_tag_update", () => {
     );
     expect(run.answer).toMatchObject({ ok: false, error: expect.stringContaining("out of scope") });
     expect(stub.calls).toHaveLength(0);
+  });
+});
+
+describe("the review fixes", () => {
+  it.each([
+    ["aws_cost_anomaly_list", "Anomalies"],
+    ["aws_cost_anomaly_monitor_list", "AnomalyMonitors"],
+    ["aws_cost_anomaly_subscription_list", "AnomalySubscriptions"],
+    ["aws_cost_allocation_tag_list", "CostAllocationTags"],
+  ])("%s asks the CLI for one page of limit items, one billed request", async (tool, key) => {
+    const stub = cli({ stdout: JSON.stringify({ [key]: [] }) });
+    await tools.callJson(tool, { limit: 20 });
+    const argv = stub.calls[0]?.command ?? [];
+    expect(stub.calls).toHaveLength(1);
+    expect(argv[argv.indexOf("--page-size") + 1]).toBe("20");
+    expect(argv[argv.indexOf("--max-items") + 1]).toBe("20");
+  });
+
+  it("the subscription create says a threshold pair must both be met", () => {
+    const text = tools.get("aws_cost_anomaly_subscription_create").description ?? "";
+    expect(text).not.toContain("and/or");
+    expect(text).toContain("both");
+  });
+
+  it("aws_budget_get does not claim to be the writes' recorded before-state", () => {
+    expect(tools.get("aws_budget_get").description ?? "").not.toContain("before-state");
   });
 });
