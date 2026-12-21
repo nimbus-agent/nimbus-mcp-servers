@@ -76,7 +76,8 @@ credentials, but some — `github`, `slack` and `jira` among them — are still 
 quickstart. Until they are filled in, let the connector tell you: a tool called without its
 credential refuses before sending anything, with an error naming the variable to set
 (`GITHUB_PAT is not set`). Those that drive a CLI — `aws`, `azure`, `gcp`, `kubernetes`, `iac` —
-use that tool's own credentials and configuration instead.
+use that tool's own credentials and configuration instead; `azure`'s cost tools also take a service
+principal from `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET`.
 
 ## Documentation
 

@@ -45,10 +45,12 @@ them, which [`NOTICE`](./NOTICE) states exactly. Nothing below changes that spli
   - [x] **Step 0, the shared cost kit.** *Shipped in 0.27.0.* `shared/cost-kit.ts`
     defines the cost row and the recommendation; `vantage`, `kubecost` and `opencost` return them
     (a breaking change to their output; the gateway's mappers move with its pin bump).
-  - [x] **Step 1, AWS (on `aws`).** *Built; ships in the next release.* Cost Explorer, budgets,
+  - [x] **Step 1, AWS (on `aws`).** *Shipped in 0.28.0.* Cost Explorer, budgets,
     anomalies, Cost Optimization Hub and cost-allocation tags as eight reads; budget, anomaly-monitor,
     anomaly-subscription and cost-allocation-tag writes (ten), behind consent.
-  - [ ] Step 2, Azure (on `azure`): Cost Management, budgets, Advisor; budget and recommendation writes.
+  - [x] **Step 2, Azure (on `azure`).** *Built; ships in the next release.* Cost Management spend,
+    budgets and Advisor cost recommendations as five reads over the ARM REST API; budget and
+    recommendation-status writes (six), behind consent.
   - [ ] Step 3, GCP (on `gcp`): budgets, Recommender, the billing export; budget and recommendation
     writes.
   - [ ] Steps 4 and 5: Vantage and Kubecost writes (budgets, alerts, reports).
