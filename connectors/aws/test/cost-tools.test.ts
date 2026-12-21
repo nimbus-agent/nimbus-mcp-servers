@@ -1,0 +1,145 @@
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import {
+  type CapturedTools,
+  captureTools,
+  type SpawnStub,
+  stubSpawn,
+} from "../../../scripts/connector-tool-harness.ts";
+import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
+import { registerAwsTools } from "../src/tools.ts";
+
+let tools: CapturedTools;
+let spawn: SpawnStub | undefined;
+
+function cli(reply: Parameters<typeof stubSpawn>[0]): SpawnStub {
+  spawn?.restore();
+  spawn = stubSpawn(reply);
+  return spawn;
+}
+
+/** The scratch directories the cost tools leave in the temp dir: there must be none. */
+function scratchDirs(): string[] {
+  return readdirSync(tmpdir()).filter((n) => n.startsWith("nimbus-aws-cost-"));
+}
+
+/** The file a `file://` argument names, read while the CLI would be reading it. */
+function fileArg(command: readonly string[], flag: string): unknown {
+  const at = command.indexOf(flag);
+  const url = command[at + 1] ?? "";
+  expect(url.startsWith("file://")).toBe(true);
+  return JSON.parse(readFileSync(url.slice("file://".length), "utf8")) as unknown;
+}
+
+const DAY_MS = 86_400_000;
+const SINCE = Date.UTC(2026, 11, 1);
+const UNTIL = Date.UTC(2026, 11, 3);
+
+beforeEach(() => {
+  resetConnectorModeForTests();
+  setConnectorMode("gateway");
+  tools = captureTools(registerAwsTools);
+});
+
+afterEach(() => {
+  spawn?.restore();
+  spawn = undefined;
+  resetConnectorModeForTests();
+});
+
+describe("aws_cost_list", () => {
+  const REPLY = JSON.stringify({
+    ResultsByTime: [
+      {
+        TimePeriod: { Start: "2026-12-01", End: "2026-12-02" },
+        Total: {},
+        Groups: [
+          { Keys: ["Amazon EC2"], Metrics: { UnblendedCost: { Amount: "4", Unit: "USD" } } },
+        ],
+        Estimated: false,
+      },
+    ],
+    NextPageToken: "next-1",
+  });
+
+  it("sends one get-cost-and-usage to us-east-1, with the group-by and filter as files", async () => {
+    let groupBy: unknown;
+    let filter: unknown;
+    const stub = cli({
+      stdout: REPLY,
+      onSpawn: (c) => {
+        groupBy = fileArg(c, "--group-by");
+        filter = fileArg(c, "--filter");
+      },
+    });
+    const out = await tools.callJson("aws_cost_list", {
+      sinceMs: SINCE,
+      untilMs: UNTIL,
+      groupBy: [{ type: "DIMENSION", key: "SERVICE" }],
+      services: ["Amazon EC2"],
+    });
+    expect(stub.calls).toHaveLength(1);
+    const command = stub.calls[0]?.command ?? [];
+    expect(command.slice(0, 11)).toEqual([
+      "aws",
+      "ce",
+      "get-cost-and-usage",
+      "--region",
+      "us-east-1",
+      "--time-period",
+      "Start=2026-12-01,End=2026-12-03",
+      "--granularity",
+      "DAILY",
+      "--metrics",
+      "UnblendedCost",
+    ]);
+    expect(command.slice(-2)).toEqual(["--output", "json"]);
+    expect(groupBy).toEqual([{ Type: "DIMENSION", Key: "SERVICE" }]);
+    expect(filter).toEqual({
+      Dimensions: { Key: "SERVICE", Values: ["Amazon EC2"], MatchOptions: ["EQUALS"] },
+    });
+    expect(out).toMatchObject({
+      items: [
+        { date: "2026-12-01", amount: 4, groups: [{ name: "SERVICE", value: "Amazon EC2" }] },
+      ],
+      nextCursor: "next-1",
+      skipped: 0,
+    });
+    expect(scratchDirs()).toEqual([]);
+  });
+
+  it("never pages on its own: one request even when the reply has a next page", async () => {
+    const stub = cli({ stdout: REPLY });
+    await tools.callJson("aws_cost_list", { sinceMs: SINCE, untilMs: UNTIL, cursor: "next-0" });
+    expect(stub.calls).toHaveLength(1);
+    const command = stub.calls[0]?.command ?? [];
+    expect(command.slice(command.indexOf("--next-page-token"), -2)).toEqual([
+      "--next-page-token",
+      "next-0",
+    ]);
+    expect(command).not.toContain("--group-by");
+  });
+
+  it("refuses three group-bys, a reversed window and a window over 400 days, before any spawn", async () => {
+    const stub = cli({ stdout: REPLY });
+    const three = Array.from({ length: 3 }, () => ({ type: "DIMENSION", key: "SERVICE" }));
+    await expect(tools.call("aws_cost_list", { groupBy: three })).rejects.toThrow();
+    await expect(tools.call("aws_cost_list", { sinceMs: UNTIL, untilMs: SINCE })).rejects.toThrow(
+      "untilMs must be after sinceMs",
+    );
+    await expect(
+      tools.call("aws_cost_list", { sinceMs: UNTIL - 401 * DAY_MS, untilMs: UNTIL }),
+    ).rejects.toThrow("may not exceed 400 days");
+    expect(stub.calls).toHaveLength(0);
+  });
+
+  it("removes its scratch directory when the CLI fails", async () => {
+    cli({ exitCode: 254, stderr: "An error occurred (AccessDeniedException)" });
+    await expect(
+      tools.call("aws_cost_list", { services: ["Amazon EC2"], sinceMs: SINCE, untilMs: UNTIL }),
+    ).rejects.toThrow("AccessDeniedException");
+    expect(scratchDirs()).toEqual([]);
+    expect(existsSync(tmpdir())).toBe(true);
+  });
+});

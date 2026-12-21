@@ -11,6 +11,7 @@ import {
   mcpJsonResult as jsonResult,
 } from "../../../shared/mcp-tool-kit.ts";
 import { runCliCode, runCliJsonThrowing, runCliOkThrowing } from "../../../shared/run-cli-json.ts";
+import { registerAwsCostTools } from "./cost-tools.ts";
 
 function awsEnv(): Record<string, string | undefined> {
   const e = { ...process.env } as Record<string, string | undefined>;
@@ -313,7 +314,23 @@ export function registerAwsTools(
   const registerWriteTool = createWriteToolRegistrar(server, {
     connector: "aws",
     scopeEnv: "NIMBUS_MCP_AWS_WRITE_SCOPE",
-    scopeKinds: ["cluster", "function", "instance"],
+    scopeKinds: [
+      "cluster",
+      "function",
+      "instance",
+      "budget",
+      "anomaly-monitor",
+      "anomaly-subscription",
+      "cost-allocation-tag",
+    ],
+  });
+
+  registerAwsCostTools({
+    reg,
+    registerWriteTool,
+    run: (args) => awsJson([...args]),
+    runOk: (args) => runCliOkThrowing(["aws", ...args], awsEnv()),
+    now: () => Date.now(),
   });
 
   reg(
