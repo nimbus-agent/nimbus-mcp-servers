@@ -68,6 +68,27 @@ export interface Recommendation {
   readonly status: string | null;
 }
 
+/**
+ * One budget. Nothing in it is guessed: a limit or a spend that cannot be read is `null`, the limit's
+ * unit is kept as the vendor wrote it (a usage budget's unit is `GB` or `Hrs`), and `currency` is
+ * that unit only when it is three letters.
+ */
+export interface Budget {
+  readonly name: string;
+  /** The vendor's budget type, verbatim (COST, USAGE, ...). */
+  readonly type: string | null;
+  /** The vendor's period, verbatim (MONTHLY, QUARTERLY, ...). */
+  readonly period: string | null;
+  readonly limit: number | null;
+  readonly unit: string | null;
+  readonly currency: string | null;
+  readonly actualSpend: number | null;
+  readonly forecastedSpend: number | null;
+  /** `YYYY-MM-DD`, UTC. */
+  readonly startDate: string | null;
+  readonly endDate: string | null;
+}
+
 /** One page of a cost listing. `skipped` counts the vendor rows that could not be read. */
 export interface CostListPage<T> {
   readonly items: readonly T[];
@@ -111,6 +132,19 @@ export function textOrNull(value: unknown): string | null {
 /** Three letters as written, else null. */
 export function currencyOrNull(value: unknown): string | null {
   return typeof value === "string" && /^[A-Za-z]{3}$/.test(value) ? value : null;
+}
+
+/** `YYYY-MM-DD` of an instant, UTC: a window's first day as a vendor CLI takes it. */
+export function cliDay(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+/**
+ * The exclusive end day of a window that ends at `ms`: that day when `ms` is UTC midnight, else the
+ * next day, so the day `ms` falls in is inside the window.
+ */
+export function cliEndDay(ms: number): string {
+  return cliDay(Math.ceil(ms / DAY_MS) * DAY_MS);
 }
 
 export interface CostWindowOptions {
