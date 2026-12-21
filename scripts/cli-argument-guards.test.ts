@@ -230,6 +230,18 @@ const SWEEP_SEED: Record<string, unknown> = {
   diffSha256: "a".repeat(64),
   changeSetId:
     "arn:aws:cloudformation:us-east-1:123456789012:changeSet/nimbus-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-0123456789ab/11111111-2222-3333-4444-555555555555",
+  // aws cost tools: a currency code, ARNs of a set form, a tag monitor (its key is then swept),
+  // and the fields a write needs to have anything to change.
+  currency: "USD",
+  amount: 1,
+  monitorArn: "arn:aws:ce::123456789012:anomalymonitor/m-1",
+  // A different ARN from monitorArn's, so argv names the field that put it there.
+  monitorArns: ["arn:aws:ce::123456789012:anomalymonitor/m-2"],
+  subscriptionArn: "arn:aws:ce::123456789012:anomalysubscription/s-1",
+  dimension: "TAG",
+  emails: ["ops@example.com"],
+  thresholdAbsolute: 1,
+  tags: [{ key: "team", status: "Active" }],
 };
 
 /**
@@ -246,6 +258,25 @@ const SWEEP_REPLY = JSON.stringify({
   // iac_cloudformation_changeset_get refuses a change set of another stack: this one is of the
   // stack the sweep names (`nimbus-sweep-<field>`, see sweepArgs).
   StackName: "nimbus-sweep-stackName",
+  // aws cost tools: the account sts names, a budget, a monitor and a subscription to read back,
+  // and the ARNs a create returns.
+  Account: "123456789012",
+  Budgets: [],
+  Anomalies: [],
+  CostAllocationTags: [],
+  ResultsByTime: [],
+  items: [],
+  Budget: { BudgetName: "x", BudgetType: "COST", TimeUnit: "MONTHLY" },
+  AnomalyMonitors: [{ MonitorArn: "arn:aws:ce::123456789012:anomalymonitor/m-1" }],
+  AnomalySubscriptions: [
+    {
+      SubscriptionArn: "arn:aws:ce::123456789012:anomalysubscription/s-1",
+      Frequency: "DAILY",
+      Subscribers: [],
+    },
+  ],
+  MonitorArn: "arn:aws:ce::123456789012:anomalymonitor/m-1",
+  SubscriptionArn: "arn:aws:ce::123456789012:anomalysubscription/s-1",
 });
 
 /**

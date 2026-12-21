@@ -177,7 +177,22 @@ const ARG_OVERRIDES = new Map<string, Record<string, unknown>>([
   // Slack's modal `view` must be an object whose `type` is "modal"; no generic object satisfies that.
   ["slack", { view: { type: "modal" } }],
   // An EC2 instance id is `i-` and hex digits.
-  ["aws", { instanceId: "i-0123456789abcdef0" }],
+  [
+    "aws",
+    {
+      instanceId: "i-0123456789abcdef0",
+      // The cost tools: a currency, ARNs of a set form, and a write with something to change.
+      currency: "USD",
+      amount: 1,
+      monitorArn: "arn:aws:ce::123456789012:anomalymonitor/m-1",
+      monitorArns: ["arn:aws:ce::123456789012:anomalymonitor/m-1"],
+      subscriptionArn: "arn:aws:ce::123456789012:anomalysubscription/s-1",
+      dimension: "SERVICE",
+      emails: ["ops@example.com"],
+      thresholdAbsolute: 1,
+      tags: [{ key: "team", status: "Active" }],
+    },
+  ],
   // kubernetes: the plan and diff hashes are 64 lower-case hex digits.
   ["kubernetes", { planSha256: "a".repeat(64), diffSha256: "a".repeat(64) }],
   // iac: a saved plan's hash is 64 lower-case hex digits and a change set is named by its ARN.
