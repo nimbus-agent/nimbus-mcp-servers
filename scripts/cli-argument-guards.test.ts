@@ -482,81 +482,89 @@ describe("caller-supplied CLI arguments", () => {
     }
   });
 
+  // aws, sweeping every argument of every tool, took 2.3 s to 5.9 s on the Windows runner, so
+  // Bun's 5 s default failed it by runner speed alone.
+  const SWEEP_TIMEOUT_MS = 30_000;
   for (const id of ids) {
-    test(`${id}: no tool hands its CLI an unchecked value`, async () => {
-      resetConnectorModeForTests();
-      setConnectorMode("gateway");
-      try {
-        const tools = captureTools(await registrarOf(id));
-        const violations: string[] = [];
-        const allowedUsed = new Set<(typeof ALLOWED)[number]>();
-        for (const name of tools.names()) {
-          const args = sweepArgs(name, tools.get(name).schema as ParsableSchema);
-          const bound = BOUND_TO_STATE.get(name);
-          if (bound !== undefined) {
-            // A mapped field the tool no longer has would quietly stop being swept as bound.
-            for (const field of Object.keys(bound)) {
-              if (!(field in args)) violations.push(`stale BOUND_TO_STATE field: ${name}.${field}`);
+    test(
+      `${id}: no tool hands its CLI an unchecked value`,
+      async () => {
+        resetConnectorModeForTests();
+        setConnectorMode("gateway");
+        try {
+          const tools = captureTools(await registrarOf(id));
+          const violations: string[] = [];
+          const allowedUsed = new Set<(typeof ALLOWED)[number]>();
+          for (const name of tools.names()) {
+            const args = sweepArgs(name, tools.get(name).schema as ParsableSchema);
+            const bound = BOUND_TO_STATE.get(name);
+            if (bound !== undefined) {
+              // A mapped field the tool no longer has would quietly stop being swept as bound.
+              for (const field of Object.keys(bound)) {
+                if (!(field in args))
+                  violations.push(`stale BOUND_TO_STATE field: ${name}.${field}`);
+              }
+              for (const [field, value] of Object.entries(args)) {
+                if (typeof value === "string") {
+                  const cli = bound[field];
+                  violations.push(
+                    ...(await fieldViolations(
+                      tools,
+                      name,
+                      args,
+                      field,
+                      cli === undefined ? [] : [cli],
+                      allowedUsed,
+                    )),
+                  );
+                }
+              }
+              continue;
+            }
+            if (HTTPS_ONLY.has(name)) {
+              const ordinary = await run(tools, name, args);
+              for (const [field, value] of Object.entries(args)) {
+                if (typeof value !== "string") continue;
+                const reached = clisCarrying(ordinary.argv, value);
+                if (reached.length > 0) {
+                  violations.push(
+                    `${name}.${field}: reached ${reached.join(", ")}, so it is not HTTPS-only`,
+                  );
+                }
+                violations.push(
+                  ...(await fieldViolations(tools, name, args, field, [], allowedUsed)),
+                );
+              }
+              continue;
+            }
+            const baseline = await run(tools, name, args);
+            if (baseline.refused || baseline.argv.length === 0) {
+              violations.push(`${name}: ordinary arguments did not reach a CLI`);
+              continue;
             }
             for (const [field, value] of Object.entries(args)) {
               if (typeof value === "string") {
-                const cli = bound[field];
+                const clis = clisCarrying(baseline.argv, value);
                 violations.push(
-                  ...(await fieldViolations(
-                    tools,
-                    name,
-                    args,
-                    field,
-                    cli === undefined ? [] : [cli],
-                    allowedUsed,
-                  )),
+                  ...(await fieldViolations(tools, name, args, field, clis, allowedUsed)),
                 );
               }
             }
-            continue;
           }
-          if (HTTPS_ONLY.has(name)) {
-            const ordinary = await run(tools, name, args);
-            for (const [field, value] of Object.entries(args)) {
-              if (typeof value !== "string") continue;
-              const reached = clisCarrying(ordinary.argv, value);
-              if (reached.length > 0) {
-                violations.push(
-                  `${name}.${field}: reached ${reached.join(", ")}, so it is not HTTPS-only`,
-                );
-              }
+          for (const allowed of ALLOWED) {
+            if (tools.names().includes(allowed.tool) && !allowedUsed.has(allowed)) {
               violations.push(
-                ...(await fieldViolations(tools, name, args, field, [], allowedUsed)),
-              );
-            }
-            continue;
-          }
-          const baseline = await run(tools, name, args);
-          if (baseline.refused || baseline.argv.length === 0) {
-            violations.push(`${name}: ordinary arguments did not reach a CLI`);
-            continue;
-          }
-          for (const [field, value] of Object.entries(args)) {
-            if (typeof value === "string") {
-              const clis = clisCarrying(baseline.argv, value);
-              violations.push(
-                ...(await fieldViolations(tools, name, args, field, clis, allowedUsed)),
+                `stale allowance: ${allowed.tool}.${allowed.field} no longer reaches argv`,
               );
             }
           }
+          expect(violations).toEqual([]);
+        } finally {
+          resetConnectorModeForTests();
         }
-        for (const allowed of ALLOWED) {
-          if (tools.names().includes(allowed.tool) && !allowedUsed.has(allowed)) {
-            violations.push(
-              `stale allowance: ${allowed.tool}.${allowed.field} no longer reaches argv`,
-            );
-          }
-        }
-        expect(violations).toEqual([]);
-      } finally {
-        resetConnectorModeForTests();
-      }
-    });
+      },
+      SWEEP_TIMEOUT_MS,
+    );
   }
 });
 
