@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.27.0...connectors-v0.28.0) (2026-12-21)
+
+
+### Features
+
+* **aws:** Cost Explorer, budgets, anomalies and Cost Optimization Hub, with writes behind consent ([#159](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/159)) ([88d2038](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/88d20386a9b8462688e0db741dcb54444ce26d50))
+
 ## [0.27.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.26.0...connectors-v0.27.0) (2026-12-20)
 
 
