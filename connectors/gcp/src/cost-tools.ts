@@ -22,7 +22,16 @@ import {
   exportSql,
   partitionOf,
 } from "./billing-export.ts";
-import { bqJobId, bqLocation, exportTable, projectId } from "./gcp-paths.ts";
+import { budgetPage, toBudget } from "./budgets.ts";
+import {
+  billingAccountId,
+  bqJobId,
+  bqLocation,
+  budgetResourceName,
+  encodedName,
+  exportTable,
+  projectId,
+} from "./gcp-paths.ts";
 import { GoogleApiError, type GoogleCall, googleClient } from "./google-api.ts";
 
 const GIB = 1024 ** 3;
@@ -52,6 +61,16 @@ export function googleFailure(e: unknown): never {
     throw new Error(`Google is throttling these requests (429): ${wait}`);
   }
   throw e;
+}
+
+/** A 404 as "not found" in the caller's words; anything else as {@link googleFailure} reads it. */
+export async function googleOrNotFound<T>(fn: () => Promise<T>, notFound: string): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof GoogleApiError && e.status === 404) throw new Error(notFound);
+    return googleFailure(e);
+  }
 }
 
 export async function googleOrExplain<T>(fn: () => Promise<T>): Promise<T> {
@@ -251,6 +270,40 @@ export function registerGcpCostTools(
         return googleFailure(e);
       }
       return jsonResult(replyPage(reply, { project: jobProject, jobId: null, location, groupBy }));
+    },
+  );
+
+  reg(
+    "gcp_budget_list",
+    "List a billing account's budgets (Billing Budget API), in the cost kit's budget shape plus displayName. The API reports no spend: actualSpend and forecastedSpend are always null; read spend with gcp_cost_list. projectId lists only the budgets scoped to that project. Pass nextCursor back for the next page.",
+    z.object({
+      billingAccountId,
+      projectId: projectId.optional(),
+      cursor: cursor.optional(),
+    }),
+    async (p) => {
+      const query: Record<string, string> = { pageSize: "100" };
+      if (p.cursor !== undefined) query["pageToken"] = p.cursor;
+      if (p.projectId !== undefined) query["scope"] = `projects/${p.projectId}`;
+      const reply = await googleOrExplain(() =>
+        google("billingbudgets", "GET", `/v1/billingAccounts/${p.billingAccountId}/budgets`, query),
+      );
+      return jsonResult(budgetPage(reply.body));
+    },
+  );
+
+  reg(
+    "gcp_budget_get",
+    "Read one budget by its full name (billingAccounts/<account>/budgets/<id>), in the cost kit's budget shape plus displayName. The API reports no spend: actualSpend and forecastedSpend are always null.",
+    z.object({ budget: budgetResourceName }),
+    async (p) => {
+      const reply = await googleOrNotFound(
+        () => google("billingbudgets", "GET", `/v1/${encodedName(p.budget)}`, {}),
+        `no budget ${p.budget}`,
+      );
+      const b = toBudget(reply.body);
+      if (b === null) throw new Error(`the budget ${p.budget} came back without a name`);
+      return jsonResult(b);
     },
   );
 }
