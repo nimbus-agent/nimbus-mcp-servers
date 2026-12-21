@@ -13,7 +13,8 @@ import { cliDay, costWindow, MAX_EPOCH_MS } from "../../../shared/cost-kit.ts";
 import type { createZodToolRegistrar } from "../../../shared/mcp-tool-kit.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import { type ArmCall, ArmError, armClient } from "./arm.ts";
-import { armScope, encodedPath } from "./arm-paths.ts";
+import { armScope, budgetName, encodedPath } from "./arm-paths.ts";
+import { BUDGET_API_VERSION, budgetPage, toBudget } from "./budgets.ts";
 import {
   QUERY_API_VERSION,
   QUERY_GRANULARITIES,
@@ -35,12 +36,20 @@ export interface AzureCostToolDeps {
 
 const epochMs = z.number().int().nonnegative().max(MAX_EPOCH_MS);
 /** A grouping name: a dimension (ServiceName, ResourceGroupName, ...) or a tag key. */
-const groupName = z
-  .string()
-  .regex(/^[A-Za-z0-9_.:\- ]{1,128}$/, {
-    message: "a grouping name is 1-128 letters, digits, spaces or _ . : -",
-  });
+const groupName = z.string().regex(/^[A-Za-z0-9_.:\- ]{1,128}$/, {
+  message: "a grouping name is 1-128 letters, digits, spaces or _ . : -",
+});
 const cursor = z.string().min(1).max(4096);
+
+/** A 404 as "not found" in the caller's words; anything else as {@link armFailure} reads it. */
+export async function armOrNotFound<T>(fn: () => Promise<T>, notFound: string): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof ArmError && e.status === 404) throw new Error(notFound);
+    return armFailure(e);
+  }
+}
 
 /** An ArmError as the caller should read it; any other error is passed on as it is. */
 export function armFailure(e: unknown): never {
@@ -111,6 +120,36 @@ export function registerAzureCostTools(
         ),
       );
       return jsonResult(queryRows(reply.body, groupBy));
+    },
+  );
+
+  const budgetPath = (scope: string, ...rest: string[]) =>
+    encodedPath(scope, "providers", "Microsoft.Consumption", "budgets", ...rest);
+
+  reg(
+    "azure_budget_list",
+    "The budgets at an ARM scope (a subscription, resource group, billing account or management group), each {name, type, period, limit, unit, currency, actualSpend, forecastedSpend, startDate, endDate}, as {items, nextCursor, skipped}. A value that cannot be read is null, never guessed. Pass nextCursor back for the next page.",
+    z.object({ scope: armScope, cursor: cursor.optional() }),
+    async (p) => {
+      const query: Record<string, string> = { "api-version": BUDGET_API_VERSION };
+      if (p.cursor !== undefined) query["$skiptoken"] = p.cursor;
+      const reply = await armOrExplain(() => arm("GET", budgetPath(p.scope), query));
+      return jsonResult(budgetPage(reply.body));
+    },
+  );
+
+  reg(
+    "azure_budget_get",
+    "One budget at an ARM scope, by name: {name, type, period, limit, unit, currency, actualSpend, forecastedSpend, startDate, endDate}. The before-state of azure_budget_update and azure_budget_delete.",
+    z.object({ scope: armScope, name: budgetName }),
+    async (p) => {
+      const reply = await armOrNotFound(
+        () => arm("GET", budgetPath(p.scope, p.name), { "api-version": BUDGET_API_VERSION }),
+        `no budget ${p.name} in ${p.scope}`,
+      );
+      const budget = toBudget(reply.body);
+      if (budget === null) throw new Error(`Azure returned no readable budget for ${p.name}`);
+      return jsonResult(budget);
     },
   );
 }
