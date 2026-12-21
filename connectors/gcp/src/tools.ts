@@ -10,6 +10,7 @@ import {
 } from "../../../shared/mcp-tool-kit.ts";
 import { withPrivateKubeconfig } from "../../../shared/private-kubeconfig.ts";
 import { runCliJsonThrowing, runCliOkThrowing } from "../../../shared/run-cli-json.ts";
+import { registerGcpCostTools } from "./cost-tools.ts";
 
 async function gcloudJson(args: string[]): Promise<unknown> {
   const cmd = ["gcloud", ...args, "--format", "json"];
@@ -72,8 +73,10 @@ export function registerGcpTools(
   const registerWriteTool = createWriteToolRegistrar(server, {
     connector: "gcp",
     scopeEnv: "NIMBUS_MCP_GCP_WRITE_SCOPE",
-    scopeKinds: ["project"],
+    scopeKinds: ["project", "billing-account", "budget", "recommendation"],
   });
+
+  registerGcpCostTools(reg, registerWriteTool);
 
   reg(
     "gcp_cloud_run_service_list",
