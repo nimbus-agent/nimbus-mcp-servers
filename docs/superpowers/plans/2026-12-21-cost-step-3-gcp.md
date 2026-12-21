@@ -12,7 +12,7 @@ connector (owner, 2026-12-21: option A), not by pointing at the `bigquery` conne
 file, `connectors/gcp/src/google-api.ts`, gets a `cloud-platform` token and sends one request per
 call to an allow-listed Google host with `redirect: "manual"` and a timeout, refusing any 3xx, and
 throws a typed `GoogleApiError`. Pure converters (`billing-export.ts`, `budgets.ts`,
-`recommender.ts`) are tested on documentation-shaped replies. The 13 tools are registered by
+`recommender.ts`) are tested on documentation-shaped replies. The 12 tools are registered by
 `registerGcpCostTools` in `connectors/gcp/src/cost-tools.ts`, which `registerGcpTools` calls with
 its two registrars. The four existing `gcloud` tools are unchanged. The shape follows the Azure
 step (`connectors/azure/src/arm.ts`, `cost-tools.ts`), which a fresh review passed; read it first.
@@ -23,23 +23,32 @@ No new dependency.
 **Spec:** `docs/superpowers/specs/2026-12-20-cost-connectors-design.md` (step 3 row; Goals;
 Anti-goals; Constraints).
 
+**Reviewed:** Antigravity, 2026-12-21; its findings are folded in. Two were taken in another form:
+instead of per-tool test fixtures, `gcp_cost_recommendation_list` takes one `parent`; and the
+model-chosen byte cap is limited to 100 GiB unless the operator raises it, rather than left at
+1 TiB. Its claim that `customPeriod.endDate` is inclusive is taken but marked UNVERIFIED.
+
 ## Global Constraints
 
 - CLAUDE.md non-negotiables: every mutating tool through `createWriteToolRegistrar`; credentials
   from `process.env` only (a key FILE named by an env var is read, never a Vault); no `any`; LF; no
   backslashes in Bash heredocs (use Write/Edit).
 - **The token** (scope `https://www.googleapis.com/auth/cloud-platform`), in this order:
-  1. `GOOGLE_APPLICATION_CREDENTIALS` set (trimmed, non-empty): read that file (at most 64 KiB,
-     JSON). `type: "service_account"`: sign a JWT, header `{"alg":"RS256","typ":"JWT"}` (plus `kid`
+  1. `GOOGLE_APPLICATION_CREDENTIALS` set (trimmed, non-empty): read that file (JSON). `type: "service_account"`: sign a JWT, header `{"alg":"RS256","typ":"JWT"}` (plus `kid`
      = `private_key_id` when present), claims `{iss: client_email, scope, aud, iat: now, exp: now +
      3600}`, RSASSA-PKCS1-v1_5 SHA-256 over the PKCS#8 `private_key` via `crypto.subtle`, then POST
      `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=<jwt>` (form) to the token
      URI. `type: "authorized_user"`: POST `grant_type=refresh_token` with its `client_id`,
      `client_secret`, `refresh_token`. Any other type (`external_account`,
      `impersonated_service_account`, …) is an error naming the type and saying to use a service
-     account key or `gcloud`. The token URI is `https://oauth2.googleapis.com/token`; a key file
-     whose `token_uri` is anything else is refused before signing, so a crafted file cannot send a
-     signed assertion to another host.
+     account key or `gcloud`. The token URI is `https://oauth2.googleapis.com/token`: a
+     `token_uri` that is present and differs is refused (an `authorized_user` file usually has
+     none, which is fine), and so is a `universe_domain` that is present and not `googleapis.com`,
+     so a crafted file cannot send a signed assertion or a refresh token to another host. The file
+     is read at most 65,537 bytes (a larger one is refused before parsing, so `/dev/zero` cannot
+     hang it), and every read, JSON, PEM or `crypto.subtle` failure is rethrown as a fresh error
+     naming "the key file GOOGLE_APPLICATION_CREDENTIALS names", never the original message or
+     cause (an `ENOENT` message quotes the path).
   2. Unset: `gcloud config config-helper --format=json` through `runCliJsonThrowing` with
      `gcloudEnv()` (no caller value in argv), reading `credential.access_token` and
      `credential.token_expiry` (lifetime only when it parses as an ISO time WITH `Z` or an offset;
@@ -61,7 +70,9 @@ Anti-goals; Constraints).
   missing currency is `null`. Money (`units` string + `nanos`) is read exactly: `units` must be an
   integer string, `nanos` an integer of the same sign, else `null`.
 - "A surprise bill" is an anti-goal: BigQuery bills on-demand scans at $6.25 per TiB. Every query
-  sets `maximumBytesBilled` (default 10 GiB, at most 1 TiB, a caller argument), filters on the
+  sets `maximumBytesBilled` (a caller argument, default 10 GiB; a read prompts nobody, so the
+  model may choose at most 100 GiB, about $0.61, unless `NIMBUS_MCP_GCP_MAX_BYTES_BILLED` raises
+  that ceiling, to at most 1 TiB), filters on the
   table's partition column when it has one (read first with the free `tables.get`, as the
   gateway's `gcp-billing-query.ts` does), never retries, and an incomplete job is returned as a
   cursor, never re-queried. The description states the price and the cap.
@@ -102,7 +113,7 @@ From Google's REST reference (docs.cloud.google.com, developers.google.com) on 2
   (list: `pageSize` ≤ 100, `pageToken`, `nextPageToken`), `GET|PATCH|DELETE {name}` with name
   `billingAccounts/{id}/budgets/{budgetId}`; PATCH takes `updateMask`. Budget `{name, displayName
   (≤ 60), budgetFilter{projects[], services[], calendarPeriod MONTH|QUARTER|YEAR | customPeriod
-  {startDate, endDate} (exclusive, default MONTH), creditTypesTreatment, labels},
+  {startDate, endDate} (endDate optional and, per the review, inclusive; default MONTH), creditTypesTreatment, labels},
   amount{specifiedAmount Money | lastPeriodAmount {}}, thresholdRules[{thresholdPercent (a
   fraction: 0.5 = 50%), spendBasis CURRENT_SPEND|FORECASTED_SPEND}],
   notificationsRule{monitoringNotificationChannels (≤ 5), disableDefaultIamRecipients, …}, etag}`.
@@ -123,7 +134,8 @@ From Google's REST reference (docs.cloud.google.com, developers.google.com) on 2
   `google.run.service.CostRecommender`, `google.storage.bucket.SoftDeleteRecommender`,
   `google.bigquery.capacityCommitments.Recommender`, `google.bigquery.table.PartitionClusterRecommender`,
   `google.cloudbilling.commitment.SpendBasedCommitmentRecommender` (MachineTypeRecommender is
-  Performance, not Cost).
+  Performance, not Cost). A budget's `budgetFilter.projects` takes project NUMBERS
+  (`projects/123456789012`); the list's `scope` takes an id or a number (review, 2026-12-21).
 - **BigQuery** (`https://bigquery.googleapis.com/bigquery/v2`): `POST projects/{p}/queries` `{query,
   useLegacySql: false (default true), maximumBytesBilled (string), parameterMode: NAMED,
   queryParameters[{name, parameterType{type}, parameterValue{value}}], timeoutMs, maxResults}`;
@@ -144,7 +156,8 @@ ABORTED or 412 FAILED_PRECONDITION, both read as "changed since it was read"); t
 `bytesBilledLimitExceeded` reason (a 400 whose message says "bytes billed" counts too); the
 standard export table's partitioning (read from `tables.get`, never assumed); the maximum number of
 threshold rules (capped at 10 here); `primaryImpact.costProjection.cost` (Money, negative = a
-saving) and `duration`; each recommender's location type.
+saving) and `duration`; each recommender's location type; that `customPeriod.endDate` is
+inclusive.
 
 ## Tools
 
@@ -185,14 +198,21 @@ the description points at `gcp_cost_list`). `scopeKinds` gains `billing-account`
   (`reason`: the first `error.errors[].reason`, else `error.status`);
   `googleClient(deps?: { fetch?; gcloudToken?: () => Promise<unknown>; env?: () => Record<string, string | undefined>; readFile?: (path: string) => Promise<string>; now?: () => number; tokenTimeoutMs?: number }): GoogleCall`
   with `GoogleCall = (service, method: "GET" | "POST" | "PATCH" | "DELETE", path: string, query: Record<string, string>, body?: unknown, opts?: { timeoutMs?: number }) => Promise<{ status: number; body: unknown }>`
-  (`path` starts with `/v1/` for billingbudgets and recommender, `/bigquery/v2/` for bigquery;
+  (`path` starts with `/v1/` for billingbudgets and recommender, `/bigquery/v2/` for bigquery,
+  holds no `//`, `?`, `#` or `.`/`..` segment, and the built URL's origin and path prefix are
+  checked again after `new URL`; a failing gcloud step keeps `runCliJsonThrowing`'s stderr text,
+  which the CLI contract test requires, and never the token;
   default timeout 30 s; empty or non-JSON 2xx resolves `body: null`; error text `Google <service>
   <METHOD> <path> <status>: <snippet ≤ 400>`).
 - Produces (gcp-paths.ts): zod schemas `billingAccountId`, `projectId`
   (`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`), `location` (`^[a-z0-9-]{1,63}$`), `costRecommender` (the
   enum of the docs check), `budgetResourceName` (`billingAccounts/{acct}/budgets/{id}`, id
   `^[A-Za-z0-9_-]{1,128}$`), `recommendationName` (`projects/{p}/locations/{l}/recommenders/{r}/recommendations/{id}`
-  or the same under `billingAccounts/{acct}`, id `^[A-Za-z0-9_-]{1,256}$`), `exportTable`
+  with `{r}` in `costRecommender`, or `billingAccounts/{acct}/locations/{l}/recommenders/google.cloudbilling.commitment.SpendBasedCommitmentRecommender/recommendations/{id}`,
+  id `^[A-Za-z0-9_-]{1,256}$`, so a cost tool can never mark an IAM, security or performance
+  recommendation), `recommenderParent` (`projects/{p}` or `billingAccounts/{acct}`),
+  `projectNumber` (`^[0-9]{1,20}$`), `bqLocation` (`^[A-Za-z0-9-]{1,63}$`: `US`, `EU`,
+  `us-central1`), `bqJobId` (`^[A-Za-z0-9_-]{1,1024}$`), `exportTable`
   (`^[a-z][a-z0-9-]{4,28}[a-z0-9]\.[A-Za-z0-9_]{1,1024}\.[A-Za-z0-9_]{1,1024}$`),
   `labelKey` (`^[a-z][a-z0-9_-]{0,62}$`), `notificationChannel`
   (`projects/{p}/notificationChannels/{digits}`), `stateMetadata` (a record of ≤ 10 entries with
@@ -238,19 +258,29 @@ reaches a real `gcloud`).
   `partitionOf(meta: unknown): { kind: "ingestion" } | { kind: "column"; name: string; type: "TIMESTAMP" | "DATE" } | { kind: "none" }`;
   `exportSql(table: string, partition, groupBy: readonly ExportGroup[], granularity: "Daily" | "Monthly", basis: "net" | "gross"): { sql: string; params: QueryParameter[] }`
   (aliases `day`, `currency`, `amount`, `g0`, `g1`; `@start` and `@end` are `YYYY-MM-DD`; a label
-  group is `(SELECT value FROM UNNEST(labels) WHERE key = @label0)`; net sums
-  `CAST(cost AS NUMERIC)` plus the credits' NUMERIC sum; the partition clause is the gateway's lower
-  bound, one day before `@start`); `exportRows(reply: unknown, groupBy): CostListPage<CostRow>`
-  (cells read by the reply's schema field names; Monthly days are the month's first);
+  group is `(SELECT l.value FROM UNNEST(IFNULL(labels, [])) l WHERE l.key = @label0 LIMIT 1)` (a
+  duplicate key would otherwise abort a billed query); net is `SUM(CAST(cost AS NUMERIC) +
+  IFNULL((SELECT SUM(CAST(c.amount AS NUMERIC)) FROM UNNEST(IFNULL(credits, [])) c), NUMERIC '0'))`
+  (without the `IFNULL` a row with no credits sums to NULL), gross `SUM(CAST(cost AS NUMERIC))`;
+  `day` is `DATE(usage_start_time)`, or `DATE_TRUNC(DATE(usage_start_time), MONTH)` for Monthly;
+  the partition clause is the gateway's lower bound, one day before `@start`; `@end` is
+  `cliEndDay(untilMs)` directly, since `usage_start_time < @end` is already exclusive); `exportRows(reply: unknown, groupBy): CostListPage<CostRow>`
+  (cells read by the reply's schema field names; a complete reply with no `rows` is an empty page);
   `encodeCursor` / `decodeCursor` for `{project, jobId, location, pageToken, groupBy}` (base64url
-  JSON, each field re-validated on decode; a bad cursor is an error, never a request);
+  JSON, each field re-validated on decode with `projectId`, `bqJobId`, `bqLocation` and the
+  group schema; a bad cursor, or one whose project is not the call's job project, is an error,
+  never a request);
   `registerGcpCostTools(reg, registerWriteTool, deps = { google: googleClient(), now: Date.now })`.
 - Tool `gcp_cost_list`: `exportTable`, `jobProjectId` (default the table's project), `sinceMs`,
   `untilMs` (`costWindow`, default 30 days, at most 366; the end is the kit's exclusive end day, as
   Azure's fixed window), `granularity` (`Daily` default), `groupBy` (≤ 2), `basis` (`net` default),
-  `maxBytesBilled` (integer, default 10 GiB, at most 1 TiB), `cursor`. Without a cursor:
+  `maxBytesBilled` (integer, default 10 GiB, at most the ceiling: 100 GiB, or
+  `NIMBUS_MCP_GCP_MAX_BYTES_BILLED` when set to a whole number of bytes up to 1 TiB; anything else
+  there is an error at call time naming the variable), `cursor`. Without a cursor:
   `tables.get` on the table, then one `POST …/queries` (`timeoutMs: 60000`, `maxResults: 1000`,
-  request timeout 90 s); with one: one `GET …/queries/{jobId}` with its location and page token.
+  `location` from `tables.get`, request timeout 90 s); with one: one `GET …/queries/{jobId}` with
+  its `location`, `pageToken`, `maxResults: 1000` and `timeoutMs: 60000` (90 s), where a 404 reads
+  "the query job has expired or was not found; run the query again".
   Returns `{items, nextCursor, skipped}` plus `pending: true` when the job had not finished.
 
 - [ ] **Step 1: Write the failing tests:** the SQL and its parameters for each group and both
@@ -297,9 +327,9 @@ reaches a real `gcloud`).
   the negated `costProjection.cost` with `period: "month"` when `duration` is `2592000s` and
   `"year"` for `31536000s`, else amount `null`; `resourcesAffected` the target count; `createdAt`
   `lastRefreshTime`; `status` `stateInfo.state`); `recommendationPage(reply)`.
-- Tools: `gcp_cost_recommendation_list` (exactly one of `projectId` / `billingAccountId` — the
-  latter only with `google.cloudbilling.commitment.SpendBasedCommitmentRecommender` — plus
-  `location`, `recommender`, `states` (default `["ACTIVE"]`, built into `filter`), `cursor`,
+- Tools: `gcp_cost_recommendation_list` (`parent`: `projects/<id>`, or `billingAccounts/<id>`
+  only with `google.cloudbilling.commitment.SpendBasedCommitmentRecommender`, one argument so the
+  repo sweeps' seeds cannot give it two parents; plus `location`, `recommender`, `states` (default `["ACTIVE"]`, built into `filter`), `cursor`,
   `pageSize: 50`) and `gcp_recommendation_get` (`recommendation`). The description says listing is
   per recommender and location (zonal ones take a zone, such as `us-central1-a`).
 
@@ -307,9 +337,8 @@ reaches a real `gcloud`).
   `{units: "-41", currencyCode: "USD"}` over `2592000s` is a saving of 41 a month; an unknown
   duration gives amount `null`; the list URL is
   `/v1/projects/<p>/locations/<l>/recommenders/<r>/recommendations` with `filter=stateInfo.state =
-  ACTIVE` encoded, and two states join with `OR`; both or neither of `projectId` and
-  `billingAccountId`, and a billing account with another recommender, are refused before any
-  request; get's 404. Watch them fail, implement, pass, typecheck.
+  ACTIVE` encoded, and two states join with `OR`; a billing-account `parent` with another
+  recommender is refused before any request; get's 404. Watch them fail, implement, pass, typecheck.
   Commit `feat(gcp): Recommender cost recommendations in the cost kit's shape`.
 
 ### Task 5: Budget writes
@@ -320,19 +349,26 @@ reaches a real `gcloud`).
 - Produces: `budgetRefusal(args, kind: "create" | "update"): string | undefined`, called by
   `refuseBefore` AND the handler (gateway mode never runs `refuseBefore`): exactly one of
   `amount`+`currency` or `lastPeriodAmount`; `calendarPeriod` and `customPeriod` exclusive; a
-  custom end after its start, a start after 2017-01-01; no two thresholds with the same percent and
-  basis; an update must change something; `createBudgetBody(args)`; `budgetPatch(current, args):
+  custom end on or after its start (inclusive), a start after 2017-01-01; no two thresholds with
+  the same percent and basis; an update must change something, and `currency` alone is not a
+  change; `createBudgetBody(args)`; `budgetPatch(current, args):
   { body; updateMask: string }` (only the fields given: `displayName`, `amount`, `thresholdRules`,
   `notificationsRule.monitoringNotificationChannels`; an amount without a currency takes the current
-  one, and a current `lastPeriodAmount` makes that a refusal; the body carries the read `etag`).
+  one, and a current `lastPeriodAmount` makes that a refusal; the body carries the read `etag`
+  when it had one, and `etag` is never in `updateMask`); `toMoney(amount, currency)` →
+  `{currencyCode, units: string, nanos}`, computed from the amount rounded to nanos so a nanos of
+  1,000,000,000 carries into `units`.
 - Tools: `gcp_budget_create` (`billingAccountId`, `displayName` 1–60, `amount` > 0 with `currency`,
   or `lastPeriodAmount: true`, `calendarPeriod` (default `MONTH`) or `customPeriod{startDate,
-  endDate?}`, `projects?` (project ids, sent as `projects/<id>`), `thresholds` 1–10 of `{percent
-  (0 < p ≤ 1000, sent as p/100), basis (CURRENT_SPEND default | FORECASTED_SPEND)}`,
+  endDate?}`, `projectNumbers?` (sent as `projects/<number>`; the description says Google takes
+  project numbers here), `thresholds` 1–10 of `{percent (0 ≤ p ≤ 1000, sent as p/100), basis (CURRENT_SPEND default | FORECASTED_SPEND)}`,
   `notificationChannels?` ≤ 5) → `{ok, budget}`; `gcp_budget_update` (`budget` and any of
   `displayName`, `amount`, `currency`, `thresholds`, `notificationChannels`) → GET, `PATCH {name}?updateMask=…`
-  → `{ok, budget}`; a 409 or 412 reads "the budget changed since it was read; read it again";
-  `gcp_budget_delete` (`budget`) → `{ok, budget}`.
+  → `{ok, budget}`; a 409 or 412 reads "the budget changed since it was read; read it again"
+  followed by the bounded upstream snippet (Google also uses FAILED_PRECONDITION for other
+  preconditions); `notificationChannels: []` clears them; `gcp_budget_delete` (`budget`) →
+  `{ok, budget}`, its handler mapping a 404 itself (gateway mode runs no pre-state read).
+  `capturePreState` is the GET for update and delete.
 
 - [ ] Tests first, then implement, pass and typecheck, with the gateway-mode test calling each handler with each refused input, and a
   standalone scope test (`billing-account:` for create, `budget:` for update and delete).
@@ -343,8 +379,9 @@ reaches a real `gcloud`).
 **Files:** modify `cost-tools.ts`; test `connectors/gcp/test/recommendation-writes.test.ts`.
 
 - Each of the four tools takes `recommendation` (and `stateMetadata?` for claimed, succeeded and
-  failed), GETs it, refuses by state in the handler (dismissed: from ACTIVE only; the other three:
-  not from DISMISSED; the message names the current state), then `POST {name}:mark<X>` with the
+  failed), GETs it (`capturePreState` is that GET too), refuses in the handler by an allow-list of
+  states (dismissed: ACTIVE only; the other three: ACTIVE, CLAIMED, SUCCEEDED, FAILED; the message
+  names the current state) and when the reply has no `etag`, then `POST {name}:mark<X>` with the
   read `etag` (and `stateMetadata`), returning `{ok, recommendation, state}` from the reply. A 409
   or 412 reads "the recommendation changed since it was read". Each description says the change
   cannot be undone back to ACTIVE.
@@ -357,14 +394,17 @@ reaches a real `gcloud`).
 - [ ] `bun run sync:tool-names`.
 - [ ] `scripts/connector-write-scope.test.ts` `WRITES.gcp`: the seven new cases, with args that pass
   `refuseBefore`.
-- [ ] `scripts/connector-tool-contract.test.ts` `ARG_OVERRIDES` gcp entry: the new keys'
-  values (`billingAccountId`, `budget`, `recommendation`, `exportTable`, `location`, `thresholds`,
+- [ ] `scripts/connector-tool-contract.test.ts`: `GOOGLE_APPLICATION_CREDENTIALS` unset for the gcp
+  surface (so the stubbed gcloud is reached on every machine), and assert that each new tool made
+  at least one request; `ARG_OVERRIDES` gcp entry: the new keys'
+  values (`billingAccountId`, `budget`, `recommendation`, `parent`, `exportTable`, `location`, `thresholds`,
   `currency`/`amount`, …), avoiding keys with another shape elsewhere.
-- [ ] `scripts/cli-argument-guards.test.ts`: the 13 tools in `HTTPS_ONLY`; `GOOGLE_APPLICATION_CREDENTIALS`
+- [ ] `scripts/cli-argument-guards.test.ts`: the 12 tools in `HTTPS_ONLY`; `GOOGLE_APPLICATION_CREDENTIALS`
   `undefined` in `CALL_ENV` (the token then comes from the stubbed gcloud); `SWEEP_REPLY` gains
   `credential: {access_token, token_expiry}`; seeds for the new keys. The four `gcloud` tools'
   checks unchanged.
-- [ ] `connectors/gcp/README.md`: sign-in order, roles, the BigQuery price and cap, each tool, the
+- [ ] `connectors/gcp/README.md`: sign-in order, roles, the BigQuery price, the cap and
+  `NIMBUS_MCP_GCP_MAX_BYTES_BILLED`, each tool, the
   scope terms, the UNVERIFIED list. `nimbus.extension.json`: the three hosts and a description that
   is not "CLI" only. `ROADMAP.md` step 3. The root README's CLI-credential sentence.
 - [ ] `connectors/gcp/test/sandbox.test.ts`: the five reads live, gated on `GCP_SANDBOX_PROJECT`,
