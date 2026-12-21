@@ -13,7 +13,7 @@ import { cliDay, costWindow, MAX_EPOCH_MS } from "../../../shared/cost-kit.ts";
 import type { createZodToolRegistrar } from "../../../shared/mcp-tool-kit.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import { ADVISOR_API_VERSION, recommendationPage, toRecommendation } from "./advisor.ts";
-import { type ArmCall, ArmError, armClient } from "./arm.ts";
+import { type ArmCall, ArmError, armClient, skipTokenOf } from "./arm.ts";
 import {
   actionGroupId,
   armScope,
@@ -21,6 +21,7 @@ import {
   encodedPath,
   firstOfMonth,
   isoDay,
+  isSafeArmSegment,
   parseRecommendationArmId,
   recommendationArmId,
   subscriptionId,
@@ -44,6 +45,8 @@ import {
 
 const DAY_MS = 86_400_000;
 const QUERY_TIMEOUT_MS = 120_000;
+/** The most pages of a subscription's suppressions a reactivate reads. */
+const SUPPRESSION_PAGES = 10;
 
 const QUOTA =
   "Each call is one Cost Management query, which counts against the tenant's quota (12 per 10 seconds, 600 per hour); the tool never pages on its own: pass nextCursor back for the next page.";
@@ -359,6 +362,139 @@ export function registerAzureCostTools(
         `no budget ${p.name} in ${p.scope}`,
       );
       return jsonResult({ ok: true, scope: p.scope, name: p.name });
+    },
+  );
+
+  /** The recommendation's raw ARM record: the before-state every Advisor write records. */
+  async function readRecommendation(id: string): Promise<Record<string, unknown>> {
+    const reply = await armOrNotFound(
+      () => arm("GET", recommendationPath(id), { "api-version": ADVISOR_API_VERSION }),
+      `no Advisor recommendation ${id}`,
+    );
+    const body = reply.body;
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+      throw new Error("Azure returned no readable recommendation");
+    }
+    return body as Record<string, unknown>;
+  }
+
+  const recommendationScope = (p: { id: string }) => ({
+    kind: "advisor-recommendation",
+    value: p.id,
+  });
+  const advisorWrite = (mutates: string) => ({
+    mutates,
+    // A postpone or dismissal is a suppression, which azure_advisor_recommendation_reactivate removes.
+    recoverable: true,
+    capturePreState: async (p: { id: string }) => readRecommendation(p.id),
+    scopeTargetOf: recommendationScope,
+  });
+
+  /** PUT one new suppression on the recommendation; `ttl` absent dismisses it until reactivated. */
+  async function suppress(id: string, ttl: string | undefined): Promise<string> {
+    const name = crypto.randomUUID();
+    await armOrNotFound(
+      () =>
+        arm(
+          "PUT",
+          recommendationPath(id, "suppressions", name),
+          { "api-version": ADVISOR_API_VERSION },
+          { properties: ttl === undefined ? {} : { ttl } },
+        ),
+      `no Advisor recommendation ${id}`,
+    );
+    return name;
+  }
+
+  registerWriteTool(
+    "azure_advisor_recommendation_postpone",
+    advisorWrite("azure.advisor.recommendation.postpone"),
+    "Postpone an Azure Advisor recommendation (by its ARM id) for 1-90 days: Advisor hides it until then. Returns {ok, id, suppression, postponedDays}. Undone by azure_advisor_recommendation_reactivate.",
+    z.object({ id: recommendationArmId, days: z.number().int().min(1).max(90) }),
+    async (p) => {
+      const suppression = await suppress(p.id, `${String(p.days).padStart(2, "0")}:00:00:00`);
+      return jsonResult({ ok: true, id: p.id, suppression, postponedDays: p.days });
+    },
+  );
+
+  registerWriteTool(
+    "azure_advisor_recommendation_dismiss",
+    advisorWrite("azure.advisor.recommendation.dismiss"),
+    "Dismiss an Azure Advisor recommendation (by its ARM id) until it is reactivated. Returns {ok, id, suppression}. Undone by azure_advisor_recommendation_reactivate.",
+    z.object({ id: recommendationArmId }),
+    async (p) => {
+      const suppression = await suppress(p.id, undefined);
+      return jsonResult({ ok: true, id: p.id, suppression });
+    },
+  );
+
+  registerWriteTool(
+    "azure_advisor_recommendation_reactivate",
+    advisorWrite("azure.advisor.recommendation.reactivate"),
+    `Reactivate a postponed or dismissed Azure Advisor recommendation (by its ARM id): every suppression the subscription lists for it is deleted. Reads at most ${String(SUPPRESSION_PAGES)} pages of the subscription's suppressions. Returns {ok, id, reactivated, failed: [{suppression, error}]}; a delete that fails is listed after the others are tried.`,
+    z.object({ id: recommendationArmId }),
+    async (p) => {
+      const { subscriptionId: sub } = parseRecommendationArmId(p.id);
+      const prefix = `${p.id}/suppressions/`.toLowerCase();
+      const names: string[] = [];
+      const seen = new Set<string>();
+      let token: string | null = null;
+      let truncated = false;
+      for (let page = 0; ; page += 1) {
+        if (page === SUPPRESSION_PAGES) {
+          truncated = true;
+          break;
+        }
+        const query: Record<string, string> = { "api-version": ADVISOR_API_VERSION };
+        if (token !== null) query["$skipToken"] = token;
+        const reply = await armOrExplain(() =>
+          arm(
+            "GET",
+            encodedPath(`/subscriptions/${sub}`, "providers", "Microsoft.Advisor", "suppressions"),
+            query,
+          ),
+        );
+        const body = reply.body as { value?: unknown; nextLink?: unknown } | null;
+        for (const item of Array.isArray(body?.value) ? body.value : []) {
+          const id = (item as { id?: unknown } | null)?.id;
+          if (typeof id !== "string" || !id.toLowerCase().startsWith(prefix)) continue;
+          const name = id.slice(prefix.length);
+          if (isSafeArmSegment(name)) names.push(name);
+        }
+        token = skipTokenOf(body?.nextLink);
+        if (token === null || seen.has(token)) break;
+        seen.add(token);
+      }
+      const failed: Array<{ suppression: string; error: string }> = [];
+      let reactivated = 0;
+      for (const name of names) {
+        try {
+          await arm("DELETE", recommendationPath(p.id, "suppressions", name), {
+            "api-version": ADVISOR_API_VERSION,
+          });
+          reactivated += 1;
+        } catch (e) {
+          failed.push({ suppression: name, error: e instanceof Error ? e.message : String(e) });
+        }
+      }
+      if (names.length === 0) {
+        return jsonResult({
+          ok: true,
+          id: p.id,
+          reactivated: 0,
+          failed: [],
+          message: truncated
+            ? `the suppression list was not read to its end (${String(SUPPRESSION_PAGES)} pages); no postpone or dismissal found in what was read`
+            : "no postpone or dismissal found for this recommendation",
+        });
+      }
+      return jsonResult({
+        ok: true,
+        id: p.id,
+        reactivated,
+        failed,
+        ...(truncated ? { truncated } : {}),
+      });
     },
   );
 }
