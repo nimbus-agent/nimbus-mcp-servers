@@ -77,6 +77,10 @@ const CALL_ENV: Record<string, string | undefined> = {
   BIGQUERY_PROJECT: "nimbus-sweep-project",
   GOOGLE_CLOUD_PROJECT: undefined,
   VERTEX_AI_REGION: undefined,
+  // Unset, so the azure cost tools take their token from the stubbed `az` on every machine.
+  AZURE_TENANT_ID: undefined,
+  AZURE_CLIENT_ID: undefined,
+  AZURE_CLIENT_SECRET: undefined,
 };
 
 /** Each class of value a CLI would misread, and the CLIs it is hostile to (`*` for every one). */
@@ -111,6 +115,28 @@ const ALLOWED: readonly {
   readonly kinds: readonly string[];
   readonly reason: string;
 }[] = [];
+
+/**
+ * Tools of a CLI connector that call their API over HTTPS and hand no caller value to any CLI: the
+ * azure cost tools reach ARM with a token that may come from `az account get-access-token`, whose
+ * argv is fixed. The sweep cannot ask an ordinary value to arrive in argv, so it asks the opposite:
+ * an ordinary value of each string argument reaches no CLI (else the tool is not HTTPS-only and
+ * belongs in the ordinary sweep), and every hostile value in every string argument reaches none
+ * either. `connectors/azure/test/` pins each one's requests.
+ */
+const HTTPS_ONLY: ReadonlySet<string> = new Set([
+  "azure_cost_list",
+  "azure_budget_list",
+  "azure_budget_get",
+  "azure_budget_create",
+  "azure_budget_update",
+  "azure_budget_delete",
+  "azure_advisor_cost_recommendation_list",
+  "azure_advisor_recommendation_get",
+  "azure_advisor_recommendation_postpone",
+  "azure_advisor_recommendation_dismiss",
+  "azure_advisor_recommendation_reactivate",
+]);
 
 /**
  * Tools whose ORDINARY arguments are refused by design, so no baseline call can reach a CLI: each
@@ -242,6 +268,23 @@ const SWEEP_SEED: Record<string, unknown> = {
   emails: ["ops@example.com"],
   thresholdAbsolute: 1,
   tags: [{ key: "team", status: "Active" }],
+  // azure cost tools: an ARM scope, a subscription, an Advisor recommendation's ARM id and a
+  // budget start on the first of a month.
+  scope: "/subscriptions/00000000-0000-0000-0000-000000000000",
+  subscriptionId: "00000000-0000-0000-0000-000000000000",
+  id: "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Advisor/recommendations/r1",
+  startDate: "2026-12-01",
+  // One alert both budget writes accept: aws reads type, thresholdPercent and emails, azure reads
+  // threshold and contactEmails, and each strips the other's keys.
+  alerts: [
+    {
+      type: "ACTUAL",
+      thresholdPercent: 80,
+      emails: ["ops@example.com"],
+      threshold: 80,
+      contactEmails: ["ops@example.com"],
+    },
+  ],
 };
 
 /**
@@ -277,6 +320,9 @@ const SWEEP_REPLY = JSON.stringify({
   ],
   MonitorArn: "arn:aws:ce::123456789012:anomalymonitor/m-1",
   SubscriptionArn: "arn:aws:ce::123456789012:anomalysubscription/s-1",
+  // azure cost tools: the token `az account get-access-token` gives, so their ARM call is made.
+  accessToken: "nimbus-sweep-token",
+  expires_on: 4102444800,
 });
 
 /**
@@ -401,6 +447,7 @@ describe("caller-supplied CLI arguments", () => {
         for (const name of captureTools(await registrarOf(id)).names()) registered.add(name);
       }
       expect([...BOUND_TO_STATE.keys()].filter((name) => !registered.has(name))).toEqual([]);
+      expect([...HTTPS_ONLY].filter((name) => !registered.has(name))).toEqual([]);
     } finally {
       resetConnectorModeForTests();
     }
@@ -436,6 +483,22 @@ describe("caller-supplied CLI arguments", () => {
                   )),
                 );
               }
+            }
+            continue;
+          }
+          if (HTTPS_ONLY.has(name)) {
+            const ordinary = await run(tools, name, args);
+            for (const [field, value] of Object.entries(args)) {
+              if (typeof value !== "string") continue;
+              const reached = clisCarrying(ordinary.argv, value);
+              if (reached.length > 0) {
+                violations.push(
+                  `${name}.${field}: reached ${reached.join(", ")}, so it is not HTTPS-only`,
+                );
+              }
+              violations.push(
+                ...(await fieldViolations(tools, name, args, field, [], allowedUsed)),
+              );
             }
             continue;
           }

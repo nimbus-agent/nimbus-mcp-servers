@@ -193,6 +193,19 @@ const ARG_OVERRIDES = new Map<string, Record<string, unknown>>([
       tags: [{ key: "team", status: "Active" }],
     },
   ],
+  // azure cost tools: an ARM scope, a subscription GUID, an Advisor recommendation's ARM id, a
+  // budget start on the first of a month and an alert with somewhere to go.
+  [
+    "azure",
+    {
+      scope: "/subscriptions/00000000-0000-0000-0000-000000000000",
+      subscriptionId: "00000000-0000-0000-0000-000000000000",
+      id: "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Advisor/recommendations/r1",
+      startDate: "2026-12-01",
+      amount: 100,
+      alerts: [{ threshold: 80, contactEmails: ["fin@example.com"] }],
+    },
+  ],
   // kubernetes: the plan and diff hashes are 64 lower-case hex digits.
   ["kubernetes", { planSha256: "a".repeat(64), diffSha256: "a".repeat(64) }],
   // iac: a saved plan's hash is 64 lower-case hex digits and a change set is named by its ARN.

@@ -8,6 +8,7 @@ import {
   mcpJsonResult as jsonResult,
 } from "../../../shared/mcp-tool-kit.ts";
 import { runCliJsonThrowing, runCliOkThrowing } from "../../../shared/run-cli-json.ts";
+import { registerAzureCostTools } from "./cost-tools.ts";
 
 function azEnv(): Record<string, string | undefined> {
   return { ...process.env } as Record<string, string | undefined>;
@@ -60,6 +61,17 @@ function projectNodePool(raw: unknown): Record<string, unknown> {
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
 export const AZURE_TOOL_NAMES = [
+  "azure_cost_list",
+  "azure_budget_list",
+  "azure_budget_get",
+  "azure_advisor_cost_recommendation_list",
+  "azure_advisor_recommendation_get",
+  "azure_budget_create",
+  "azure_budget_update",
+  "azure_budget_delete",
+  "azure_advisor_recommendation_postpone",
+  "azure_advisor_recommendation_dismiss",
+  "azure_advisor_recommendation_reactivate",
   "azure_app_service_list",
   "azure_aks_node_pool_get",
   "azure_app_service_restart",
@@ -79,8 +91,10 @@ export function registerAzureTools(
   const registerWriteTool = createWriteToolRegistrar(server, {
     connector: "azure",
     scopeEnv: "NIMBUS_MCP_AZURE_WRITE_SCOPE",
-    scopeKinds: ["resource_group"],
+    scopeKinds: ["resource_group", "budget", "advisor-recommendation"],
   });
+
+  registerAzureCostTools(reg, registerWriteTool);
 
   reg(
     "azure_app_service_list",
