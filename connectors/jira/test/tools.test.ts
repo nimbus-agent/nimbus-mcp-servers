@@ -72,31 +72,30 @@ describe("jira tools", () => {
     expect(tools.registrationOrder()).toEqual([...JIRA_TOOL_NAMES]);
   });
 
-  it("issue_list POSTs a JQL search with defaults, Basic auth and a JSON body", async () => {
+  // Atlassian removed POST /rest/api/3/search (410 Gone) for the enhanced /search/jql, which pages
+  // by nextPageToken, has no startAt, and refuses an unbounded query such as `order by updated DESC`.
+  it("issue_list POSTs the enhanced JQL search with a bounded default, Basic auth and a JSON body", async () => {
     const req = await request("jira_issue_list", {});
     expect(req.method).toBe("POST");
-    expect(req.url).toBe(`${SITE}/rest/api/3/search`);
+    expect(req.url).toBe(`${SITE}/rest/api/3/search/jql`);
     expect(req.headers["authorization"]).toBe(BASIC);
     expect(req.headers["content-type"]).toBe("application/json");
     expect(JSON.parse(req.body ?? "null")).toEqual({
-      jql: "order by updated DESC",
-      startAt: 0,
+      jql: "updated >= -30d ORDER BY updated DESC",
       maxResults: 50,
       fields: ["summary", "description", "updated", "status", "issuetype", "priority", "assignee"],
     });
   });
 
-  it("issue_list passes the caller's JQL and paging", async () => {
+  it("issue_list passes the caller's JQL and page token, and never a startAt", async () => {
     const req = await request("jira_issue_list", {
       jql: "project = OPS",
-      startAt: 50,
+      nextPageToken: "tok-2",
       maxResults: 10,
     });
-    expect(JSON.parse(req.body ?? "null")).toMatchObject({
-      jql: "project = OPS",
-      startAt: 50,
-      maxResults: 10,
-    });
+    const body = JSON.parse(req.body ?? "null") as Record<string, unknown>;
+    expect(body).toMatchObject({ jql: "project = OPS", nextPageToken: "tok-2", maxResults: 10 });
+    expect(body).not.toHaveProperty("startAt");
   });
 
   it("issue_get GETs one issue with its comment field", async () => {
@@ -219,10 +218,9 @@ describe("jira tools", () => {
 
   it("epic_list searches the project's epics", async () => {
     const req = await request("jira_epic_list", { projectKey: "OPS", maxResults: 5 });
-    expect(req.url).toBe(`${SITE}/rest/api/3/search`);
+    expect(req.url).toBe(`${SITE}/rest/api/3/search/jql`);
     expect(JSON.parse(req.body ?? "null")).toEqual({
       jql: "project = OPS AND issuetype = Epic ORDER BY updated DESC",
-      startAt: 0,
       maxResults: 5,
       fields: ["summary", "updated", "status"],
     });
