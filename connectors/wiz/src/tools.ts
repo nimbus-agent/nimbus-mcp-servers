@@ -153,7 +153,7 @@ export function registerWizTools(reg: ZodToolRegistrar): void {
     }),
     async (p) => {
       const [issue] = (await fetchIssues(1, { id: p.issueId })).nodes;
-      if (issue === undefined) {
+      if (issue === undefined || issue === null) {
         throw new Error(`Wiz: issue ${p.issueId} not found`);
       }
       return jsonResult(issue);

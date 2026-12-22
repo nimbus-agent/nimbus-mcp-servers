@@ -176,12 +176,14 @@ describe("wiz tools", () => {
       filterBy: { id: "i1" },
     });
 
-    serve(page([]));
-    await configured(async () => {
-      await expect(tools.call("wiz_get", { issueId: "i404" })).rejects.toThrow(
-        "Wiz: issue i404 not found",
-      );
-    });
+    for (const nodes of [[], [null]]) {
+      serve(page(nodes));
+      await configured(async () => {
+        await expect(tools.call("wiz_get", { issueId: "i404" })).rejects.toThrow(
+          "Wiz: issue i404 not found",
+        );
+      });
+    }
   });
 
   it("search matches rule, description, entity name and type, and project names", async () => {
