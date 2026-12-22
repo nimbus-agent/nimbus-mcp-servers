@@ -1,31 +1,13 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import {
-  link,
-  mkdtemp,
-  open,
-  readdir,
-  readFile,
-  realpath,
-  rename,
-  rm,
-  stat,
-  unlink,
-} from "node:fs/promises";
+import { mkdtemp, open, readdir, realpath, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  type AuditEntry,
-  type AuditLockOptions,
-  appendAuditEntry,
-  type LockFs,
-  verifyAuditChain,
-} from "./audit-chain.ts";
+import { capturingStderr, DEFAULTS, fsError, REAL_FS } from "../scripts/audit-chain-fixtures.ts";
+import { type AuditEntry, appendAuditEntry, type LockFs, verifyAuditChain } from "./audit-chain.ts";
 
 // What a writer does when the release of its own lock fails at the rename that claims it: the
 // one step of the release that `audit-chain.test.ts` never fails.
 
-const REAL_FS: LockFs = { open, readFile, rename, link, unlink, stat };
-const DEFAULTS: AuditLockOptions = { staleMs: 10_000, timeoutMs: 30_000 };
 const tempDirs: string[] = [];
 
 afterAll(async () => {
@@ -48,10 +30,6 @@ function entry(): AuditEntry {
   };
 }
 
-function fsError(code: string, path: string): Error {
-  return Object.assign(new Error(`${code}: injected, '${path}'`), { code, path });
-}
-
 /** An fs whose rename of the lock itself (the release) fails with `code`. */
 function failingRelease(code: string): LockFs {
   return {
@@ -61,21 +39,6 @@ function failingRelease(code: string): LockFs {
         ? Promise.reject(fsError(code, String(from)))
         : rename(from, to),
   };
-}
-
-async function capturingStderr(body: () => Promise<void>): Promise<string> {
-  const writes: string[] = [];
-  const original = process.stderr.write;
-  process.stderr.write = ((chunk: string | Uint8Array) => {
-    writes.push(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
-    return true;
-  }) as typeof process.stderr.write;
-  try {
-    await body();
-  } finally {
-    process.stderr.write = original;
-  }
-  return writes.join("");
 }
 
 describe("releasing the lock after a written entry", () => {
