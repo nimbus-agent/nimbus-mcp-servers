@@ -7,12 +7,14 @@ import {
   mcpJsonResult as jsonResult,
 } from "../../../shared/mcp-tool-kit.ts";
 import { datadogClient } from "./client.ts";
+import { registerCostTools } from "./tools/costs.ts";
 import { registerMetadataTools } from "./tools/metadata.ts";
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
 export const DATADOG_TOOL_NAMES = [
   "datadog_monitor_list",
   "datadog_incident_list",
+  "datadog_cost_list",
   "datadog_cost_metric_list",
   "datadog_cost_tag_key_list",
 ] as const;
@@ -50,5 +52,6 @@ export function registerDatadogToolsWith(server: DatadogServer, deps: DatadogDep
     },
   );
 
+  registerCostTools(reg, client, now);
   registerMetadataTools(reg, client, now);
 }
