@@ -34,7 +34,13 @@ import {
   textOrNull,
   utcDay,
 } from "./cost-kit.ts";
-import { createJsonGetter, optionalEnv, requiredEnv } from "./env-json-api.ts";
+import {
+  createJsonGetter,
+  type JsonApiConfig,
+  type JsonFetch,
+  optionalEnv,
+  requiredEnv,
+} from "./env-json-api.ts";
 import { mcpJsonResult as jsonResult } from "./mcp-tool-kit.ts";
 import type { ZodToolRegistrar } from "./run-read-only-mcp-connector.ts";
 import { stripTrailingSlashes } from "./strip-trailing-slashes.ts";
@@ -307,9 +313,13 @@ export function allocationWindow(
   return span;
 }
 
-/** Registers `<service>_allocation_list`. Every request is a GET. */
-export function registerAllocationTools(reg: ZodToolRegistrar, api: AllocationApi): void {
-  const getter = createJsonGetter({
+/**
+ * The JSON client config for a service: the base URL from `urlEnv` (validated per request, so the
+ * token rule is judged against the token set at that moment) and the optional bearer token.
+ * `kubecost`'s budget and alert tools reuse it, so every request to the service is built one way.
+ */
+export function allocationJsonConfig(api: AllocationApi, fetch?: JsonFetch): JsonApiConfig {
+  return {
     base: () => allocationBaseUrl(api.urlEnv, optionalEnv(api.tokenEnv, "") !== ""),
     label: api.label,
     headers: () => {
@@ -319,7 +329,21 @@ export function registerAllocationTools(reg: ZodToolRegistrar, api: AllocationAp
         ...(token === "" ? {} : { Authorization: `Bearer ${token}` }),
       };
     },
-  });
+    ...(fetch === undefined ? {} : { fetch }),
+  };
+}
+
+/**
+ * The lowercased host (with its port, when not the scheme's default) of the service's validated
+ * base URL: what a write that names no object of its own is scoped to.
+ */
+export function allocationHost(urlEnv: string): string {
+  return new URL(allocationBaseUrl(urlEnv)).host.toLowerCase();
+}
+
+/** Registers `<service>_allocation_list`. Every request is a GET. */
+export function registerAllocationTools(reg: ZodToolRegistrar, api: AllocationApi): void {
+  const getter = createJsonGetter(allocationJsonConfig(api));
   const now = api.now ?? Date.now;
   reg(
     `${api.service}_allocation_list`,

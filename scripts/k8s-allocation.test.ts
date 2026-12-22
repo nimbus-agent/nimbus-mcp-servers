@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { KUBECOST_API, KUBECOST_TOOL_NAMES } from "../connectors/kubecost/src/tools.ts";
+import { KUBECOST_API } from "../connectors/kubecost/src/tools.ts";
 import { OPENCOST_API, OPENCOST_TOOL_NAMES } from "../connectors/opencost/src/tools.ts";
 import type { CostRow } from "../shared/cost-kit.ts";
 import { registerAllocationTools } from "../shared/k8s-allocation.ts";
@@ -32,7 +32,7 @@ const CASES = [
   {
     id: "kubecost",
     api: KUBECOST_API,
-    names: KUBECOST_TOOL_NAMES,
+    names: ["kubecost_allocation_list"],
     base: KUBECOST_BASE,
     urlEnv: "KUBECOST_URL",
     tokenEnv: "KUBECOST_TOKEN",
@@ -323,11 +323,12 @@ for (const c of CASES) {
       expect(schema.safeParse({ aggregate: "label:team" }).success).toBe(true);
     });
 
-    it("is read-only: no HITL action, no static host, no consent kit", () => {
+    it("declares its own HITL actions, no static host, and the shared reader has no consent kit", () => {
       const manifest = JSON.parse(
         readFileSync(join(ROOT, "connectors", c.id, "nimbus.extension.json"), "utf8"),
       ) as { permissions: { network: string[] }; hitlRequired: string[] };
-      expect(manifest.hitlRequired).toEqual([]);
+      // OpenCost has no write API; Kubecost's budget writes are its own, not the shared reader's.
+      expect(manifest.hitlRequired).toEqual(c.id === "kubecost" ? ["write", "delete"] : []);
       expect(manifest.permissions.network).toEqual([]);
       const source = readFileSync(join(ROOT, "shared", "k8s-allocation.ts"), "utf8");
       expect(source).not.toContain("createWriteToolRegistrar");
