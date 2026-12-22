@@ -13,6 +13,7 @@ import { registerIacTools } from "../../connectors/iac/src/tools.ts";
 import { registerKubernetesTools } from "../../connectors/kubernetes/src/tools.ts";
 import { registerNetlifyTools } from "../../connectors/netlify/src/tools.ts";
 import { registerVercelTools } from "../../connectors/vercel/src/tools.ts";
+import { SYSTEM_TMPDIR_ENV } from "../test-environment.ts";
 import type { ConnectorWrites, WriteCase } from "./write-case.ts";
 
 const GCP_RECOMMENDATION =
@@ -23,8 +24,15 @@ const AZURE_SCOPE = "/subscriptions/00000000-0000-0000-0000-000000000000";
 
 const AZURE_RECOMMENDATION = `${AZURE_SCOPE}/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm/providers/Microsoft.Advisor/recommendations/r1`;
 
-/** iac: an absolute plan path, and a change set made for exactly `IAC_TEMPLATE`. */
-const IAC_PLAN_DIR = join(tmpdir(), "nimbus-write-scope", "plan-id");
+/**
+ * iac: an absolute plan path, and a change set made for exactly `IAC_TEMPLATE`. The path is named,
+ * never written, so it sits under the directory that keeps the test titles stable.
+ */
+const IAC_PLAN_DIR = join(
+  process.env[SYSTEM_TMPDIR_ENV] ?? tmpdir(),
+  "nimbus-write-scope",
+  "plan-id",
+);
 
 const IAC_TEMPLATE = "{}";
 

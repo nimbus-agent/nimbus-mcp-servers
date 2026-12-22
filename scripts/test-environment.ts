@@ -15,6 +15,12 @@ const VARIABLE =
 /** Set by `bun run test:sandbox`, whose tests are run to use the real credentials. */
 export const HARNESS_ENV = "NIMBUS_TEST_HARNESS";
 
+/**
+ * The machine's temp directory, kept for a test that only names a path under it. A test's title
+ * can carry such a path, and one under the process's own directory would change every run.
+ */
+export const SYSTEM_TMPDIR_ENV = "NIMBUS_TEST_SYSTEM_TMPDIR";
+
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
