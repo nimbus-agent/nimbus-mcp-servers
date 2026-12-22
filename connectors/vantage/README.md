@@ -3,12 +3,14 @@
 ## What this is
 
 First-party Nimbus MCP connector for [Vantage](https://www.vantage.sh/), the cloud and SaaS cost
-platform. It exposes four **read-only** tools that read cost data and active cost-saving
-recommendations from the Vantage API v2 (`https://api.vantage.sh/v2`): `vantage_cost_list`,
-`vantage_recommendation_list`, `vantage_cost_get` and `vantage_search`.
+platform. It reads cost data, active cost-saving recommendations, budgets and cost anomaly alerts
+from the Vantage API v2 (`https://api.vantage.sh/v2`), and creates, updates and deletes budgets.
 
-It never writes. Every request is a `GET`, the manifest declares no HITL action
-(`hitlRequired` is `[]`), and the only network host is `api.vantage.sh`.
+Eight tools are reads, and every request they make is a `GET`. The three budget writes go through
+the consent gate: in a Nimbus gateway they need the gateway's approval, and standalone they are
+listed only to a client that can ask a human, and only for targets in
+`NIMBUS_MCP_VANTAGE_WRITE_SCOPE`. The manifest declares `write` and `delete` HITL actions, and the
+only network host is `api.vantage.sh`.
 
 ## Install
 
@@ -17,7 +19,7 @@ Bundled with Nimbus. No separate install is required.
 ## Quickstart
 
 ```bash
-nimbus vault set vantage.api_token <your-read-only-vantage-token>
+nimbus vault set vantage.api_token <your-vantage-api-token>
 
 # Optional
 nimbus vault set vantage.cost_report_token <report-token>
@@ -29,9 +31,11 @@ The gateway injects the Vault keys as environment variables at spawn time; the c
 never touches the Vault. (The Vault keys are registered on the gateway side by the Nimbus release
 that adds the Vantage syncable; this README lists the variables the connector reads.)
 
-Create a **Read-only** API token in Vantage (Settings, API Access Tokens). Nimbus cannot check a
-token's scope, so the read-only property rests on the token you create, not on the connector. The
-connector sends `Authorization: Bearer <token>` and nothing but `GET`.
+Create an API token in Vantage (Settings, API Access Tokens). A **Read** token is enough for the
+reads; the budget writes need a token with the **Write** scope, and Vantage refuses them with a 403
+otherwise (the error says so). Nimbus cannot check a token's scope, so a Read token is how you keep
+this connector from changing anything in Vantage. The connector sends
+`Authorization: Bearer <token>`.
 
 ## Environment
 
@@ -39,7 +43,8 @@ connector sends `Authorization: Bearer <token>` and nothing but `GET`.
 | --- | --- | --- |
 | `VANTAGE_API_TOKEN` | yes | The API token, sent as `Authorization: Bearer <token>`. |
 | `VANTAGE_COST_REPORT_TOKEN` | no | Query costs through this saved cost report. When set and `VANTAGE_GROUP_BY` is not, the report's own groupings apply. |
-| `VANTAGE_WORKSPACE_TOKEN` | no | Workspace to query. Vantage requires it when the API token spans several workspaces; it is ignored by `/costs` when a report token is set. |
+| `VANTAGE_WORKSPACE_TOKEN` | no | Workspace to query. Vantage requires it when the API token spans several workspaces; it is ignored by `/costs` when a report token is set. It is also the workspace a budget create uses when the call names none. |
+| `NIMBUS_MCP_VANTAGE_WRITE_SCOPE` | for writes, standalone | Comma-separated targets the writes may touch: `workspace:<workspaceToken>` for a create, `budget:<budgetToken>` for an update or delete. Unset, every write is refused. |
 | `VANTAGE_GROUP_BY` | no | Comma-separated groupings, for example `provider,service,region` or `tag:team`. Overrides the report's groupings. |
 
 Without a report token and without `VANTAGE_GROUP_BY`, costs are grouped by
@@ -53,6 +58,21 @@ Without a report token and without `VANTAGE_GROUP_BY`, costs are grouped by
 | `vantage_recommendation_list` | `GET /recommendations?status=active`. Inputs: `limit` (1 to 1000, default 1000), `cursor`. Returns `{ items, nextCursor, skipped }`; each item is a shared recommendation (below). |
 | `vantage_cost_get` | `GET /cost_reports/{id}`: one cost report definition (title, workspace, saved groupings, filter, dates). Returns the raw body. |
 | `vantage_search` | Substring search (description, type, service, provider, category) over the first 1000 active recommendations. Returns `{ matches }`, shared recommendations. |
+| `vantage_budget_list` | `GET /budgets`, in `VANTAGE_WORKSPACE_TOKEN`'s workspace when set. Inputs: `limit` (1 to 1000, default 1000), `cursor`. Returns `{ items, nextCursor, skipped }`; each item is a budget (below), with `actualSpend` null, since the list carries no performance series. |
+| `vantage_budget_get` | `GET /budgets/{budgetToken}?include_performance=true`: one budget, with `actualSpend` from the performance series. |
+| `vantage_anomaly_alert_list` | `GET /anomaly_alerts`. Inputs: `sinceMs`, `untilMs` (each sent as a UTC timestamp only when given), `provider`, `service`, `costReportToken`, `limit` (1 to 1000), `cursor`. Returns `{ items, nextCursor, skipped }`; each item is an alert (below). |
+| `vantage_anomaly_alert_get` | `GET /anomaly_alerts/{alertToken}`: one alert. |
+| `vantage_budget_create` | **Write.** `POST /budgets`. Inputs: `name`, `periods` (1 to 60 of `{ startDate, endDate?, amount }`, `YYYY-MM-DD` UTC days, ends inclusive, none overlapping, no end meaning open-ended), `workspaceToken` (else `VANTAGE_WORKSPACE_TOKEN`; one is required), `costReportToken`, `type` (`cost` or `usage`), `unit` (usage budgets only), `cadence` (`{ startsAt, intervalCount, intervalUnit: day\|week\|month\|year }`, fixed after creation). Returns `{ ok, budget }`. |
+| `vantage_budget_update` | **Write.** `PUT /budgets/{budgetToken}`. Inputs: `budgetToken` and at least one of `name`, `costReportToken`, `periods`; a field not given is left as it is. Send the complete period list (see below). Returns `{ ok, budget }`. The budget as it was is recorded first, standalone. |
+| `vantage_budget_delete` | **Write.** `DELETE /budgets/{budgetToken}`. Returns `{ ok, budgetToken }`. The budget as it was is recorded first, standalone. |
+
+A token a tool takes (`budgetToken`, `alertToken`, `workspaceToken`, `costReportToken`) is letters,
+digits, `_` and `-` only, so nothing else can reach a URL path. A write whose input Vantage would
+reject (overlapping or reversed periods, a day that does not exist, a create with no workspace, an
+update with nothing to change) is refused before any request. A write is never retried: Vantage has
+no idempotency key. A redirect on a write is refused, and the error says the write may or may not
+have been applied. When Vantage's reply to a successful write cannot be read, the result is
+`{ ok: true, budget: null }`: the write was made.
 
 `nextCursor` is the next page number, as a string, while Vantage's `links.next` is a non-empty
 string, and `null` on the last page. The connector never fetches the `links.next` URL; the cursor is
@@ -76,12 +96,23 @@ Costs and recommendations come back in the shapes every Nimbus cost connector us
   status }`. `id` is Vantage's token, `saving` is Vantage's monthly `potential_savings` (`period` is
   `month`) in `currency_code`, and `resource` is always `null` (Vantage reports only a count). A
   recommendation with no token is counted in `skipped`.
+- A **budget** is the shared `{ name, type, period, limit, unit, currency, actualSpend,
+  forecastedSpend, startDate, endDate }` plus Vantage's `token`, `costReportToken`,
+  `workspaceToken`, every `periods` entry `{ startDate, endDate, amount }` and the `cadence`
+  `{ startsAt, intervalCount, intervalUnit }`. `limit`, `startDate` and `endDate` describe the
+  current period: the one covering today (UTC), the latest-starting if several do, else the latest
+  one. `actualSpend` is the actual spend on the latest performance day inside that period. `period`
+  is the cadence as `<count> <unit>`. `currency` and `forecastedSpend` are always `null`: Vantage
+  budgets carry neither. An amount Vantage sends as a string that does not spell a number is `null`.
+- An **anomaly alert** is `{ token, createdAt, alertedAt, category, provider, service, amount,
+  previousAmount, sevenDayAverage, status, feedback, resources, costReportToken }`, the amounts as
+  numbers. `status` and `feedback` are Vantage's own values; this connector cannot change them.
 
 Values are returned whole: nothing is cut or escaped.
 
 ## Rate limits
 
-Vantage allows 1,000 requests per hour, and the Cost Report endpoints 5 requests per 5 seconds
+Vantage allows 10,000 requests per hour, and the Cost Report endpoints 5 requests per 5 seconds
 (<https://docs.vantage.sh/api/rate_limiting>). Whether `GET /costs` counts toward the second limit
 is **unverified**, so the connector spaces `GET /costs` requests at least 1.2 seconds apart
 regardless. The first `429` on any endpoint ends the call with an error that names the reset time
@@ -107,6 +138,15 @@ live account, and no request has been made to one. These facts are therefore unc
 - The `x-rate-limit-reset` header and the 1.2 s pacing assumption come from the rate-limiting docs
   page; a `429` is not listed in the operation's responses.
 - The `vantage_search` tool sees only the first 1000 active recommendations (one request).
+- The budget and anomaly alert shapes, and the write requests, are from the OpenAPI file (read
+  2026-12-21); no write has been made against a live account.
+- Whether `vantage_budget_update`'s `periods` replaces the budget's period list or merges into it is
+  not documented. Send the complete list. For this reason an update is not marked undoable.
+- The anomaly alert `status` values are not listed in the OpenAPI file, which is why there is no
+  status write yet.
+- The body of a `DELETE /budgets/{token}` reply (documented as 204, no content) is not read.
+- `start_date` and `end_date` on `/anomaly_alerts` are sent as full UTC timestamps; whether Vantage
+  also reads a bare date there is not documented.
 
 ## See also
 

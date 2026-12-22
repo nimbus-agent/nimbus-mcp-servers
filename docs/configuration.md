@@ -95,7 +95,9 @@ of the channel `discord_message_post` writes to, e.g. `NIMBUS_MCP_DISCORD_WRITE_
 `flag:<environmentKey>/<featureId>` (the numeric feature id), `unleash` accepts
 `flag:<projectId>/<environment>/<featureName>` and `split` accepts
 `flag:<workspaceId>/<environment>/<splitName>` (the environment as the tool is called with it, id or
-name), so one flag in one environment is one term. `google-calendar` accepts `calendar:<calendarId>`, with `calendar:primary` for a write that names no
+name), so one flag in one environment is one term. `vantage` accepts `workspace:<workspaceToken>`
+for a budget create (the workspace it creates in, from the tool's `workspaceToken` or else
+`VANTAGE_WORKSPACE_TOKEN`) and `budget:<budgetToken>` for a budget update or delete. `google-calendar` accepts `calendar:<calendarId>`, with `calendar:primary` for a write that names no
 calendar; its writes also register only for a token whose `GOOGLE_OAUTH_SCOPES` holds a calendar write
 scope (see its README). `jira` also accepts `alert:<alertId>` for its Operations alerts, by exact alert id only. `iac`
 accepts `dir:<workingDirectory>` (Terraform) and `stack:<stackName>` (CloudFormation), and
