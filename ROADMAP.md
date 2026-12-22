@@ -85,6 +85,11 @@ them, which [`NOTICE`](./NOTICE) states exactly. Nothing below changes that spli
 - [ ] **Re-measure the client-support matrix.** It is a dated observation (2026-08-24): one client
   measured, two rows taken from vendor documentation. Measure the two unmeasured clients, and
   measure again when a client adopts the newer protocol revision.
+- [ ] **Security incident response (the gateway's Phase 12).**
+  - [x] **Okta (a new connector, `okta`).** *Built; ships in the next release.* One user read, and
+    user suspend and unsuspend (two writes) behind consent. The System Log is indexed by the
+    gateway, so no tool here reads it.
+  - [ ] FireHydrant (a new connector): incident reads, and resolve and close behind consent.
 - [ ] **Connector follow-ups the gateway's write work named.** The gateway's
   [Phase 9.7](https://github.com/nimbus-agent/Nimbus/blob/main/docs/roadmap.md#phase-97--connector-write-enablement-the-acting-roster)
   lists tools it needed and did not find here. Each is a small connector change with its own
