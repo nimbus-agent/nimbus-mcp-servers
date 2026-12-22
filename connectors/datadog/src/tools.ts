@@ -1,39 +1,43 @@
 import { z } from "zod";
-import { createJsonGetter, optionalEnv } from "../../../shared/env-json-api.ts";
+import type { ConsentServer } from "../../../shared/consent-kit.ts";
+import type { JsonFetch } from "../../../shared/env-json-api.ts";
 import {
   createRegisterSimpleTool,
   createZodToolRegistrar,
   mcpJsonResult as jsonResult,
 } from "../../../shared/mcp-tool-kit.ts";
-
-/** Both keys or neither: one alone authenticates nothing, so the refusal names the pair. */
-function headers(): Record<string, string> {
-  const ak = process.env["DD_API_KEY"]?.trim();
-  const app = process.env["DD_APP_KEY"]?.trim();
-  if (ak === undefined || ak === "" || app === undefined || app === "") {
-    throw new Error("DD_API_KEY and DD_APP_KEY must be set");
-  }
-  return {
-    "DD-API-KEY": ak,
-    "DD-APPLICATION-KEY": app,
-    Accept: "application/json",
-  };
-}
-
-const ddGet = createJsonGetter({
-  base: () => `https://api.${optionalEnv("DD_SITE", "datadoghq.com")}`,
-  label: "Datadog",
-  headers,
-});
+import { datadogClient } from "./client.ts";
+import { registerMetadataTools } from "./tools/metadata.ts";
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const DATADOG_TOOL_NAMES = ["datadog_incident_list", "datadog_monitor_list"] as const;
+export const DATADOG_TOOL_NAMES = [
+  "datadog_monitor_list",
+  "datadog_incident_list",
+  "datadog_cost_metric_list",
+  "datadog_cost_tag_key_list",
+] as const;
 
-export function registerDatadogTools(server: { tool: (...args: never) => unknown }): void {
+/** The server the tools register on: the consent kit's shape plus the read registrar's. */
+export type DatadogServer = ConsentServer & { tool: (...args: never) => unknown };
+
+export interface DatadogDeps {
+  readonly fetch?: JsonFetch;
+  /** The clock, for default windows and the current month. */
+  readonly now?: () => number;
+}
+
+export function registerDatadogTools(server: DatadogServer): void {
+  registerDatadogToolsWith(server, {});
+}
+
+/** {@link registerDatadogTools} with the fetch seam and the clock injected, for tests. */
+export function registerDatadogToolsWith(server: DatadogServer, deps: DatadogDeps): void {
   const reg = createZodToolRegistrar(createRegisterSimpleTool(server));
+  const client = datadogClient(deps.fetch);
+  const now = deps.now ?? Date.now;
 
   reg("datadog_monitor_list", "List monitors.", z.object({}), async () =>
-    jsonResult(await ddGet("/api/v1/monitor")),
+    jsonResult(await client.get("/api/v1/monitor")),
   );
 
   reg(
@@ -42,7 +46,9 @@ export function registerDatadogTools(server: { tool: (...args: never) => unknown
     z.object({ limit: z.number().int().min(1).max(50).optional() }),
     async (p) => {
       const lim = p.limit ?? 10;
-      return jsonResult(await ddGet(`/api/v2/incidents?page[size]=${String(lim)}`));
+      return jsonResult(await client.get(`/api/v2/incidents?page[size]=${String(lim)}`));
     },
   );
+
+  registerMetadataTools(reg, client, now);
 }
