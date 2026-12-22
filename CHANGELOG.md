@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.34.0...connectors-v0.35.0) (2026-12-22)
+
+
+### Features
+
+* **cloudhealth:** a new connector, with cost, budget, anomaly and rightsizing tools ([#181](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/181)) ([d003e17](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/d003e174b443a185b965b0bc9fe16d0dda394348))
+
 ## [0.34.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.33.0...connectors-v0.34.0) (2026-12-22)
 
 
