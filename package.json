@@ -48,6 +48,7 @@
     "./circleci": "./connectors/circleci/src/server.ts",
     "./cloud-logging": "./connectors/cloud-logging/src/server.ts",
     "./cloudwatch": "./connectors/cloudwatch/src/server.ts",
+    "./cloudhealth": "./connectors/cloudhealth/src/server.ts",
     "./cloudzero": "./connectors/cloudzero/src/server.ts",
     "./codemagic": "./connectors/codemagic/src/server.ts",
     "./confluence": "./connectors/confluence/src/server.ts",

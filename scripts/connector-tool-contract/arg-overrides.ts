@@ -36,6 +36,8 @@ export const ARG_OVERRIDES = new Map<string, Record<string, unknown>>([
     "kubecost",
     { values: { namespace: ["contract"] }, interval: "weekly", intervalDay: 1, spendLimit: 1 },
   ],
+  // CloudHealth's ids each have a fixed form, which no generic string has.
+  ["cloudhealth", { perspectiveId: "181" }],
   // CloudZero's budget months are `YYYY-MM` inside a list of objects, which no generic value fills;
   // the seed also gives a budget update something to change.
   ["cloudzero", { monthlyLimits: [{ month: "2027-01", amount: 1 }] }],
