@@ -5,6 +5,7 @@ import { registerCloudhealthTools } from "../../connectors/cloudhealth/src/tools
 import { registerCloudzeroTools } from "../../connectors/cloudzero/src/tools.ts";
 import { registerDatadogTools } from "../../connectors/datadog/src/tools.ts";
 import { registerFlagsmithTools } from "../../connectors/flagsmith/src/tools.ts";
+import { registerFlexeraTools } from "../../connectors/flexera/src/tools.ts";
 import { registerKubecostTools } from "../../connectors/kubecost/src/tools.ts";
 import { registerLaunchdarklyTools } from "../../connectors/launchdarkly/src/tools.ts";
 import { registerLookerTools } from "../../connectors/looker/src/server.ts";
@@ -127,6 +128,34 @@ export const DATA_WRITES: ConnectorWrites = {
         "flagsmith.feature.state.set",
         { environmentKey: "env-y", featureId: 314 },
         "flag:env-y/314",
+      ],
+    ],
+  },
+  flexera: {
+    register: registerFlexeraTools,
+    cases: [
+      [
+        "flexera_budget_create",
+        "flexera.budget.create",
+        {
+          dimensions: [],
+          yearMonths: ["2027-01"],
+          segments: [{ dimensionValues: [], budgetAmounts: [1] }],
+        },
+        "org:1105",
+      ],
+      [
+        "flexera_budget_update",
+        "flexera.budget.update",
+        { budgetId: "bud-z", name: "contract" },
+        "budget:bud-z",
+      ],
+      ["flexera_budget_delete", "flexera.budget.delete", { budgetId: "bud-z" }, "budget:bud-z"],
+      [
+        "flexera_recommendation_update",
+        "flexera.recommendation.update",
+        { recommendationId: "inc_vol-z", status: "active" },
+        "recommendation:inc_vol-z",
       ],
     ],
   },

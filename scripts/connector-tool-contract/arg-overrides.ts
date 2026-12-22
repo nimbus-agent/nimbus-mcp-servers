@@ -50,6 +50,19 @@ export const ARG_OVERRIDES = new Map<string, Record<string, unknown>>([
       })),
     },
   ],
+  // Flexera's budget months, segments and changed amounts are lists of values that must fit each other.
+  [
+    "flexera",
+    {
+      dimensions: [],
+      yearMonths: ["2027-01"],
+      segments: [{ dimensionValues: [], budgetAmounts: [1] }],
+      amounts: [{ dimensionValues: [], month: "2027-01", amount: 1 }],
+      startMonth: "2026-12",
+      endMonth: "2026-12",
+      snoozedUntil: undefined,
+    },
+  ],
   // CloudZero's budget months are `YYYY-MM` inside a list of objects, which no generic value fills;
   // the seed also gives a budget update something to change.
   ["cloudzero", { monthlyLimits: [{ month: "2027-01", amount: 1 }] }],
