@@ -9,6 +9,7 @@ import {
   refusalSaying,
   type SpawnStub,
   stubSpawn,
+  stubSpawnScript,
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerGcpTools } from "../src/tools.ts";
@@ -268,6 +269,16 @@ describe("gcp_gke_workload_get", () => {
     };
     await expect(tools.call("gcp_gke_workload_get", RESTART)).rejects.toThrow(
       "deployment not found",
+    );
+  });
+
+  it("passes on any other kubectl failure as it is", async () => {
+    spawn?.restore();
+    spawn = stubSpawnScript((command) =>
+      command[0] === "kubectl" ? { exitCode: 1, stderr: "Unauthorized" } : { stdout: "" },
+    );
+    await expect(tools.call("gcp_gke_workload_get", RESTART)).rejects.toThrow(
+      "kubectl exited 1: Unauthorized",
     );
   });
 
