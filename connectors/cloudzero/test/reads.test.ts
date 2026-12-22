@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
+  type CapturedTools,
   captureTools,
   type FetchStub,
   type StubReply,
@@ -32,7 +33,11 @@ function serve(reply: StubReply | ((url: string) => StubReply | undefined)): Fet
   return http;
 }
 
-const tools = captureTools((server: never) => registerCloudzeroToolsWith(server, {}));
+let tools: CapturedTools;
+
+beforeEach(() => {
+  tools = captureTools((server: never) => registerCloudzeroToolsWith(server, {}));
+});
 
 function configured<T>(fn: () => Promise<T>, env: Record<string, string | undefined> = {}) {
   return withEnv({ CLOUDZERO_API_KEY: API_KEY, CLOUDZERO_TEST_KEY: undefined, ...env }, fn);

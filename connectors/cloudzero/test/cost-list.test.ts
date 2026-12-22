@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
+  type CapturedTools,
   captureTools,
   type FetchStub,
   stubFetch,
@@ -30,9 +31,11 @@ const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 22, 10);
 
 let nowMs = NOW;
-const tools = captureTools((server: never) =>
-  registerCloudzeroToolsWith(server, { now: () => nowMs }),
-);
+let tools: CapturedTools;
+
+beforeEach(() => {
+  tools = captureTools((server: never) => registerCloudzeroToolsWith(server, { now: () => nowMs }));
+});
 
 function costs(nextCursor: string | null = null) {
   return JSON.stringify({

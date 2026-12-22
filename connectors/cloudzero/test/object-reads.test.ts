@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
+  type CapturedTools,
   captureTools,
   type FetchStub,
   type StubReply,
@@ -38,9 +39,11 @@ afterEach(() => {
 
 /** 2026-12-22T10:00:00Z */
 const NOW = Date.UTC(2026, 11, 22, 10);
-const tools = captureTools((server: never) =>
-  registerCloudzeroToolsWith(server, { now: () => NOW }),
-);
+let tools: CapturedTools;
+
+beforeEach(() => {
+  tools = captureTools((server: never) => registerCloudzeroToolsWith(server, { now: () => NOW }));
+});
 
 function serve(reply: StubReply): FetchStub {
   http = stubFetch(reply);

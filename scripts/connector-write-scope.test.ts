@@ -39,6 +39,7 @@ import { registerBigeyeTools } from "../connectors/bigeye/src/server.ts";
 import { registerBitbucketTools } from "../connectors/bitbucket/src/tools.ts";
 import { registerBitriseTools } from "../connectors/bitrise/src/tools.ts";
 import { registerCircleciTools } from "../connectors/circleci/src/tools.ts";
+import { registerCloudzeroTools } from "../connectors/cloudzero/src/tools.ts";
 import { registerCodemagicTools } from "../connectors/codemagic/src/tools.ts";
 import { registerConfluenceTools } from "../connectors/confluence/src/tools.ts";
 import { registerDiscordTools } from "../connectors/discord/src/tools.ts";
@@ -826,6 +827,27 @@ const WRITES: Readonly<
       ],
       ["jira_ops_alert_acknowledge", "jira.ops.alert.acknowledge", { alertId: "A1" }, "alert:A1"],
       ["jira_ops_alert_close", "jira.ops.alert.close", { alertId: "A1" }, "alert:A1"],
+    ],
+  },
+  cloudzero: {
+    register: registerCloudzeroTools,
+    // An update that moves the budget to another view needs both its `budget:` and its `view:`
+    // target in scope; a case here names one target, so that pair is pinned in the connector's
+    // own test (connectors/cloudzero/test/budget-writes.test.ts).
+    cases: [
+      [
+        "cloudzero_budget_create",
+        "cloudzero.budget.create",
+        { viewId: "v_z", monthlyLimits: [{ month: "2027-01", amount: 1 }] },
+        "view:v_z",
+      ],
+      [
+        "cloudzero_budget_update",
+        "cloudzero.budget.update",
+        { budgetId: "b_z", name: "contract" },
+        "budget:b_z",
+      ],
+      ["cloudzero_budget_delete", "cloudzero.budget.delete", { budgetId: "b_z" }, "budget:b_z"],
     ],
   },
   kubecost: {

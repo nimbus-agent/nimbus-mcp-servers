@@ -137,3 +137,114 @@ export function budgetPreState(raw: unknown): Record<string, unknown> {
   }
   return out;
 }
+
+/** What the budget writes take: months as `YYYY-MM`, amounts in the billing currency. */
+export interface BudgetWriteArgs {
+  readonly name?: string | undefined;
+  readonly viewId?: string | undefined;
+  readonly monthlyLimits?:
+    | readonly { readonly month: string; readonly amount: number }[]
+    | undefined;
+  readonly alerts?: readonly { readonly percent: number; readonly enabled: boolean }[] | undefined;
+}
+
+/** The key CloudZero writes for a new month. */
+function monthKey(month: string): string {
+  return `${month}-01T00:00:00+00:00`;
+}
+
+function amountText(amount: number): string {
+  return amount.toFixed(2);
+}
+
+function flag(enabled: boolean): "Y" | "N" {
+  return enabled ? "Y" : "N";
+}
+
+/** Why `args` will be refused (a month or a percent named twice), or undefined. */
+export function budgetRefusal(args: BudgetWriteArgs): string | undefined {
+  const months = new Set<string>();
+  for (const { month } of args.monthlyLimits ?? []) {
+    if (months.has(month)) return `monthlyLimits names ${month} twice`;
+    months.add(month);
+  }
+  const percents = new Set<number>();
+  for (const { percent } of args.alerts ?? []) {
+    if (percents.has(percent)) return `alerts names ${percent}% twice`;
+    percents.add(percent);
+  }
+  return undefined;
+}
+
+/** {@link budgetRefusal}, plus an update that names nothing to change. */
+export function budgetUpdateRefusal(args: BudgetWriteArgs): string | undefined {
+  if (
+    args.name === undefined &&
+    args.viewId === undefined &&
+    args.monthlyLimits === undefined &&
+    args.alerts === undefined
+  ) {
+    return "give at least one of name, viewId, monthlyLimits or alerts";
+  }
+  return budgetRefusal(args);
+}
+
+/** The `POST /v2/budgets` body. */
+export function budgetCreateBody(
+  args: BudgetWriteArgs & { readonly name: string; readonly viewId: string },
+): Record<string, unknown> {
+  const monthly: Record<string, unknown> = {};
+  for (const { month, amount } of args.monthlyLimits ?? []) {
+    monthly[monthKey(month)] = { amount: amountText(amount) };
+  }
+  const body: Record<string, unknown> = {
+    name: args.name,
+    view: { id: args.viewId },
+    planned_limits: { monthly },
+  };
+  if (args.alerts !== undefined) {
+    const alerts: Record<string, string> = {};
+    for (const { percent, enabled } of args.alerts) alerts[String(percent)] = flag(enabled);
+    body["alerts"] = alerts;
+  }
+  return body;
+}
+
+/**
+ * The `PATCH /v2/budgets/{id}` body. CloudZero does not say whether a PATCH merges `planned_limits`
+ * and `alerts` or replaces them, so each map sent is the whole map: the stored one, every key and
+ * value kept as CloudZero wrote it, with the given entries laid over it. A given month replaces the
+ * stored entry for that month under the stored key; a new month gets a key of its own. The result
+ * is the same either way, and no stored month or alert is dropped.
+ */
+export function budgetUpdateBody(read: unknown, args: BudgetWriteArgs): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
+  if (args.name !== undefined) body["name"] = args.name;
+  if (args.viewId !== undefined) body["view"] = { id: args.viewId };
+  if (args.monthlyLimits !== undefined) {
+    const monthly: Record<string, unknown> = { ...plannedMonthly(read) };
+    const storedKey = new Map<string, string>();
+    for (const key of Object.keys(monthly)) {
+      const month = monthOfKey(key);
+      if (month !== null && !storedKey.has(month)) storedKey.set(month, key);
+    }
+    for (const { month, amount } of args.monthlyLimits) {
+      const key = storedKey.get(month) ?? monthKey(month);
+      monthly[key] = { ...asRecord(monthly[key]), amount: amountText(amount) };
+    }
+    body["planned_limits"] = { monthly };
+  }
+  if (args.alerts !== undefined) {
+    const alerts: Record<string, unknown> = { ...asRecord(asRecord(read)?.["alerts"]) };
+    const storedKey = new Map<number, string>();
+    for (const key of Object.keys(alerts)) {
+      const percent = percentOfKey(key);
+      if (percent !== null && !storedKey.has(percent)) storedKey.set(percent, key);
+    }
+    for (const { percent, enabled } of args.alerts) {
+      alerts[storedKey.get(percent) ?? String(percent)] = flag(enabled);
+    }
+    body["alerts"] = alerts;
+  }
+  return body;
+}
