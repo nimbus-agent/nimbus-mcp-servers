@@ -54,6 +54,9 @@ const INSTANCE = {
   recommended: ["instanceType", "name"],
 } as const;
 
+/** What a volume is billed by besides its type: a resize often changes only these. */
+const VOLUME_SIZE = "provisionedStorageInGB provisionedIOPS provisionedThroughput throughputUnit";
+
 export const ASSETS: Readonly<Record<AssetType, Asset>> = {
   AWS_EC2: {
     ...INSTANCE,
@@ -78,8 +81,8 @@ export const ASSETS: Readonly<Record<AssetType, Asset>> = {
     provider: "AWS",
     service: "EBS",
     durations: ["LAST_7_DAYS", "LAST_14_DAYS", "LAST_30_DAYS"],
-    asset: `... on EBSVolume { id volumeId name volumeType ${ACCOUNT} }`,
-    option: "... on EBSVolumeRecommendedOption { bestFit name }",
+    asset: `... on EBSVolume { id volumeId name volumeType ${VOLUME_SIZE} ${ACCOUNT} }`,
+    option: `... on EBSVolumeRecommendedOption { bestFit name ${VOLUME_SIZE} }`,
     resource: "volumeId",
     current: ["volumeType"],
     recommended: ["name"],
@@ -152,6 +155,22 @@ function accountOf(target: unknown): { id: string | null; name: string | null } 
   };
 }
 
+/** What a resource or an option is: its type at `path`, with a volume's size when there is one. */
+function sizeOf(raw: unknown, path: readonly string[]): string | null {
+  const type = textOrNull(at(raw, path));
+  if (type === null) return null;
+  const units = [
+    ["provisionedStorageInGB", "GB"],
+    ["provisionedIOPS", "IOPS"],
+    ["provisionedThroughput", textOrNull(at(raw, ["throughputUnit"])) ?? "throughput"],
+  ] as const;
+  const sizes = units.flatMap(([key, unit]) => {
+    const amount = strictNumber(at(raw, [key]));
+    return amount === null ? [] : [`${String(amount)} ${unit}`];
+  });
+  return [type, ...sizes].join(" ");
+}
+
 function describe(terminate: boolean, current: string | null, recommended: string | null): string {
   const from = current ?? "unknown";
   if (terminate) return `terminate ${from}`;
@@ -170,8 +189,8 @@ export function cloudhealthRecommendation(
   const account = accountOf(target);
   const terminate = at(raw, ["terminateRecommendation"]) === true;
   const best = listOrEmpty(at(raw, ["options"])).find((o) => at(o, ["bestFit"]) === true);
-  const current = textOrNull(at(target, type.current));
-  const recommended = terminate ? null : textOrNull(at(best, type.recommended));
+  const current = sizeOf(target, type.current);
+  const recommended = terminate ? null : sizeOf(best, type.recommended);
   return {
     id,
     provider: type.provider,

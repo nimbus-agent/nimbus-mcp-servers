@@ -71,7 +71,8 @@ request, a login and a write among them, refuses any.
 - **CloudHealth's own total is beside the rows.** `reportTotal` is what CloudHealth totals for the
   same dates. When the rows and `amountLeftOut` do not add up to it, a dimension's members overlap
   or some cost has no member.
-- **Filters take member names, rows show labels.** `cloudhealth_cost_dimension_list` gives both.
+- **Filters take member names, rows show labels.** `cloudhealth_cost_dimension_list` gives both, and a
+  row's `attributes` has the names: two accounts can share a label.
 - `currency` is null everywhere: CloudHealth's replies name none.
 
 ### Rightsizing savings are per month
@@ -88,11 +89,16 @@ CloudHealth does not say whether an update merges the entries or replaces them. 
 them. The costs of that rule:
 
 - an entry cannot be removed, and the cloud, the year and the split cannot be changed;
+- a perspective group the budget does not have yet needs all 12 months;
 - a budget with an entry that cannot be read, or over 900 entries, is refused;
 - CloudHealth offers no version check, so a change someone else makes between the read and the write
   can be overwritten. Updates of one budget through the same running connector take turns.
 
-A change without `entries` sends no amount at all. `useAmortization` is always sent on a create:
+A change without `entries` sends no amount at all. An update is reported done only when CloudHealth's
+reply shows it; when a write's outcome is unknown, the error says to read it back before retrying.
+
+In standalone mode the budget is recorded before an update or a delete. When that read fails, the
+record says so and the write goes on, as for every connector. `useAmortization` is always sent on a create:
 CloudHealth leaves a budget without it out of its Forecasting.
 
 ### Deletes are checked twice
@@ -116,7 +122,8 @@ organization than the key's default one.
 
 Who made a budget and who gave feedback on an anomaly are never asked for, a perspective's named
 assets (IAM users among them) are left out of its groups, and a resource's tags are not read. Names
-an organization gives its own perspective groups, cost dimension members or resources are shown.
+an organization gives its own perspective groups, cost dimension members or resources are shown, and
+a perspective's rules are shown as they were written, whatever values they match on.
 
 ## Write scope
 

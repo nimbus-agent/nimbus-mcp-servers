@@ -24,6 +24,8 @@ const TOKEN_LIFE_MS = 14 * 60_000;
 
 const LOGIN = "mutation Login($apiKey: String!) { loginAPI(apiKey: $apiKey) { accessToken } }";
 
+const UNSURE = "the change may have been made, read it back before retrying";
+
 type Data = Record<string, unknown>;
 type Variables = Record<string, unknown>;
 
@@ -117,11 +119,8 @@ export function cloudhealthClient({ fetch, now }: CloudhealthClientDeps): Cloudh
 
   let session: { key: string; expiresAt: number; token: Promise<string> } | undefined;
 
-  const run = async (
-    document: string,
-    variables: Variables,
-    transport: JsonFetch | undefined,
-  ): Promise<{ reply: unknown; failed: string | undefined }> => {
+  /** Sends one document and gives its `data`. */
+  const run = async (document: string, variables: Variables, isWrite: boolean): Promise<Data> => {
     const key = requiredEnv(KEY_ENV);
     if (session === undefined || session.key !== key || now() >= session.expiresAt) {
       session = { key, expiresAt: now() + TOKEN_LIFE_MS, token: login(key) };
@@ -131,25 +130,30 @@ export function cloudhealthClient({ fetch, now }: CloudhealthClientDeps): Cloudh
     const forget = () => {
       if (session === used) session = undefined;
     };
-    try {
-      const token = await used.token.catch((err: unknown) => {
-        forget();
-        throw err;
-      });
-      const reply = await post({ query: document, variables }, token, transport);
-      const failed = failure(reply);
-      // An expired token may be reported this way too; the next call then logs in again.
-      if (failed !== undefined) forget();
-      return { reply, failed };
-    } catch (err) {
-      if (statusOf(err) === 401) forget();
+    const token = await used.token.catch((err: unknown) => {
+      forget();
       throw err;
+    });
+    // From here on the document is sent, so a write that fails may still have been applied.
+    const unsure = (message: string) => new Error(isWrite ? `${message}; ${UNSURE}` : message);
+    let reply: unknown;
+    try {
+      const transport = isWrite ? fetch : within(READ_TIMEOUT_MS);
+      reply = await post({ query: document, variables }, token, transport);
+    } catch (err) {
+      const status = statusOf(err);
+      if (status === 401) forget();
+      if (status !== undefined && status < 500) throw err;
+      throw unsure(err instanceof Error ? err.message : String(err));
     }
-  };
-
-  const dataOf = (reply: unknown): Data => {
+    const failed = failure(reply);
+    if (failed !== undefined) {
+      // An expired token may be reported this way too; the next call then logs in again.
+      forget();
+      throw unsure(failed);
+    }
     const data = asRecord(at(reply, ["data"]));
-    if (data === undefined) throw new Error(`${LABEL}'s GraphQL reply has no data`);
+    if (data === undefined) throw unsure(`${LABEL}'s GraphQL reply has no data`);
     return data;
   };
 
@@ -160,18 +164,8 @@ export function cloudhealthClient({ fetch, now }: CloudhealthClientDeps): Cloudh
       headers: envAuthHeaders({ env: KEY_ENV }),
       fetch: within(READ_TIMEOUT_MS),
     }),
-    query: async (document, variables = {}) => {
-      const { reply, failed } = await run(document, variables, within(READ_TIMEOUT_MS));
-      if (failed !== undefined) throw new Error(failed);
-      return dataOf(reply);
-    },
-    mutate: async (document, variables = {}) => {
-      const { reply, failed } = await run(document, variables, fetch);
-      if (failed !== undefined) {
-        throw new Error(`${failed}; the change may have been made, read it back before retrying`);
-      }
-      return dataOf(reply);
-    },
+    query: (document, variables = {}) => run(document, variables, false),
+    mutate: (document, variables = {}) => run(document, variables, true),
   };
 }
 

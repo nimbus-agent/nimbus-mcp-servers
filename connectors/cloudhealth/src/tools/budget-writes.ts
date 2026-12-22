@@ -11,7 +11,13 @@ import {
   cloudhealthBudget,
   MONTH,
 } from "../budget.ts";
-import { createInput, createRefusal, updateInput, updateRefusal } from "../budget-body.ts";
+import {
+  createInput,
+  createRefusal,
+  showsUpdate,
+  updateInput,
+  updateRefusal,
+} from "../budget-body.ts";
 import type { CloudhealthClient } from "../client.ts";
 import { gqlLiteral } from "../graphql.ts";
 import { readNode } from "../node.ts";
@@ -52,11 +58,14 @@ export function registerBudgetWrites({
   const preState = async (p: { budgetId: string }) =>
     budgetPreState(await readNode(client, BUDGET, p.budgetId));
 
-  /** The budget a write answered with, which must be `id`, or for a new one any budget. */
-  const confirmed = (raw: unknown, id?: string): CloudhealthBudget => {
+  /** The budget a write answered with, which must be a budget that `shows` the write. */
+  const confirmed = (
+    raw: unknown,
+    shows: (budget: CloudhealthBudget) => boolean = () => true,
+  ): CloudhealthBudget => {
     const budget = cloudhealthBudget(raw, now());
     const known = budget !== null && budgetIdArg.safeParse(budget.id).success;
-    if (!known || (id !== undefined && budget.id !== id)) {
+    if (!known || !shows(budget)) {
       throw new Error(
         "CloudHealth's reply did not confirm the budget; the change was sent, read it back before retrying",
       );
@@ -102,7 +111,7 @@ export function registerBudgetWrites({
       scopeTargetOf: (p) => ({ kind: "budget", value: p.budgetId }),
       refuseBefore: updateRefusal,
     },
-    "Change a CloudHealth budget by its `budgetId` (GraphQL `updateBudget`): its `name`, `useAmortization`, `useRollover`, or `entries` shaped as in `cloudhealth_budget_create`; give at least one. The budget is read first. With `entries`, every stored entry is sent back with the given ones laid over: one for a stored month and group replaces its amount, one for a new group is added (give that group all 12 months), and the rest stay as they are. Entries must be in the budget's year and split as the budget is; an entry cannot be removed here. CloudHealth offers no version check: a change someone else makes between the read and the write can be overwritten. Returns `{ ok, budget }`, shaped as in `cloudhealth_budget_get`.",
+    "Change a CloudHealth budget by its `budgetId` (GraphQL `updateBudget`): its `name`, `useAmortization`, `useRollover`, or `entries` shaped as in `cloudhealth_budget_create`; give at least one. The budget is read first. With `entries`, every stored entry is sent back with the given ones laid over: one for a stored month and group replaces its amount, a new group is added when it is given all 12 months, and the rest stay as they are. Entries must be in the budget's year and split as the budget is; an entry cannot be removed here. CloudHealth offers no version check: a change someone else makes between the read and the write can be overwritten. Returns `{ ok, budget }`, shaped as in `cloudhealth_budget_get`.",
     z.object({
       budgetId: budgetIdArg,
       name: nameArg.optional(),
@@ -119,7 +128,10 @@ export function registerBudgetWrites({
           `mutation Update($id: ID!) { updateBudget(id: $id, input: ${gqlLiteral(updateInput(raw, p))}) { id ${BUDGET_FIELDS} } }`,
           { id: p.budgetId },
         );
-        return confirmed(data["updateBudget"], p.budgetId);
+        return confirmed(
+          data["updateBudget"],
+          (after) => after.id === p.budgetId && showsUpdate(after, p),
+        );
       });
       return jsonResult({ ok: true, budget });
     },

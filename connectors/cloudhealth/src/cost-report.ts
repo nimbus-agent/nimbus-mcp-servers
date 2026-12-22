@@ -27,8 +27,14 @@ export interface CostReport {
   readonly skipped: number;
 }
 
-/** The labels of a dimension's members; null marks the total. */
-type Axis = readonly (string | null)[];
+interface Member {
+  readonly name: string;
+  /** What CloudHealth shows for it, or its name. Two members can share one. */
+  readonly label: string;
+}
+
+/** A dimension's members; null marks the total. */
+type Axis = readonly (Member | null)[];
 
 function misaligned(): Error {
   return new Error("CloudHealth's cost report does not line up: its data and dimensions differ");
@@ -46,10 +52,10 @@ function axesOf(root: unknown, groupBy: readonly string[]): Axis[] {
   return entries.map(([, members]) => {
     if (!Array.isArray(members)) throw misaligned();
     return members.map((m) => {
-      if (at(m, ["name"]) === TOTAL_MEMBER) return null;
-      const label = textOrNull(at(m, ["label"]));
-      if (label === null) throw new Error("CloudHealth's cost report has a member without a label");
-      return label;
+      const name = textOrNull(at(m, ["name"]));
+      if (name === null) throw new Error("CloudHealth's cost report has a member without a name");
+      if (name === TOTAL_MEMBER) return null;
+      return { name, label: textOrNull(at(m, ["label"])) ?? name };
     });
   });
 }
@@ -94,7 +100,9 @@ export function costReport(root: unknown, options: CostReportOptions): CostRepor
     );
   }
   const axes = axesOf(root, options.groupBy);
-  const times = (axes[0] ?? []).map((t) => (t === null ? null : dateOf(t, options.granularity)));
+  const times = (axes[0] ?? []).map((t) =>
+    t === null ? null : dateOf(t.label, options.granularity),
+  );
 
   const groups = new Map<string, CostRow[]>();
   const totals = new Map<string, number>();
@@ -104,9 +112,9 @@ export function costReport(root: unknown, options: CostReportOptions): CostRepor
     const [t = 0, ...members] = cell.at;
     const date = times[t] ?? null;
     if (date === null || !options.keep(date)) continue;
-    const labels = members.map((m, i) => axes[i + 1]?.[m] ?? null);
-    const isTotal = labels.length > 0 && labels.every((label) => label === null);
-    if (!isTotal && labels.includes(null)) continue;
+    const named = members.map((m, i) => axes[i + 1]?.[m] ?? null);
+    const isTotal = named.length > 0 && named.every((member) => member === null);
+    if (!isTotal && named.includes(null)) continue;
     const amount = typeof cell.value === "number" ? cell.value : null;
     withData.add(date);
     if (amount === null) {
@@ -121,9 +129,19 @@ export function costReport(root: unknown, options: CostReportOptions): CostRepor
         date,
         amount,
         currency: null,
-        groups: labels.map((value, i) => ({ name: options.groupBy[i] ?? "", value })),
+        groups: named.map((member, i) => ({
+          name: options.groupBy[i] ?? "",
+          value: member?.label ?? null,
+        })),
+        ...(named.length === 0
+          ? {}
+          : {
+              attributes: Object.fromEntries(
+                named.map((member, i) => [options.groupBy[i] ?? "", member?.name ?? ""]),
+              ),
+            }),
       });
-      if (labels.length === 0) totals.set(date, amount);
+      if (named.length === 0) totals.set(date, amount);
     }
   }
   const complete = totals.size > 0 && totals.size === withData.size;

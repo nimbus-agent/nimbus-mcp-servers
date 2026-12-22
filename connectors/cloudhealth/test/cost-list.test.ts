@@ -66,6 +66,7 @@ describe("cloudhealth_cost_list", () => {
         amount,
         currency: null,
         groups: [{ name: SERVICE, value: "S3" }],
+        attributes: { [SERVICE]: "s3" },
       })),
       nextCursor: null,
       skipped: 0,

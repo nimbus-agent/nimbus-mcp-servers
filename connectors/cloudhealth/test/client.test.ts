@@ -94,6 +94,16 @@ describe("the login", () => {
     expect(logins(http)).toHaveLength(2);
   });
 
+  it("is made again after a GraphQL error, which may be an expired token", async () => {
+    const stub = serve('{"errors":[{"message":"expired"}]}');
+    const client = cloudhealthClient({ now: () => 0 });
+    await configured(async () => {
+      await expect(client.query(QUERY)).rejects.toThrow("expired");
+      await expect(client.query(QUERY)).rejects.toThrow("expired");
+    });
+    expect(logins(stub)).toHaveLength(2);
+  });
+
   it("asks for nothing without a key", async () => {
     const stub = serve();
     await withEnv({ CLOUDHEALTH_API_KEY: undefined }, () =>
@@ -126,6 +136,43 @@ describe("a GraphQL reply", () => {
         "CloudHealth's GraphQL reply has no data",
       ),
     );
+  });
+});
+
+describe("a change whose outcome is unknown", () => {
+  const UNSURE = "the change may have been made, read it back before retrying";
+  const mutate = () =>
+    configured(() =>
+      cloudhealthClient({ now: () => 0 })
+        .mutate(QUERY)
+        .then(() => "", String),
+    );
+
+  it.each<[string, StubReply]>([
+    ["an empty reply", { status: 200, body: "" }],
+    ["a page", "<p>hello</p>"],
+    ["no data", '{"data":null}'],
+    ["a gateway timeout", { status: 504, body: "timeout" }],
+  ])("says so after %s", async (_name, reply) => {
+    serve(reply);
+    expect(await mutate()).toContain(UNSURE);
+  });
+
+  it("says so when the connection drops", async () => {
+    globalThis.fetch = ((_url: string, init?: RequestInit) =>
+      String(init?.body).includes("loginAPI")
+        ? Promise.resolve(new Response(LOGIN))
+        : Promise.reject(new Error("socket closed"))) as unknown as typeof fetch;
+    expect(await mutate()).toContain(`socket closed; ${UNSURE}`);
+  });
+
+  it("does not say so when nothing was sent or CloudHealth refused it", async () => {
+    serve(undefined, { status: 503, body: "" });
+    expect(await mutate()).not.toContain(UNSURE);
+    serve({ status: 400, body: "bad" });
+    const refused = await mutate();
+    expect(refused).toContain("400");
+    expect(refused).not.toContain(UNSURE);
   });
 });
 

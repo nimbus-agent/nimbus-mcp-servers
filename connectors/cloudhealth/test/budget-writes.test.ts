@@ -51,17 +51,22 @@ interface Replies {
 function serve({
   read = RAW_BUDGET,
   created = RAW_BUDGET,
-  updated = RAW_BUDGET,
+  updated,
   deleted = true,
 }: Replies = {}): FetchStub {
   http?.restore();
-  http = stubGraphql(({ query }: GraphqlRequest) => {
+  const stub = stubGraphql(({ query }: GraphqlRequest) => {
     if (query.includes("createBudget")) return { createBudget: created };
-    if (query.includes("updateBudget")) return { updateBudget: updated };
+    if (query.includes("updateBudget")) {
+      // By default CloudHealth answers with the budget as the update leaves it.
+      const after = { ...(read as Record<string, unknown>), ...inputOf(stub) };
+      return { updateBudget: updated ?? after };
+    }
     if (query.includes("delete(")) return { delete: deleted };
     return { node: read };
   });
-  return http;
+  http = stub;
+  return stub;
 }
 
 /** The kind of each request but the logins. */
@@ -244,7 +249,7 @@ describe("cloudhealth_budget_update", () => {
       budgetId: BUDGET_ID,
       entries: [
         { month: "2026-03", amount: 7, ...web },
-        { month: "2026-04", amount: 8, perspectiveId: "p1", perspectiveGroupId: "new" },
+        ...year(8, { perspectiveId: "p1", perspectiveGroupId: "new" }),
       ],
     });
     expect(trace(stub)).toEqual(["node(", "updateBudget"]);
@@ -254,7 +259,12 @@ describe("cloudhealth_budget_update", () => {
         ...RAW_BUDGET.data.map((e) =>
           e.period === "2026-03" && e.perspectiveGroupId === "web" ? { ...e, amount: 7 } : e,
         ),
-        { period: "2026-04", amount: 8, perspectiveId: "p1", perspectiveGroupId: "new" },
+        ...MONTHS_2026.map((period) => ({
+          period,
+          amount: 8,
+          perspectiveId: "p1",
+          perspectiveGroupId: "new",
+        })),
       ],
     });
   });
@@ -312,6 +322,10 @@ describe("cloudhealth_budget_update", () => {
     ["an unreadable amount", { data: [{ ...entry, amount: "5" }] }],
     ["an unreadable month", { data: [{ ...entry, period: "January" }] }],
     ["half a group", { data: [{ ...entry, perspectiveId: "p1" }] }],
+    [
+      "group ids that are not text",
+      { data: [{ ...entry, perspectiveId: 1, perspectiveGroupId: 2 }] },
+    ],
     ["two entries alike", { data: [entry, entry] }],
     ["entries of both kinds", { data: [entry, { ...entry, ...web }] }],
     ["an unreadable year", { data: [entry], fiscalEnd: "soon" }],
@@ -333,6 +347,12 @@ describe("cloudhealth_budget_update", () => {
       { ...web, perspectiveId: "p2" },
       RAW_BUDGET,
       "each entry needs a group of perspective p1",
+    ],
+    [
+      "a new group without all 12 months",
+      { ...web, perspectiveGroupId: "wbe" },
+      RAW_BUDGET,
+      "the budget has no entries for group wbe: give all 12 months to add it",
     ],
     ["a group in an overall budget", web, TOTAL, "takes no perspective group"],
     [
@@ -369,6 +389,17 @@ describe("cloudhealth_budget_update", () => {
       }),
     ).rejects.toThrow("has more than 900 entries");
     expect(trace(stub)).toEqual(["node("]);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ["name", { name: "New" }],
+    ["flag", { useRollover: true }],
+    ["amount", { entries: [{ month: "2026-01", amount: 7, ...web }] }],
+  ])("does not report a change of %s the reply does not show", async (_name, change) => {
+    serve({ updated: RAW_BUDGET });
+    await expect(
+      call("cloudhealth_budget_update", { budgetId: BUDGET_ID, ...change }),
+    ).rejects.toThrow("CloudHealth's reply did not confirm the budget");
   });
 
   it("refuses an unknown id, an empty change and a reply for another budget", async () => {
@@ -461,6 +492,14 @@ describe("standalone", () => {
     });
     expect(stub.calls).toHaveLength(0);
     expect((await standalone(inside, tool, args)).answer).toMatchObject({ ok: true });
+  });
+
+  it("refuses an empty update before asking anyone", async () => {
+    const run = await standalone(`budget:${BUDGET_ID}`, "cloudhealth_budget_update", {
+      budgetId: BUDGET_ID,
+    });
+    expect(run.answer).toMatchObject({ ok: false });
+    expect(run.audit.some((e) => e.outcome === "executed")).toBe(false);
   });
 
   it("records the budget before a delete, and not who made it", async () => {

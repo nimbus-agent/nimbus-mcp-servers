@@ -22,6 +22,7 @@ const row = (date: string, amount: number, value: string) => ({
   amount,
   currency: null,
   groups: [{ name: SERVICE, value }],
+  attributes: { [SERVICE]: value === "S3 - Storage" ? "s3_storage" : "ec2_compute" },
 });
 
 describe("costReport", () => {
@@ -100,6 +101,43 @@ describe("costReport", () => {
     ]);
   });
 
+  it("reads no row from a total of either dimension", () => {
+    const reply = report(
+      [
+        { time: [TOTAL, D1] },
+        { A: [TOTAL, member("a", "a1"), member("b", "a2")] },
+        { B: [TOTAL, member("c", "b1"), member("d", "b2")] },
+      ],
+      [
+        null,
+        [
+          [[10], [4], [6]],
+          [[3], [1], [2]],
+          [[7], [3], [4]],
+        ],
+      ],
+    );
+    const read = costReport(reply, { ...daily, groupBy: ["A", "B"] });
+    expect(read.groups.flat().map((r) => r.amount)).toEqual([1, 2, 3, 4]);
+    expect(read.reportTotal).toBe(10);
+  });
+
+  it("gives no total when one date has none", () => {
+    const data = [null, [[6], [6], null], [null, [4], null]];
+    expect(costReport(byService(data), daily).reportTotal).toBeNull();
+  });
+
+  it("tells members with one label apart, and names one without a label", () => {
+    const members = [member("1", "prod"), member("2", "prod"), member("3", "")];
+    const reply = report([{ time: [D1] }, { "AWS-Account": members }], [[[1], [2], [3]]]);
+    const read = costReport(reply, { ...daily, groupBy: ["AWS-Account"] });
+    expect(read.groups.flat().map((r) => [r.groups[0]?.value, r.attributes])).toEqual([
+      ["prod", { "AWS-Account": "1" }],
+      ["prod", { "AWS-Account": "2" }],
+      ["3", { "AWS-Account": "3" }],
+    ]);
+  });
+
   const good = [null, null, null];
   it.each<[string, unknown, string]>([
     ["another dimension", report([{ time: [D1] }, { Other: [EC2] }], [[[1]]]), "dimensions"],
@@ -115,7 +153,11 @@ describe("costReport", () => {
       byService(good, [TOTAL, D1, member("1", "2026-02-30")]),
       "not a day",
     ],
-    ["a member without a label", byService(good, [TOTAL, D1, { name: "1" }]), "without a label"],
+    [
+      "a member without a name",
+      report([{ time: [D1] }, { [SERVICE]: [{ label: "EC2" }] }], [[[1]]]),
+      "without a name",
+    ],
   ])("refuses %s", (_name, reply, message) => {
     expect(() => costReport(reply, daily)).toThrow(message);
   });

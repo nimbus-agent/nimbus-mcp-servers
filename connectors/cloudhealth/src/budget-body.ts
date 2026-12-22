@@ -1,6 +1,11 @@
 import { textOrNull } from "../../../shared/cost-kit.ts";
 import { at } from "../../../shared/json-reply.ts";
-import { budgetEntry, type CloudhealthBudgetEntry, monthOrNull } from "./budget.ts";
+import {
+  budgetEntry,
+  type CloudhealthBudget,
+  type CloudhealthBudgetEntry,
+  monthOrNull,
+} from "./budget.ts";
 import { type GqlValue, gqlEnum } from "./graphql.ts";
 
 /** One month's amount, for one group of the budget's perspective when it is split by one. */
@@ -164,12 +169,20 @@ function mergedData(raw: Record<string, unknown>, args: BudgetUpdateArgs): Input
   const given = args.entries ?? [];
   const refusal = outsideYear(given, first, last);
   if (refusal !== undefined) throw new Error(refusal);
+  const stored = new Set([...merged.values()].map(groupOf));
   for (const entry of given) {
     if ((entry.perspectiveId ?? null) !== perspective) {
       throw new Error(
         perspective === null
           ? "the budget is not split by a perspective: an entry takes no perspective group"
           : `each entry needs a group of perspective ${perspective}, which the budget is split by`,
+      );
+    }
+    // A group is added whole: a lone month is more likely a mistyped group id.
+    const months = given.filter((e) => groupOf(e) === groupOf(entry)).length;
+    if (!stored.has(groupOf(entry)) && months !== 12) {
+      throw new Error(
+        `the budget has no entries for group ${String(entry.perspectiveGroupId)}: give all 12 months to add it`,
       );
     }
     merged.set(identity(entry), entry);
@@ -200,4 +213,15 @@ export function updateInput(raw: Record<string, unknown>, args: BudgetUpdateArgs
     useRollover: args.useRollover,
     data: args.entries === undefined ? undefined : mergedData(raw, args),
   };
+}
+
+/** Whether the budget an update answered with shows every change that was asked for. */
+export function showsUpdate(budget: CloudhealthBudget, args: BudgetUpdateArgs): boolean {
+  const amounts = new Map(budget.entries.map((e) => [identity(e), e.amount]));
+  return (
+    (args.name === undefined || budget.name === args.name) &&
+    (args.useAmortization === undefined || budget.useAmortization === args.useAmortization) &&
+    (args.useRollover === undefined || budget.useRollover === args.useRollover) &&
+    (args.entries ?? []).every((e) => amounts.get(identity(e)) === e.amount)
+  );
 }
