@@ -1,5 +1,6 @@
 import { fetchWithTimeout } from "@nimbus-dev/sdk/connector-kit";
 import { z } from "zod";
+import type { ConsentServer } from "../../../shared/consent-kit.ts";
 import { type CostListPage, costWindow } from "../../../shared/cost-kit.ts";
 import { cursorListInputSchema } from "../../../shared/cursor-list-tool.ts";
 import {
@@ -9,8 +10,12 @@ import {
   optionalEnv,
 } from "../../../shared/env-json-api.ts";
 import { matchesResult, searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
-import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
-import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
+import {
+  createRegisterSimpleTool,
+  createZodToolRegistrar,
+  mcpJsonResult as jsonResult,
+} from "../../../shared/mcp-tool-kit.ts";
+import { vantageBudget } from "./budget.ts";
 import { effectiveGroupBy, vantageCostRow } from "./cost-row.ts";
 import { vantageRecommendation } from "./recommendation.ts";
 import { filterVantageRecommendations } from "./search-filter.ts";
@@ -34,12 +39,50 @@ const PAGE_CURSOR = /^[1-9]\d{0,5}$/;
 
 const MAX_EPOCH_MS = 253_402_300_799_999; // 9999-12-31T23:59:59.999Z
 
+/** The documented maximum page size of GET /budgets and GET /anomaly_alerts. */
+const BUDGETS_PAGE_LIMIT = 1000;
+
+/**
+ * A Vantage object token the model hands in (`bdgt_…`, `anmly_…`, `wrkspc_…`, `rprt_…`): letters,
+ * digits, `_` and `-` only, so no path separator, dot segment, query or escape reaches the URL.
+ * It is still `encodeURIComponent`-encoded where it goes into a path.
+ */
+export const TOKEN = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** A {@link TOKEN}-shaped schema. */
+export const tokenArg = z
+  .string()
+  .regex(TOKEN, "a Vantage token: letters, digits, '_' and '-' only, 1 to 64 characters");
+
+/**
+ * The HTTP status of an error the shared getter or sender threw (`Vantage <status>: …` or
+ * `Vantage <METHOD> <path> <status>: …`), read from the anchored prefix only, so a body that
+ * merely quotes a status is never mistaken for one. Undefined for any other error.
+ */
+export function vantageStatus(err: unknown): number | undefined {
+  if (!(err instanceof Error)) return undefined;
+  const m = /^Vantage (?:[A-Z]+ \S+ )?(\d{3}):/.exec(err.message);
+  return m === null ? undefined : Number(m[1]);
+}
+
+/** `fn`'s result, with a 404 rethrown as `missing` (the message names what was asked for). */
+export async function orNotFound<T>(fn: () => Promise<T>, missing: string): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (vantageStatus(err) === 404) throw new Error(missing);
+    throw err;
+  }
+}
+
 /** Tool names exposed by this connector — for contract/introspection tests. */
 export const VANTAGE_TOOL_NAMES = [
   "vantage_cost_list",
   "vantage_recommendation_list",
   "vantage_cost_get",
   "vantage_search",
+  "vantage_budget_list",
+  "vantage_budget_get",
 ] as const;
 
 /** The two clock seams a test replaces. */
@@ -157,12 +200,16 @@ function vantageFetch(deps: VantageDeps): JsonFetch {
   };
 }
 
-export function registerVantageTools(reg: ZodToolRegistrar): void {
-  registerVantageToolsWith(reg, realDeps);
+/** The server the tools register on: the consent kit's, as `createConnectorServer` builds it. */
+export type VantageServer = ConsentServer & { tool: (...args: never) => unknown };
+
+export function registerVantageTools(server: VantageServer): void {
+  registerVantageToolsWith(server, realDeps);
 }
 
 /** {@link registerVantageTools} with the clock seams injected, for tests. */
-export function registerVantageToolsWith(reg: ZodToolRegistrar, deps: VantageDeps): void {
+export function registerVantageToolsWith(server: VantageServer, deps: VantageDeps): void {
+  const reg = createZodToolRegistrar(createRegisterSimpleTool(server));
   const vantageGet = createJsonGetter({
     base: API_BASE,
     label: "Vantage",
@@ -267,6 +314,50 @@ export function registerVantageToolsWith(reg: ZodToolRegistrar, deps: VantageDep
         return rec === null ? [] : [rec];
       });
       return matchesResult(recommendations, filterVantageRecommendations, p);
+    },
+  );
+
+  /** Today's UTC day, which a budget's current period is judged against. */
+  const today = (): string => utcDate(deps.now());
+
+  reg(
+    "vantage_budget_list",
+    "List Vantage budgets (`GET /budgets`), one page per call, in the workspace VANTAGE_WORKSPACE_TOKEN names when it is set. Returns `{ items, nextCursor, skipped }`: pass `nextCursor` back as `cursor` for the next page; it is null on the last page. Each item is the shared budget `{ name, type, period, limit, unit, currency, actualSpend, forecastedSpend, startDate, endDate }` plus Vantage's `token`, `costReportToken`, `workspaceToken`, every `periods` entry `{ startDate, endDate, amount }` and the `cadence` `{ startsAt, intervalCount, intervalUnit }`. `limit`, `startDate` and `endDate` describe the CURRENT period: the one covering today (UTC), else the latest one. `period` is the cadence as `<count> <unit>` (e.g. `1 month`). `currency` and `forecastedSpend` are always null: Vantage budgets carry neither. The list omits Vantage's performance series, so `actualSpend` is null here; `vantage_budget_get` reads it. `skipped` counts budgets with no token or name.",
+    cursorListInputSchema(BUDGETS_PAGE_LIMIT),
+    async (p) => {
+      const page = pageFromCursor(p.cursor);
+      const search = new URLSearchParams({
+        limit: String(p.limit ?? BUDGETS_PAGE_LIMIT),
+        page: String(page),
+      });
+      const workspaceToken = optionalEnv("VANTAGE_WORKSPACE_TOKEN", "");
+      if (workspaceToken !== "") {
+        search.set("workspace_token", workspaceToken);
+      }
+      const day = today();
+      return mappedPageResult(
+        await vantageGet(`/budgets?${search.toString()}`),
+        "budgets",
+        page,
+        (raw) => vantageBudget(raw, day),
+      );
+    },
+  );
+
+  reg(
+    "vantage_budget_get",
+    "Fetch one Vantage budget by token (`GET /budgets/{budgetToken}?include_performance=true`), shaped as in `vantage_budget_list`, with `actualSpend` read from Vantage's performance series: the actual spend on the latest day inside the current period. Throws when no such budget exists.",
+    z.object({ budgetToken: tokenArg }),
+    async (p) => {
+      const raw = await orNotFound(
+        () => vantageGet(`/budgets/${encodeURIComponent(p.budgetToken)}?include_performance=true`),
+        `no Vantage budget ${p.budgetToken}`,
+      );
+      const budget = vantageBudget(raw, today());
+      if (budget === null) {
+        throw new Error(`Vantage returned no readable budget ${p.budgetToken}`);
+      }
+      return jsonResult(budget);
     },
   );
 }

@@ -10,7 +10,14 @@ import {
 } from "../../../scripts/connector-tool-harness.ts";
 import { fixtureFor, type ParsableSchema } from "../../../scripts/tool-arg-fixture.ts";
 import { registerVantageToolsWith, VANTAGE_TOOL_NAMES } from "../src/tools.ts";
-import { COST_REPORT, COSTS_LAST_PAGE, RECOMMENDATIONS_LAST_PAGE, TEST_TOKEN } from "./fixtures.ts";
+import {
+  BUDGET,
+  BUDGETS_LAST_PAGE,
+  COST_REPORT,
+  COSTS_LAST_PAGE,
+  RECOMMENDATIONS_LAST_PAGE,
+  TEST_TOKEN,
+} from "./fixtures.ts";
 
 const HERE = resolve(fileURLToPath(import.meta.url), "..");
 const MANIFEST = JSON.parse(readFileSync(resolve(HERE, "../nimbus.extension.json"), "utf8")) as {
@@ -26,8 +33,8 @@ afterEach(() => {
 });
 
 function surface() {
-  return captureTools((reg) =>
-    registerVantageToolsWith(reg, { now: () => 0, sleep: async () => undefined }),
+  return captureTools((server: never) =>
+    registerVantageToolsWith(server, { now: () => 0, sleep: async () => undefined }),
   );
 }
 
@@ -35,13 +42,15 @@ function replyByPath(req: { url: string }): string {
   const path = new URL(req.url).pathname;
   if (path === "/v2/costs") return JSON.stringify(COSTS_LAST_PAGE);
   if (path === "/v2/recommendations") return JSON.stringify(RECOMMENDATIONS_LAST_PAGE);
+  if (path === "/v2/budgets") return JSON.stringify(BUDGETS_LAST_PAGE);
+  if (path.startsWith("/v2/budgets/")) return JSON.stringify(BUDGET);
   return JSON.stringify(COST_REPORT);
 }
 
 describe("the Vantage surface is read-only", () => {
-  it("registers exactly the four documented tools, in order", () => {
+  it("registers exactly VANTAGE_TOOL_NAMES, in order, the four original tools first", () => {
     expect(surface().registrationOrder()).toEqual([...VANTAGE_TOOL_NAMES]);
-    expect([...VANTAGE_TOOL_NAMES]).toEqual([
+    expect(VANTAGE_TOOL_NAMES.slice(0, 4)).toEqual([
       "vantage_cost_list",
       "vantage_recommendation_list",
       "vantage_cost_get",
@@ -132,9 +141,8 @@ describe("the token never leaves in an error", () => {
 });
 
 describe("the source", () => {
-  it("imports neither the write registrar nor the consent kit", () => {
+  it("does not build the write registrar", () => {
     const source = readFileSync(resolve(HERE, "../src/tools.ts"), "utf8");
     expect(source).not.toContain("createWriteToolRegistrar");
-    expect(source).not.toContain("consent-kit");
   });
 });
