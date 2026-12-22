@@ -12,7 +12,8 @@ import {
   mcpJsonResult as jsonResult,
 } from "../../../shared/mcp-tool-kit.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
-import { budgetData, kubecostBudget, scrubSecrets } from "./budget.ts";
+import { alertStatusEntries, kubecostAlertConfig, kubecostAlertStatus } from "./alert.ts";
+import { budgetData, kubecostBudget, scrubSecrets, throwOnFailingCode } from "./budget.ts";
 
 /**
  * Kubecost (https://www.kubecost.com), reached at the owner's own cost-analyzer service
@@ -35,6 +36,8 @@ export const KUBECOST_TOOL_NAMES = [
   "kubecost_allocation_list",
   "kubecost_budget_list",
   "kubecost_budget_get",
+  "kubecost_alert_list",
+  "kubecost_alert_status_list",
 ] as const;
 
 /** A budget id as Kubecost issues it; it reaches a query string and a body. */
@@ -152,5 +155,36 @@ export function registerKubecostToolsWith(server: KubecostServer, deps: Kubecost
       if (budget === null) throw new Error(`Kubecost returned no readable budget ${p.budgetId}`);
       return jsonResult(budget);
     },
+  );
+
+  reg(
+    "kubecost_alert_list",
+    "List the alerts configured in Kubecost (`GET /model/alerts/configs`). Alerts are set in the Kubecost UI or in Helm values (Helm wins: it overwrites UI-made alerts when the pod restarts); this connector reads them and never writes them. Returns `{ alerts, globalEmailCount, globalSlackWebhookSet, globalMsTeamsWebhookSet, skipped }`. Each alert is `{ id, type, window, aggregation, filter, threshold, efficiencyThreshold, spendThreshold, baselineWindow, relativeThreshold, costMetric, emailCount, slackWebhookSet, msTeamsWebhookSet }`: `type` is Kubecost's (budget, efficiency, recurringUpdate, spendChange, assetBudget, cloudReport, cloudCostBudget, health, diagnostic), a field the type does not use is null, and recipients are counted or flagged, never listed. `skipped` counts alerts with no type.",
+    z.object({}),
+    async () =>
+      scrubbed(async () => {
+        const root = await kubecostGet("/model/alerts/configs");
+        throwOnFailingCode(root, "Kubecost");
+        return jsonResult(kubecostAlertConfig(root));
+      }),
+  );
+
+  reg(
+    "kubecost_alert_status_list",
+    "List Kubecost's scheduled alerts and when each runs (`GET /model/alerts/status`). Returns `{ items, skipped }`; each item is `{ type, window, aggregation, filter, scheduledOn, lastRun, nextRun, lastError }`, with any URL or email address in `filter` and `lastError` replaced by `<url>` or `<email>`, and `lastError` cut at 500 characters. `skipped` counts entries that are not objects.",
+    z.object({}),
+    async () =>
+      scrubbed(async () => {
+        const root = await kubecostGet("/model/alerts/status");
+        throwOnFailingCode(root, "Kubecost");
+        const items = [];
+        let skipped = 0;
+        for (const entry of alertStatusEntries(root, "Kubecost")) {
+          const status = kubecostAlertStatus(entry);
+          if (status === undefined) skipped++;
+          else items.push(status);
+        }
+        return jsonResult({ items, skipped });
+      }),
   );
 }
