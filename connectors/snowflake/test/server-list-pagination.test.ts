@@ -91,6 +91,8 @@ describe("snowflake_list pagination", () => {
   });
   afterEach(() => {
     globalThis.fetch = origFetch;
+    delete process.env["SNOWFLAKE_ACCOUNT"];
+    delete process.env["SNOWFLAKE_TOKEN"];
   });
 
   it("passes LIMIT/OFFSET from {limit,cursor} and returns nextCursor on a full page", async () => {

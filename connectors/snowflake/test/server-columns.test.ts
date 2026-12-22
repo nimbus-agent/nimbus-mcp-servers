@@ -118,6 +118,8 @@ describe("snowflake table columns", () => {
   });
   afterEach(() => {
     globalThis.fetch = origFetch;
+    delete process.env["SNOWFLAKE_ACCOUNT"];
+    delete process.env["SNOWFLAKE_TOKEN"];
   });
 
   it("lists each table's columns with one query per schema, never per table", async () => {

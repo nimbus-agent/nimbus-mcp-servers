@@ -556,7 +556,8 @@ describe("listAllExpectations — filesystem walk", () => {
 
     const rows = await listAllExpectations();
     expect(rows).toHaveLength(1000); // 1000 expectations, as one file is skipped
-  });
+    // Writing 1001 files takes longer than the runner's default limit on a busy machine.
+  }, 60_000);
 
   it("skips files larger than MAX_FILE_BYTES", async () => {
     // 4 MiB + 1 byte

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -6,10 +6,19 @@ import { fileURLToPath } from "node:url";
 const ID_RE = /^[a-z0-9-]+$/;
 
 /**
+ * Whether the line that opened a brace opened the argument of a call: `runKit({`, `run(server, {`.
+ * An import list, a returned or unpacked object and a function's own parameters are no such thing.
+ */
+function opensCallArgument(opener = ""): boolean {
+  return /\w\(/.test(opener) && !/\bfunction\b/.test(opener);
+}
+
+/**
  * Does this source register a write tool?
  *
  * A registration CALL, or the registrar handed to a shared kit — not a bare substring, which the
- * registrar's own `const registerWriteTool = ...` would satisfy even with nothing registered.
+ * registrar's own `const registerWriteTool = ...` would satisfy even with nothing registered, and
+ * not its name alone on a line of an import or of a returned object, which only carries it around.
  *
  * The ONE copy. `audit:connector-consent` (scripts/check-connector-consent.ts) imports it rather
  * than keeping a twin, so the launcher's runtime verdict and the audit's static one cannot drift.
@@ -25,10 +34,13 @@ const ID_RE = /^[a-z0-9-]+$/;
  * and the shape is worth avoiding even where this engine happens not to backtrack.
  *
  * Scanning line by line removes the construct rather than arguing with the analyser. Each line is
- * bounded work, no star sits next to an overlapping literal, and the accepted language is
- * unchanged — including the trailing-comma form, which still requires the comma to end the line.
+ * bounded work, no star sits next to an overlapping literal, and what a line must look like is
+ * unchanged: the trailing-comma form still requires the comma to end the line. What that form also
+ * needs is the brace it stands in, so the scan keeps the lines whose brace is still open.
  */
 export function registersWriteTool(src: string): boolean {
+  // The lines whose brace is still open, innermost last.
+  const open: string[] = [];
   for (const line of src.split("\n")) {
     // trim(), not trimStart(): the equality below is exact, and a CRLF checkout leaves a trailing
     // carriage return that breaks it. Observed in the consent audit on the first run of this repo
@@ -37,7 +49,9 @@ export function registersWriteTool(src: string): boolean {
     // plus a CR. That failed SAFE (a false finding there, a false refusal here — never a false
     // green), but a verdict that depends on the checkout's line endings is waiting to be wrong.
     const t = line.trim();
-    if (t === "registerWriteTool,") return true;
+    if (t.startsWith("}")) open.pop();
+    if (t.endsWith("{")) open.push(t);
+    if (t === "registerWriteTool," && opensCallArgument(open.at(-1))) return true;
     if (!t.startsWith("register")) continue;
     const at = t.indexOf("WriteTool(");
     if (at < 0) continue;
@@ -78,6 +92,24 @@ export function resolveConnectorEntry(id: string, root: string = connectorsDir()
 export type Eligibility =
   | { readonly eligible: true; readonly reason: "no-writes" | "hardened" }
   | { readonly eligible: false; readonly reason: string };
+
+/**
+ * Every source file of a connector, joined. A write tool may be registered in `server.ts`, in
+ * `tools.ts` or in any module below `src/`, so reading fewer files would refuse a connector that IS
+ * hardened. Test files are left out: a registration there gates nothing that ships. A source folder
+ * that cannot be read yields nothing, which refuses.
+ */
+function connectorSource(dir: string): string {
+  const src = join(dir, "src");
+  try {
+    return readdirSync(src, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
+      .map((file) => readFileSync(join(src, file), "utf8"))
+      .join("\n");
+  } catch {
+    return "";
+  }
+}
 
 /**
  * Whether a connector may run STANDALONE.
@@ -122,19 +154,7 @@ export function standaloneEligibility(
   }
   if (!declaresWrite) return { eligible: true, reason: "no-writes" };
 
-  // BOTH entrypoint files. 16 connectors register their tools in `src/tools.ts` rather than
-  // `src/server.ts` — apple, fastmail, imap, protonmail and the CLI-backed cloud ones among them —
-  // so reading only server.ts would refuse a connector that IS hardened, in tools.ts.
-  let src = "";
-  for (const f of ["server.ts", "tools.ts"]) {
-    try {
-      src += readFileSync(join(dir, "src", f), "utf8");
-    } catch {
-      /* a connector need not have both; an unreadable pair falls through to the refusal below */
-    }
-  }
-
-  if (registersWriteTool(src)) {
+  if (registersWriteTool(connectorSource(dir))) {
     return { eligible: true, reason: "hardened" };
   }
 

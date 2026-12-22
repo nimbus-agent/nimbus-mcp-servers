@@ -74,6 +74,9 @@ describe("looker list pagination", () => {
   });
   afterEach(() => {
     globalThis.fetch = origFetch;
+    delete process.env["LOOKER_BASE_URL"];
+    delete process.env["LOOKER_CLIENT_ID"];
+    delete process.env["LOOKER_CLIENT_SECRET"];
   });
 
   function installFetch(rows: (offset: number) => unknown[]): void {
