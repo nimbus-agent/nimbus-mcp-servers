@@ -1,3 +1,5 @@
+// Apple Calendar tools, read and write, over an injected CalDavClient.
+
 import type { ConsentServer, WriteToolRegistrar } from "../../../shared/consent-kit.ts";
 import type { CalDavClient, CalendarRef } from "./caldav-core.ts";
 import type { CalendarToolConfig } from "./calendar-tools/config.ts";
