@@ -30,6 +30,18 @@ describe("connectorVariables", () => {
     }
   });
 
+  it("leaves out what the operating system sets, though a connector reads it", () => {
+    const root = mkdtempSync(join(tmpdir(), "env-names-"));
+    try {
+      mkdirSync(join(root, "shared"));
+      mkdirSync(join(root, "connectors"));
+      writeFileSync(join(root, "shared", "kit.ts"), 'process.env.HOME; process.env["PATH"];\n');
+      expect([...connectorVariables(root)]).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("covers the credentials of the connectors in this tree", () => {
     const names = connectorVariables(ROOT);
     for (const name of ["JIRA_API_TOKEN", "LOOKER_CLIENT_SECRET", "VANTAGE_API_TOKEN"]) {

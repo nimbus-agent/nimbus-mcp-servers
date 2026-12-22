@@ -30,6 +30,24 @@ function sourceFiles(dir: string): string[] {
 }
 
 /**
+ * What the operating system sets and the tests need to start a process or find a directory. A
+ * connector may read one of these, which makes it none of its credentials.
+ */
+const SYSTEM_VARIABLES = new Set([
+  "APPDATA",
+  "COMSPEC",
+  "HOME",
+  "LOCALAPPDATA",
+  "PATH",
+  "PATHEXT",
+  "SYSTEMROOT",
+  "TEMP",
+  "TMP",
+  "TMPDIR",
+  "USERPROFILE",
+]);
+
+/**
  * Every variable a connector or a shared kit names. Read from the source rather than listed, so a
  * connector added tomorrow has its credentials covered the day it lands.
  */
@@ -45,7 +63,7 @@ export function connectorVariables(root: string): Set<string> {
   for (const file of dirs.flatMap(sourceFiles)) {
     for (const match of readFileSync(file, "utf8").matchAll(VARIABLE)) {
       const name = match[1] ?? match[2];
-      if (name !== undefined) names.add(name);
+      if (name !== undefined && !SYSTEM_VARIABLES.has(name)) names.add(name);
     }
   }
   return names;
