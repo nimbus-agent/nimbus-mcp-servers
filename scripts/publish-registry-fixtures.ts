@@ -47,30 +47,35 @@ export function indexWith(extensions: RegistryIndex["extensions"], sequence = 3)
   return { rootKey: derivePublicKey(OTHER_SEED_B64), sequence, extensions };
 }
 
-export const fakeBuild = async (outFile: string): Promise<void> => {
+export const fakeBuild = (outFile: string): Promise<void> => {
   writeFileSync(outFile, "export {};\n");
+  return Promise.resolve();
 };
 
 export const PACKED_BYTES = "pretend-tgz-bytes";
 export const sha256Of = (text: string | Buffer): string =>
   createHash("sha256").update(text).digest("hex");
 
+let scratchDir: string;
+
 /** This test's own directory, made and removed around it by {@link useScratch}. */
-export let scratch: string;
+export function scratch(...parts: string[]): string {
+  return join(scratchDir, ...parts);
+}
 
 /** Each test file that needs a scratch directory calls this once. */
 export function useScratch(): void {
   beforeEach(() => {
-    scratch = mkdtempSync(join(tmpdir(), "publish-registry-test-"));
+    scratchDir = mkdtempSync(join(tmpdir(), "publish-registry-test-"));
   });
   afterEach(() => {
-    rmSync(scratch, { recursive: true, force: true });
+    rmSync(scratchDir, { recursive: true, force: true });
   });
 }
 
 /** A connector directory shaped like connectors/readwise, in the scratch dir. */
 export function fakeConnector(version = "0.2.0"): string {
-  const dir = join(scratch, "connector");
+  const dir = scratch("connector");
   mkdirSync(dir, { recursive: true });
   writeFileSync(
     join(dir, "nimbus.extension.json"),
@@ -82,17 +87,17 @@ export function fakeConnector(version = "0.2.0"): string {
 
 /** Registry, key files, package and scores dirs for the two keyed steps, all in the scratch dir. */
 export function keyedSetup(index: RegistryIndex | undefined) {
-  const registry = join(scratch, "registry");
+  const registry = scratch("registry");
   mkdirSync(registry);
   if (index !== undefined) {
     writeFileSync(join(registry, "index.json"), JSON.stringify(index));
   }
-  const keys = join(scratch, "keys");
+  const keys = scratch("keys");
   mkdirSync(keys);
   writeFileSync(join(keys, "publisher.key"), `${SEED_B64}\n`, { mode: 0o600 });
   writeFileSync(join(keys, "root.key"), `${OTHER_SEED_B64}\n`, { mode: 0o600 });
-  const packageDir = join(scratch, "package");
-  const scoresDir = join(scratch, "scores");
+  const packageDir = scratch("package");
+  const scoresDir = scratch("scores");
   mkdirSync(packageDir);
   mkdirSync(scoresDir);
   const packageFile = join(packageDir, "package.tgz");

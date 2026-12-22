@@ -21,7 +21,7 @@ function connectorIds(): string[] {
   return readdirSync(CONNECTORS, { withFileTypes: true })
     .filter((e) => e.isDirectory())
     .map((e) => e.name)
-    .sort();
+    .sort((a, b) => a.localeCompare(b));
 }
 
 /**

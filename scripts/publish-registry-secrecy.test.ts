@@ -71,13 +71,13 @@ describe("no key-derived value reaches a message", () => {
       packForRegistry({ ...s.pack, publisherKeyFile: s.registry }, deps),
     ).rejects.toThrow(/not a regular file/);
     await expect(
-      addToRegistry({ ...s.add, rootKeyFile: join(scratch, "nope.key") }, deps),
+      addToRegistry({ ...s.add, rootKeyFile: scratch("nope.key") }, deps),
     ).rejects.toThrow(/root key file .* does not exist/);
   });
 
   test("an index.json that is not a regular file is refused", () => {
-    mkdirSync(join(scratch, "index.json"));
-    expect(() => loadIndex(scratch)).toThrow(/not a regular file/);
+    mkdirSync(scratch("index.json"));
+    expect(() => loadIndex(scratch())).toThrow(/not a regular file/);
   });
 
   test("an empty publisher id is refused", async () => {
@@ -85,10 +85,10 @@ describe("no key-derived value reaches a message", () => {
       packForRegistry(
         {
           cli: "nimbus",
-          registryDir: scratch,
+          registryDir: scratch(),
           publisherKeyFile: "x",
           publisherId: " ",
-          packageFile: join(scratch, "p.tgz"),
+          packageFile: scratch("p.tgz"),
           connectorDir: fakeConnector(),
         },
         { build: fakeBuild, log: () => {}, run: async () => 0 },

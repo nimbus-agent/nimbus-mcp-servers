@@ -102,9 +102,9 @@ export async function kit(
     "Delete a branch.",
     z.object({ branch: z.string() }),
     opts.handler ??
-      (async () => {
+      (() => {
         ran += 1;
-        return ok();
+        return Promise.resolve(ok());
       }),
   );
   createPrepareToolRegistrar(server, cfg)(
@@ -112,7 +112,7 @@ export async function kit(
     { scopeTargetOf: (a: { branch: string }) => ({ kind: "repo", value: a.branch }) },
     "Prepare a commit.",
     z.object({ branch: z.string() }),
-    async () => ok(),
+    () => Promise.resolve(ok()),
   );
   return {
     server,
