@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -75,6 +75,24 @@ export function resolveConnectorEntry(id: string, root: string = connectorsDir()
   return join(root, id, "src", "server.ts");
 }
 
+/** Every non-test source file under a connector's `src/`, concatenated; unreadable ones are skipped. */
+function connectorSourceText(src: string): string {
+  let text = "";
+  try {
+    for (const name of readdirSync(src, { recursive: true, encoding: "utf8" })) {
+      if (!name.endsWith(".ts") || name.endsWith(".test.ts")) continue;
+      try {
+        text += `${readFileSync(join(src, name), "utf8")}\n`;
+      } catch {
+        /* an unreadable file contributes nothing, which can only lead to a refusal */
+      }
+    }
+  } catch {
+    /* no readable src/: falls through to the refusal */
+  }
+  return text;
+}
+
 export type Eligibility =
   | { readonly eligible: true; readonly reason: "no-writes" | "hardened" }
   | { readonly eligible: false; readonly reason: string };
@@ -122,19 +140,10 @@ export function standaloneEligibility(
   }
   if (!declaresWrite) return { eligible: true, reason: "no-writes" };
 
-  // BOTH entrypoint files. 16 connectors register their tools in `src/tools.ts` rather than
-  // `src/server.ts` — apple, fastmail, imap, protonmail and the CLI-backed cloud ones among them —
-  // so reading only server.ts would refuse a connector that IS hardened, in tools.ts.
-  let src = "";
-  for (const f of ["server.ts", "tools.ts"]) {
-    try {
-      src += readFileSync(join(dir, "src", f), "utf8");
-    } catch {
-      /* a connector need not have both; an unreadable pair falls through to the refusal below */
-    }
-  }
-
-  if (registersWriteTool(src)) {
+  // EVERY source file, not only the entry point: a connector may register its tools in
+  // `src/tools.ts` or in the modules under `src/tools/`, and reading less than the whole folder would
+  // refuse a connector that IS hardened.
+  if (registersWriteTool(connectorSourceText(join(dir, "src")))) {
     return { eligible: true, reason: "hardened" };
   }
 
