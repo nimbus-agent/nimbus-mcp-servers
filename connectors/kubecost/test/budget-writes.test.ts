@@ -235,7 +235,7 @@ describe("the budget writes (gateway mode)", () => {
       error: "invalid budget",
       actions: [{ emails: [EMAIL], slackWebhooks: [SLACK_WEBHOOK] }],
       teams: TEAMS_SIG_WEBHOOK,
-    }).replace("&", "\\u0026");
+    }).replaceAll("&", "\\u0026");
     serveWith(budgets(BUDGET), { status: 400, body: echoed });
     const message = await configured(() =>
       tools.call("kubecost_budget_update", { budgetId: "bdg_1", name: "x" }),

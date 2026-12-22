@@ -121,7 +121,7 @@ describe("scrubSecrets", () => {
   });
 
   it("takes a query whose & Go escaped as \\u0026 with the URL", () => {
-    const escaped = TEAMS_SIG_WEBHOOK.replace("&", "\\u0026");
+    const escaped = TEAMS_SIG_WEBHOOK.replaceAll("&", "\\u0026");
     const out = scrubSecrets(`{"msTeamsWebhooks":["${escaped}"]}`);
     expect(out).toBe('{"msTeamsWebhooks":["<url>"]}');
     expect(out).not.toContain("sigsecret");
@@ -133,5 +133,12 @@ describe("scrubSecrets", () => {
     expect(scrubSecrets('"alice.secret@example.c"')).toBe('"<email>"');
     expect(scrubSecrets("to ops@corp, and")).toBe("to <email>, and");
     expect(scrubSecrets("a trailing @")).toBe("a trailing <email>");
+  });
+
+  it("replaces a URL whatever the case of its scheme", () => {
+    const path = "://hooks.slack.com/services/T000/B000/slacksecret";
+    for (const scheme of ["https", "HTTPS", "HtTpS", "HTTP"]) {
+      expect(scrubSecrets(`Post "${scheme}${path}": dial tcp`)).toBe('Post "<url>": dial tcp');
+    }
   });
 });

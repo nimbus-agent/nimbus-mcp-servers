@@ -150,40 +150,48 @@ describe.skipIf(!writes.enabled)(writes.title, () => {
         console.error(
           `[live sandbox] kubecost: the create's reply ${(created.answer as { budget?: unknown }).budget === null ? "named no budget" : "named the new budget"}`,
         );
-        // The id comes from the create's reply, else from the list by the throwaway name, so a
-        // create whose reply could not be read still gets deleted.
-        let budgetId = (created.answer as { budget?: { id?: unknown } | null }).budget?.id;
-        if (typeof budgetId !== "string") {
-          budgetId = (await liveBudgets()).find((b) => b.name === name)?.id;
-        }
-        expect(typeof budgetId).toBe("string");
-        const id = String(budgetId);
-        const scope = { NIMBUS_MCP_KUBECOST_WRITE_SCOPE: `budget:${id}` };
+        // The id comes from the create's reply, else from the list by the throwaway name. The
+        // cleanup is in place before that lookup, and looks the budget up by name itself when the
+        // id was never found, so a create whose reply named no budget still gets deleted.
+        const replied = (created.answer as { budget?: { id?: unknown } | null }).budget?.id;
+        let id = typeof replied === "string" ? replied : undefined;
+        const byName = async (): Promise<string | undefined> =>
+          (await liveBudgets()).find((b) => b.name === name)?.id;
+        const scopeOf = (budgetId: string) => ({
+          NIMBUS_MCP_KUBECOST_WRITE_SCOPE: `budget:${budgetId}`,
+        });
 
         await withCleanup(
-          () => `Kubecost budget ${id} (${name}) should be deleted`,
+          () => `Kubecost budget ${id ?? "(id unknown)"} (${name}) should be deleted`,
           async () => {
             expect(created.chain.ok).toBe(true);
+            id ??= await byName();
+            expect(typeof id).toBe("string");
+            const budgetId = String(id);
             const changed = await approvedStandaloneWrite(
               registerKubecostTools,
-              scope,
+              scopeOf(budgetId),
               "kubecost_budget_update",
-              { budgetId: id, spendLimit: 2 },
+              { budgetId, spendLimit: 2 },
             );
             expect(changed.answer).toMatchObject({ ok: true });
-            console.error(
-              `[live sandbox] kubecost: after the update the budget reads ${JSON.stringify((changed.answer as { budget?: { limit?: unknown } | null }).budget?.limit)}`,
-            );
+            // The stored limit, read back, not the reply: a route that ignored the update would
+            // still answer ok.
+            const stored = (await liveBudgets()).find((b) => b.id === budgetId);
+            expect(stored?.limit).toBe(2);
           },
           async () => {
+            id ??= await byName();
+            if (id === undefined) throw new Error(`no budget named ${name} was found to delete`);
+            const budgetId = id;
             const deleted = await approvedStandaloneWrite(
               registerKubecostTools,
-              scope,
+              scopeOf(budgetId),
               "kubecost_budget_delete",
-              { budgetId: id },
+              { budgetId },
             );
-            expect(deleted.answer).toEqual({ ok: true, budgetId: id });
-            const stillListed = (await liveBudgets()).some((b) => b.id === id);
+            expect(deleted.answer).toEqual({ ok: true, budgetId });
+            const stillListed = (await liveBudgets()).some((b) => b.id === budgetId);
             console.error(
               `[live sandbox] kubecost: after DELETE /model/budget?id= the budget is ${stillListed ? "STILL LISTED" : "gone"}`,
             );

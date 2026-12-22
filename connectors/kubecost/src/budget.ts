@@ -28,7 +28,7 @@ export type KubecostBudget = Budget & {
   readonly actions: readonly KubecostBudgetAction[];
 };
 
-const URL_RUN = /https?:\/\/[^\s"'<>]+/g;
+const URL_RUN = /https?:\/\/[^\s"'<>]+/gi;
 /**
  * Any run holding an `@`, not only a well-formed address: an error snippet is cut before it is
  * scrubbed, so an address may end mid-domain (`alice@exam`), and an internal one may have no
