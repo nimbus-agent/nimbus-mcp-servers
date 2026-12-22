@@ -19,7 +19,8 @@ function refusal(status: number, text: string): string {
     .filter((r): r is string => typeof r === "string")
     .join("; ")
     .slice(0, MAX_REASON);
-  return `${LABEL} ${String(status)}${reason === "" ? "" : `: ${reason}`}`;
+  const head = `${LABEL} ${String(status)}`;
+  return reason === "" ? head : `${head}: ${reason}`;
 }
 
 async function getJson(path: string): Promise<Record<string, unknown>> {
