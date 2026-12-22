@@ -81,8 +81,9 @@ describe("caller-supplied CLI arguments", () => {
   });
 
   // aws, sweeping every argument of every tool, took 2.3 s to 5.9 s on the Windows runner, so
-  // Bun's 5 s default failed it by runner speed alone.
-  const SWEEP_TIMEOUT_MS = 30_000;
+  // Bun's 5 s default failed it by runner speed alone. kubernetes passed 30 s on a machine running
+  // other suites at the same time.
+  const SWEEP_TIMEOUT_MS = 120_000;
   for (const id of ids) {
     test(
       `${id}: no tool hands its CLI an unchecked value`,

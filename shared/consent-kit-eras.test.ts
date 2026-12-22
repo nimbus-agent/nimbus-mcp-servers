@@ -29,6 +29,13 @@ import { CONSENT_TTL_MS, MAX_PENDING_CONSENTS } from "./consent-kit.ts";
 
 useStandaloneKit();
 
+/**
+ * For the cases that open every prompt slot. Each prompt appends to the audit log under its file
+ * lock, so how long they take is the disk's speed, which on a loaded machine is far from the
+ * runner's default limit.
+ */
+const FILLING_TIMEOUT_MS = 120_000;
+
 describe("a 2026-07-28 client", () => {
   test("is asked with input_required and a sealed state, and nothing has run", async () => {
     const k = await kit();
@@ -248,55 +255,67 @@ describe("a 2026-07-28 client", () => {
     ]);
   });
 
-  test("a full set of open prompts refuses a new one, drops none, and frees itself at expiry", async () => {
-    const k = await kit({ budget: 1000 });
-    const client = modernClient(k.server);
-    const issued = realNow();
-    Date.now = () => issued;
-    const first = await ask(client);
-    for (let i = 1; i < MAX_PENDING_CONSENTS; i += 1) await ask(client);
-    const over = await client.call(ARGS);
-    expect(textOf(over)).toContain("too many approvals are pending");
-    expect(over.result?.["requestState"]).toBeUndefined();
-    // The oldest prompt was not dropped to make room: its answer still counts.
-    await client.call(ARGS, { inputResponses: { confirm: ACCEPT }, requestState: first.state });
-    expect(k.ran()).toBe(1);
-    // Once the rest have expired, the next call records each as declined and asks again.
-    Date.now = () => issued + CONSENT_TTL_MS;
-    expect((await ask(client)).state).not.toBe(first.state);
-    const audit = await k.audit();
-    expect(audit.filter((a) => a === "declined:expired unanswered")).toHaveLength(
-      MAX_PENDING_CONSENTS - 1,
-    );
-    expect(audit.filter((a) => a === "refused:too many approvals pending")).toHaveLength(1);
-    expect(await verifyAuditChain(k.log)).toMatchObject({ ok: true });
-  });
+  test(
+    "a full set of open prompts refuses a new one, drops none, and frees itself at expiry",
+    async () => {
+      const k = await kit({ budget: 1000 });
+      const client = modernClient(k.server);
+      const issued = realNow();
+      Date.now = () => issued;
+      const first = await ask(client);
+      for (let i = 1; i < MAX_PENDING_CONSENTS; i += 1) await ask(client);
+      const over = await client.call(ARGS);
+      expect(textOf(over)).toContain("too many approvals are pending");
+      expect(over.result?.["requestState"]).toBeUndefined();
+      // The oldest prompt was not dropped to make room: its answer still counts.
+      await client.call(ARGS, { inputResponses: { confirm: ACCEPT }, requestState: first.state });
+      expect(k.ran()).toBe(1);
+      // Once the rest have expired, the next call records each as declined and asks again.
+      Date.now = () => issued + CONSENT_TTL_MS;
+      expect((await ask(client)).state).not.toBe(first.state);
+      const audit = await k.audit();
+      expect(audit.filter((a) => a === "declined:expired unanswered")).toHaveLength(
+        MAX_PENDING_CONSENTS - 1,
+      );
+      expect(audit.filter((a) => a === "refused:too many approvals pending")).toHaveLength(1);
+      expect(await verifyAuditChain(k.log)).toMatchObject({ ok: true });
+    },
+    FILLING_TIMEOUT_MS,
+  );
 
-  test("calls in flight together cannot open more prompts than the cap", async () => {
-    const k = await kit({ budget: 1000 });
-    const client = modernClient(k.server);
-    for (let i = 0; i < MAX_PENDING_CONSENTS - 1; i += 1) await ask(client);
-    // One slot left, and three calls arrive before any of them has finished its record.
-    const replies = await Promise.all([client.call(ARGS), client.call(ARGS), client.call(ARGS)]);
-    expect(replies.filter((r) => r.result?.["resultType"] === "input_required")).toHaveLength(1);
-    expect(
-      replies.filter((r) => textOf(r).includes("too many approvals are pending")),
-    ).toHaveLength(2);
-  });
+  test(
+    "calls in flight together cannot open more prompts than the cap",
+    async () => {
+      const k = await kit({ budget: 1000 });
+      const client = modernClient(k.server);
+      for (let i = 0; i < MAX_PENDING_CONSENTS - 1; i += 1) await ask(client);
+      // One slot left, and three calls arrive before any of them has finished its record.
+      const replies = await Promise.all([client.call(ARGS), client.call(ARGS), client.call(ARGS)]);
+      expect(replies.filter((r) => r.result?.["resultType"] === "input_required")).toHaveLength(1);
+      expect(
+        replies.filter((r) => textOf(r).includes("too many approvals are pending")),
+      ).toHaveLength(2);
+    },
+    FILLING_TIMEOUT_MS,
+  );
 
-  test("a write whose first record cannot be written is not asked about and holds no slot", async () => {
-    const k = await kit({ budget: 1000 });
-    const client = modernClient(k.server);
-    for (let i = 0; i < MAX_PENDING_CONSENTS - 1; i += 1) await ask(client);
-    // The log's directory is gone, so `requested` cannot land.
-    await rm(join(k.log, ".."), { recursive: true, force: true });
-    const failed = await client.call(ARGS);
-    expect(failed.result?.["isError"]).toBe(true);
-    expect(failed.result?.["requestState"]).toBeUndefined();
-    // The slot it took was given back: with the directory restored, the last slot is still free.
-    await mkdir(join(k.log, ".."), { recursive: true });
-    expect((await client.call(ARGS)).result?.["resultType"]).toBe("input_required");
-  });
+  test(
+    "a write whose first record cannot be written is not asked about and holds no slot",
+    async () => {
+      const k = await kit({ budget: 1000 });
+      const client = modernClient(k.server);
+      for (let i = 0; i < MAX_PENDING_CONSENTS - 1; i += 1) await ask(client);
+      // The log's directory is gone, so `requested` cannot land.
+      await rm(join(k.log, ".."), { recursive: true, force: true });
+      const failed = await client.call(ARGS);
+      expect(failed.result?.["isError"]).toBe(true);
+      expect(failed.result?.["requestState"]).toBeUndefined();
+      // The slot it took was given back: with the directory restored, the last slot is still free.
+      await mkdir(join(k.log, ".."), { recursive: true });
+      expect((await client.call(ARGS)).result?.["resultType"]).toBe("input_required");
+    },
+    FILLING_TIMEOUT_MS,
+  );
 
   test("a state and its open prompt expire at the same instant", async () => {
     const k = await kit();
