@@ -81,6 +81,7 @@ import { registerTableauTools } from "../connectors/tableau/src/server.ts";
 import { registerTeamsTools } from "../connectors/teams/src/tools.ts";
 import { registerTestflightTools } from "../connectors/testflight/src/tools.ts";
 import { registerUnleashTools } from "../connectors/unleash/src/tools.ts";
+import { registerVantageTools } from "../connectors/vantage/src/tools.ts";
 import { registerVercelTools } from "../connectors/vercel/src/tools.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../shared/connector-mode.ts";
 import { registersWriteTool } from "../standalone/src/launcher.ts";
@@ -1087,6 +1088,33 @@ const WRITES: Readonly<
     cases: [
       ["split_kill", "split.flag.kill", SPLIT_FLAG, SPLIT_TARGET],
       ["split_restore", "split.flag.restore", SPLIT_FLAG, SPLIT_TARGET],
+    ],
+  },
+  vantage: {
+    register: registerVantageTools,
+    cases: [
+      [
+        "vantage_budget_create",
+        "vantage.budget.create",
+        {
+          name: "contract",
+          workspaceToken: "wrkspc_z",
+          periods: [{ startDate: "2027-01-01", amount: 1 }],
+        },
+        "workspace:wrkspc_z",
+      ],
+      [
+        "vantage_budget_update",
+        "vantage.budget.update",
+        { budgetToken: "bdgt_z", name: "contract" },
+        "budget:bdgt_z",
+      ],
+      [
+        "vantage_budget_delete",
+        "vantage.budget.delete",
+        { budgetToken: "bdgt_z" },
+        "budget:bdgt_z",
+      ],
     ],
   },
   unleash: {

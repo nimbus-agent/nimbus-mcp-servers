@@ -54,7 +54,11 @@ them, which [`NOTICE`](./NOTICE) states exactly. Nothing below changes that spli
   - [x] **Step 3, GCP (on `gcp`).** *Built; ships in the next release.* Spend from the BigQuery
     billing export (with a bytes-billed cap), budgets and Recommender cost recommendations as five
     reads over Google's REST APIs; budget and recommendation-state writes (seven), behind consent.
-  - [ ] Steps 4 and 5: Vantage and Kubecost writes (budgets, alerts, reports).
+  - [x] **Step 4, Vantage (on `vantage`).** *Built; ships in the next release.* Budgets and cost
+    anomaly alerts as four reads; budget create, update and delete (three writes, the connector's
+    first), behind consent. The anomaly alert status write waits for a live check of its values,
+    and cost report writes were dropped (owner, 2026-12-21).
+  - [ ] Step 5: Kubecost writes (budgets, alerts).
   - [ ] Steps 6 to 9: CloudHealth, Flexera One, CloudZero (new connectors) and Datadog Cloud Cost
     (on `datadog`), reads and writes.
   - [ ] Step 10: Cloud Carbon Footprint, Climatiq and Watershed, read-only.

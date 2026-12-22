@@ -1,0 +1,83 @@
+[
+  {
+    "name": "vantage_cost_list",
+    "description": "List Vantage costs (`GET /costs`), binned by day, one page per call. `sinceMs` / `untilMs` (epoch milliseconds; UTC dates are sent) bound the range, and `untilMs` defaults to now. Rows are grouped by VANTAGE_GROUP_BY, else by the saved cost report's groupings when VANTAGE_COST_REPORT_TOKEN is set, else by provider, service and account_id. With no cost report token the request sends `filter=()` (all costs in the workspace). Returns `{ items, nextCursor, skipped }`: pass `nextCursor` back as `cursor` for the next page; it is null on the last page. Each item is the shared cost row `{ date, amount, currency, groups, breakdown? }`: `date` is the UTC day, `amount` a number, `currency` the three-letter code or null, `groups` the row's dimensions as `{ name, value }` in grouping order (VANTAGE_GROUP_BY's or the default's first, then the rest by name; a requested `tag:<key>` the row does not carry has value null), and `breakdown` any numeric `*_cost` / `*_amount` fields. `skipped` counts the costs on the page with no readable day or amount; such a cost is never returned. At most one request per 1.2 s; the first 429 ends the call.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "cursor": {
+          "type": ["string", "null"]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000
+        },
+        "sinceMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 253402300799999
+        },
+        "untilMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 253402300799999
+        }
+      }
+    }
+  },
+  {
+    "name": "vantage_recommendation_list",
+    "description": "List Vantage's ACTIVE cost-saving recommendations (`GET /recommendations?status=active`), one page per call. Returns `{ items, nextCursor, skipped }`: pass `nextCursor` back as `cursor` for the next page; it is null on the last page. Each item is the shared recommendation `{ id, provider, accountId, service, resource, description, type, category, saving: { amount, period, currency }, resourcesAffected, createdAt, documentationUrl, status }`, where `id` is Vantage's token and `saving` is a monthly figure (`period` is `month`) in the workspace's currency. `skipped` counts recommendations with no token.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "cursor": {
+          "type": ["string", "null"]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      }
+    }
+  },
+  {
+    "name": "vantage_cost_get",
+    "description": "Fetch one Vantage cost report definition by token (`GET /cost_reports/{id}`): its title, workspace, saved groupings, filter and date range. Returns the raw Vantage body. Throws when no such report exists.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["id"]
+    }
+  },
+  {
+    "name": "vantage_search",
+    "description": "Substring search across Vantage's first 1000 active recommendations. Matches the query against description, type, service, provider and category (case-insensitive). Returns a `{ matches: [...] }` envelope of shared recommendations, shaped as in `vantage_recommendation_list`.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": ["query"]
+    }
+  }
+]

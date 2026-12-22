@@ -1,6 +1,8 @@
-import { runReadOnlyMcpConnector } from "../../../shared/run-read-only-mcp-connector.ts";
+import { createConnectorServer } from "../../../shared/connector-server.ts";
 import { registerVantageTools } from "./tools.ts";
 
-await runReadOnlyMcpConnector("nimbus-vantage", (reg) => {
-  registerVantageTools(reg);
-});
+const { server, start } = createConnectorServer({ name: "nimbus-vantage", version: "0.1.0" });
+
+registerVantageTools(server);
+
+await start();

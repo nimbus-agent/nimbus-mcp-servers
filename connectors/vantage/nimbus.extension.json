@@ -2,7 +2,7 @@
   "id": "com.nimbus.vantage",
   "displayName": "Vantage",
   "version": "0.1.0",
-  "description": "Vantage FinOps connector (read-only). Reads cloud and SaaS cost data and active cost-saving recommendations from the Vantage API v2 at `api.vantage.sh`, authenticating with `Authorization: Bearer <token>` from VANTAGE_API_TOKEN (create a Read-only Vantage API token). Costs and recommendations come back as the shared cost row and recommendation shapes. Four tools: `vantage_cost_list` (GET /costs, day-binned, paged), `vantage_recommendation_list` (GET /recommendations, active only), `vantage_cost_get` (GET /cost_reports/{token}) and `vantage_search` (substring search over active recommendations). Optional env: VANTAGE_COST_REPORT_TOKEN, VANTAGE_WORKSPACE_TOKEN and VANTAGE_GROUP_BY. Cost requests are paced at one per 1.2 s and stop at the first 429. No write tool; GET only.",
+  "description": "Vantage FinOps connector. Reads cloud and SaaS cost data, active cost-saving recommendations, budgets and cost anomaly alerts from the Vantage API v2 at `api.vantage.sh`, and creates, updates and deletes budgets behind the consent gate, authenticating with `Authorization: Bearer <token>` from VANTAGE_API_TOKEN (a Read token for the reads, a Write token for the budget writes). Costs, recommendations and budgets come back as the shared cost row, recommendation and budget shapes. Reads: `vantage_cost_list` (GET /costs, day-binned, paged), `vantage_recommendation_list` (GET /recommendations, active only), `vantage_cost_get` (GET /cost_reports/{token}), `vantage_search` (substring search over active recommendations), `vantage_budget_list` and `vantage_budget_get` (GET /budgets), `vantage_anomaly_alert_list` and `vantage_anomaly_alert_get` (GET /anomaly_alerts). Writes: `vantage_budget_create` (POST /budgets), `vantage_budget_update` (PUT) and `vantage_budget_delete` (DELETE), scoped by NIMBUS_MCP_VANTAGE_WRITE_SCOPE (`workspace:<token>`, `budget:<token>`); a write is never retried and a redirect on one is refused. Optional env: VANTAGE_COST_REPORT_TOKEN, VANTAGE_WORKSPACE_TOKEN and VANTAGE_GROUP_BY. Cost requests are paced at one per 1.2 s and stop at the first 429.",
   "author": "Nimbus",
   "entrypoint": "dist/server.js",
   "runtime": "bun",
@@ -10,7 +10,7 @@
     "network": ["api.vantage.sh"],
     "filesystem": { "read": [], "write": [] }
   },
-  "hitlRequired": [],
+  "hitlRequired": ["write", "delete"],
   "syncInterval": 21600,
   "minNimbusVersion": "0.2.0"
 }

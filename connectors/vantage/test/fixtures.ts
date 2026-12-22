@@ -158,5 +158,70 @@ export const COST_REPORT = {
   created_at: "2021-07-09T00:00:00Z",
 } as const;
 
+/**
+ * GET /budgets/{token}?include_performance=true: the Budget schema's fields (OpenAPI file, read
+ * 2026-12-21). Response amounts are strings. UNVERIFIED against a live account.
+ */
+export const BUDGET = {
+  token: "bdgt_example",
+  name: "Production",
+  type: "cost",
+  workspace_token: "wrkspc_example",
+  cost_report_token: "rprt_example",
+  created_at: "2026-01-01T00:00:00Z",
+  child_budget_tokens: [],
+  period_cadence: { starts_at: "2026-01-01", interval_count: 1, interval_unit: "month" },
+  periods: [
+    { start_at: "2026-11-01", end_at: "2026-11-30", amount: "1000.00" },
+    { start_at: "2026-12-01", end_at: "2026-12-31", amount: "1234.50" },
+  ],
+  performance: [
+    { date: "2026-11-30", actual: "980.00", amount: "1000.00" },
+    { date: "2026-12-01", actual: "100.00", amount: "1234.50" },
+    { date: "2026-12-14", actual: "900.25", amount: "1234.50" },
+  ],
+} as const;
+
+/** GET /budgets page 1, with a `next` link and one budget without a token. */
+export const BUDGETS_PAGE_ONE = {
+  links: {
+    self: "https://api.vantage.sh/v2/budgets?page=1",
+    next: "https://api.vantage.sh/v2/budgets?page=2",
+  },
+  budgets: [BUDGET, { name: "No token" }],
+} as const;
+
+/** GET /budgets last page. */
+export const BUDGETS_LAST_PAGE = {
+  links: { self: "https://api.vantage.sh/v2/budgets?page=2", next: null },
+  budgets: [],
+} as const;
+
+/**
+ * GET /anomaly_alerts/{token}: the AnomalyAlert schema's fields (OpenAPI file, read 2026-12-21),
+ * every value a string. `status` values are not enumerated there (UNVERIFIED).
+ */
+export const ANOMALY_ALERT = {
+  token: "anmly_alrt_example",
+  created_at: "2026-12-10T08:00:00Z",
+  alerted_at: "2026-12-10T09:00:00Z",
+  category: "Compute",
+  service: "Amazon EC2",
+  provider: "aws",
+  amount: "512.40",
+  previous_amount: "120.00",
+  seven_day_average: "131.75",
+  status: "active",
+  feedback: null,
+  resources: ["i-0abc", "i-0def"],
+  cost_report_token: "rprt_example",
+} as const;
+
+/** GET /anomaly_alerts page 1, with a `next` link and one alert without a token. */
+export const ANOMALY_ALERTS_PAGE_ONE = {
+  links: { next: "https://api.vantage.sh/v2/anomaly_alerts?page=2" },
+  anomaly_alerts: [ANOMALY_ALERT, { service: "No token" }],
+} as const;
+
 /** A token-shaped string for tests. Not a real credential. */
 export const TEST_TOKEN = "vantage-test-token-not-real";

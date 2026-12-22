@@ -1,22 +1,37 @@
 import { fetchWithTimeout } from "@nimbus-dev/sdk/connector-kit";
 import { z } from "zod";
-import { type CostListPage, costWindow } from "../../../shared/cost-kit.ts";
+import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
+import { type CostListPage, costWindow, utcDay } from "../../../shared/cost-kit.ts";
 import { cursorListInputSchema } from "../../../shared/cursor-list-tool.ts";
 import {
   createJsonGetter,
+  createJsonSender,
   envAuthHeaders,
   type JsonFetch,
   optionalEnv,
 } from "../../../shared/env-json-api.ts";
 import { matchesResult, searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
-import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
-import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
+import {
+  createRegisterSimpleTool,
+  createZodToolRegistrar,
+  mcpJsonResult as jsonResult,
+} from "../../../shared/mcp-tool-kit.ts";
+import { asRecord } from "../../../shared/search-filter.ts";
+import { vantageAnomalyAlert } from "./anomaly-alert.ts";
+import {
+  type BudgetWriteArgs,
+  budgetBody,
+  budgetRefusal,
+  MAX_PERIODS,
+  vantageBudget,
+} from "./budget.ts";
 import { effectiveGroupBy, vantageCostRow } from "./cost-row.ts";
 import { vantageRecommendation } from "./recommendation.ts";
 import { filterVantageRecommendations } from "./search-filter.ts";
 
 /**
- * Vantage API v2 (https://api.vantage.sh/v2, OpenAPI 3.0.1). Read-only: every request is a GET.
+ * Vantage API v2 (https://api.vantage.sh/v2, OpenAPI 3.0.1). Every request is a GET except the
+ * three budget writes, which go through the consent kit's write registrar.
  *
  * Every reply shape here was written from Vantage's published OpenAPI file, not from a live
  * account (UNVERIFIED against one). `Authorization: Bearer <token>` is from the authentication
@@ -34,12 +49,83 @@ const PAGE_CURSOR = /^[1-9]\d{0,5}$/;
 
 const MAX_EPOCH_MS = 253_402_300_799_999; // 9999-12-31T23:59:59.999Z
 
+/** The documented maximum page size of GET /budgets and GET /anomaly_alerts. */
+const BUDGETS_PAGE_LIMIT = 1000;
+
+/**
+ * A Vantage object token the model hands in (`bdgt_…`, `anmly_…`, `wrkspc_…`, `rprt_…`): letters,
+ * digits, `_` and `-` only, so no path separator, dot segment, query or escape reaches the URL.
+ * It is still `encodeURIComponent`-encoded where it goes into a path.
+ */
+export const TOKEN = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** A {@link TOKEN}-shaped schema. */
+export const tokenArg = z
+  .string()
+  .regex(TOKEN, "a Vantage token: letters, digits, '_' and '-' only, 1 to 64 characters");
+
+/**
+ * A `YYYY-MM-DD` day that exists. The round trip matters: a bare parse turns `2026-02-30` into
+ * March 2.
+ */
+const dayArg = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "a YYYY-MM-DD day")
+  .refine((s) => utcDay(s) === s, "a calendar day that exists");
+
+/**
+ * A budget period a write sends; the amount is in the workspace's currency, or the usage unit. An
+ * open end may be omitted or null, since a budget read reports it as null and an update takes the
+ * read's periods back.
+ */
+const periodsArg = z
+  .array(
+    z.object({
+      startDate: dayArg,
+      endDate: dayArg.nullish().transform((d) => d ?? undefined),
+      amount: z.number().positive().max(1e12),
+    }),
+  )
+  .min(1)
+  .max(MAX_PERIODS);
+
+const budgetNameArg = z.string().trim().min(1).max(255);
+const unitArg = z.string().trim().min(1).max(64);
+
+/**
+ * The HTTP status of an error the shared getter or sender threw (`Vantage <status>: …` or
+ * `Vantage <METHOD> <path> <status>: …`), read from the anchored prefix only, so a body that
+ * merely quotes a status is never mistaken for one. Undefined for any other error.
+ */
+export function vantageStatus(err: unknown): number | undefined {
+  if (!(err instanceof Error)) return undefined;
+  const m = /^Vantage (?:[A-Z]+ \S+ )?(\d{3}):/.exec(err.message);
+  return m === null ? undefined : Number(m[1]);
+}
+
+/** `fn`'s result, with a 404 rethrown as `missing` (the message names what was asked for). */
+export async function orNotFound<T>(fn: () => Promise<T>, missing: string): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (vantageStatus(err) === 404) throw new Error(missing);
+    throw err;
+  }
+}
+
 /** Tool names exposed by this connector — for contract/introspection tests. */
 export const VANTAGE_TOOL_NAMES = [
   "vantage_cost_list",
   "vantage_recommendation_list",
   "vantage_cost_get",
   "vantage_search",
+  "vantage_budget_list",
+  "vantage_budget_get",
+  "vantage_anomaly_alert_list",
+  "vantage_anomaly_alert_get",
+  "vantage_budget_create",
+  "vantage_budget_update",
+  "vantage_budget_delete",
 ] as const;
 
 /** The two clock seams a test replaces. */
@@ -157,18 +243,29 @@ function vantageFetch(deps: VantageDeps): JsonFetch {
   };
 }
 
-export function registerVantageTools(reg: ZodToolRegistrar): void {
-  registerVantageToolsWith(reg, realDeps);
+/** The server the tools register on: the consent kit's, as `createConnectorServer` builds it. */
+export type VantageServer = ConsentServer & { tool: (...args: never) => unknown };
+
+export function registerVantageTools(server: VantageServer): void {
+  registerVantageToolsWith(server, realDeps);
 }
 
 /** {@link registerVantageTools} with the clock seams injected, for tests. */
-export function registerVantageToolsWith(reg: ZodToolRegistrar, deps: VantageDeps): void {
-  const vantageGet = createJsonGetter({
+export function registerVantageToolsWith(server: VantageServer, deps: VantageDeps): void {
+  const reg = createZodToolRegistrar(createRegisterSimpleTool(server));
+  const registerWriteTool = createWriteToolRegistrar(server, {
+    connector: "vantage",
+    scopeEnv: "NIMBUS_MCP_VANTAGE_WRITE_SCOPE",
+    scopeKinds: ["budget", "workspace"],
+  });
+  const api = {
     base: API_BASE,
     label: "Vantage",
     headers: envAuthHeaders({ env: "VANTAGE_API_TOKEN" }),
     fetch: vantageFetch(deps),
-  });
+  };
+  const vantageGet = createJsonGetter(api);
+  const vantageSend = createJsonSender(api);
 
   reg(
     "vantage_cost_list",
@@ -267,6 +364,226 @@ export function registerVantageToolsWith(reg: ZodToolRegistrar, deps: VantageDep
         return rec === null ? [] : [rec];
       });
       return matchesResult(recommendations, filterVantageRecommendations, p);
+    },
+  );
+
+  /** Today's UTC day, which a budget's current period is judged against. */
+  const today = (): string => utcDate(deps.now());
+
+  reg(
+    "vantage_budget_list",
+    "List Vantage budgets (`GET /budgets`), one page per call, in the workspace VANTAGE_WORKSPACE_TOKEN names when it is set. Returns `{ items, nextCursor, skipped }`: pass `nextCursor` back as `cursor` for the next page; it is null on the last page. Each item is the shared budget `{ name, type, period, limit, unit, currency, actualSpend, forecastedSpend, startDate, endDate }` plus Vantage's `token`, `costReportToken`, `workspaceToken`, every `periods` entry `{ startDate, endDate, amount }` and the `cadence` `{ startsAt, intervalCount, intervalUnit }`. `limit`, `startDate` and `endDate` describe the CURRENT period: the one covering today (UTC), else the next one to start, else the latest past one. `period` is the cadence as `<count> <unit>` (e.g. `1 month`). `currency` and `forecastedSpend` are always null: Vantage budgets carry neither. The list omits Vantage's performance series, so `actualSpend` is null here; `vantage_budget_get` reads it. `skipped` counts budgets with no token or name.",
+    cursorListInputSchema(BUDGETS_PAGE_LIMIT),
+    async (p) => {
+      const page = pageFromCursor(p.cursor);
+      const search = new URLSearchParams({
+        limit: String(p.limit ?? BUDGETS_PAGE_LIMIT),
+        page: String(page),
+      });
+      const workspaceToken = optionalEnv("VANTAGE_WORKSPACE_TOKEN", "");
+      if (workspaceToken !== "") {
+        search.set("workspace_token", workspaceToken);
+      }
+      const day = today();
+      return mappedPageResult(
+        await vantageGet(`/budgets?${search.toString()}`),
+        "budgets",
+        page,
+        (raw) => vantageBudget(raw, day),
+      );
+    },
+  );
+
+  reg(
+    "vantage_budget_get",
+    "Fetch one Vantage budget by token (`GET /budgets/{budgetToken}?include_performance=true`), shaped as in `vantage_budget_list`, with `actualSpend` read from Vantage's performance series: the actual spend on the latest day inside the current period. Throws when no such budget exists.",
+    z.object({ budgetToken: tokenArg }),
+    async (p) => {
+      const raw = await orNotFound(
+        () => vantageGet(`/budgets/${encodeURIComponent(p.budgetToken)}?include_performance=true`),
+        `no Vantage budget ${p.budgetToken}`,
+      );
+      const budget = vantageBudget(raw, today());
+      if (budget === null) {
+        throw new Error(`Vantage returned no readable budget ${p.budgetToken}`);
+      }
+      return jsonResult(budget);
+    },
+  );
+
+  reg(
+    "vantage_anomaly_alert_list",
+    "List Vantage cost anomaly alerts (`GET /anomaly_alerts`), one page per call. `sinceMs` / `untilMs` (epoch milliseconds, sent as UTC timestamps) bound when the alerts were raised; each is sent only when given. `provider`, `service` and `costReportToken` narrow the list to one provider, one service or one cost report. Returns `{ items, nextCursor, skipped }`: pass `nextCursor` back as `cursor` for the next page; it is null on the last page. Each item is `{ token, createdAt, alertedAt, category, provider, service, amount, previousAmount, sevenDayAverage, status, feedback, resources, costReportToken }`: `amount` is the anomalous cost, `previousAmount` and `sevenDayAverage` what it is compared with, all numbers in the workspace's currency or null. `status` and `feedback` are Vantage's own values, verbatim; this connector cannot change an alert's status. `skipped` counts alerts with no token.",
+    z.object({
+      cursor: z.string().nullable().optional(),
+      limit: z.number().int().min(1).max(BUDGETS_PAGE_LIMIT).optional(),
+      sinceMs: z.number().int().min(0).max(MAX_EPOCH_MS).optional(),
+      untilMs: z.number().int().min(0).max(MAX_EPOCH_MS).optional(),
+      provider: z.string().min(1).max(100).optional(),
+      service: z.string().min(1).max(100).optional(),
+      costReportToken: tokenArg.optional(),
+    }),
+    async (p) => {
+      const page = pageFromCursor(p.cursor);
+      if (p.sinceMs !== undefined && p.untilMs !== undefined && p.sinceMs > p.untilMs) {
+        throw new Error("sinceMs must not be after untilMs");
+      }
+      const search = new URLSearchParams({
+        limit: String(p.limit ?? BUDGETS_PAGE_LIMIT),
+        page: String(page),
+      });
+      if (p.sinceMs !== undefined) search.set("start_date", new Date(p.sinceMs).toISOString());
+      if (p.untilMs !== undefined) search.set("end_date", new Date(p.untilMs).toISOString());
+      if (p.provider !== undefined) search.set("provider", p.provider);
+      if (p.service !== undefined) search.set("service", p.service);
+      if (p.costReportToken !== undefined) search.set("cost_report_token", p.costReportToken);
+      return mappedPageResult(
+        await vantageGet(`/anomaly_alerts?${search.toString()}`),
+        "anomaly_alerts",
+        page,
+        vantageAnomalyAlert,
+      );
+    },
+  );
+
+  reg(
+    "vantage_anomaly_alert_get",
+    "Fetch one Vantage cost anomaly alert by token (`GET /anomaly_alerts/{alertToken}`), shaped as in `vantage_anomaly_alert_list`. `status` is Vantage's own value; this connector has no status write. Throws when no such alert exists.",
+    z.object({ alertToken: tokenArg }),
+    async (p) => {
+      const raw = await orNotFound(
+        () => vantageGet(`/anomaly_alerts/${encodeURIComponent(p.alertToken)}`),
+        `no Vantage anomaly alert ${p.alertToken}`,
+      );
+      const alert = vantageAnomalyAlert(raw);
+      if (alert === null) {
+        throw new Error(`Vantage returned no readable anomaly alert ${p.alertToken}`);
+      }
+      return jsonResult(alert);
+    },
+  );
+
+  /**
+   * One write. A 403 names the Write scope (a read-only token is the usual cause); a 404 names the
+   * budget when `missing` is given. Nothing is retried: Vantage has no idempotency key.
+   */
+  const write = async (
+    method: "POST" | "PUT" | "DELETE",
+    path: string,
+    body: unknown,
+    missing?: string,
+  ): Promise<unknown> => {
+    try {
+      return await vantageSend(method, path, body);
+    } catch (err) {
+      const status = vantageStatus(err);
+      if (status === 403 && err instanceof Error) {
+        const snippet = err.message.slice(err.message.indexOf(": ") + 2);
+        throw new Error(
+          `Vantage refused the write (403): the API token needs the Write scope, or access to this workspace. ${snippet}`,
+        );
+      }
+      if (status === 404 && missing !== undefined) throw new Error(missing);
+      throw err;
+    }
+  };
+
+  const budgetPath = (token: string): string => `/budgets/${encodeURIComponent(token)}`;
+
+  /** The budget as Vantage holds it, for the audit's pre-state: no performance series. */
+  const budgetPreState = async (p: { budgetToken: string }): Promise<Record<string, unknown>> =>
+    asRecord(await vantageGet(budgetPath(p.budgetToken))) ?? {};
+
+  /** The create's workspace: the argument, else VANTAGE_WORKSPACE_TOKEN, else "". */
+  const createWorkspace = (p: { workspaceToken?: string | undefined }): string =>
+    p.workspaceToken ?? optionalEnv("VANTAGE_WORKSPACE_TOKEN", "");
+
+  const createRefusal = (p: BudgetWriteArgs & { workspaceToken?: string | undefined }) =>
+    budgetRefusal(p, "create", createWorkspace(p));
+  const updateRefusal = (p: BudgetWriteArgs) => budgetRefusal(p, "update");
+
+  registerWriteTool(
+    "vantage_budget_create",
+    {
+      mutates: "vantage.budget.create",
+      // A delete of the new budget undoes it.
+      recoverable: true,
+      scopeTargetOf: (p) => ({ kind: "workspace", value: createWorkspace(p) }),
+      refuseBefore: createRefusal,
+    },
+    "Create a Vantage budget (`POST /budgets`) in a workspace: `workspaceToken`, else VANTAGE_WORKSPACE_TOKEN (one of them must be set). `periods` are the budget's amounts, each `{ startDate, endDate?, amount }` with `YYYY-MM-DD` days (UTC), no two overlapping (sharing only a boundary day is allowed), an omitted end meaning open-ended; `amount` is in the workspace's currency, or in `unit` for a usage budget. `type` is `cost` (Vantage's default) or `usage`, and `unit` is only for a usage budget. `costReportToken` ties the budget to a cost report's filter. `cadence` (`{ startsAt, intervalCount, intervalUnit: day|week|month|year }`) makes Vantage repeat the periods, and cannot be changed after creation. Needs a Vantage API token with the Write scope. Returns `{ ok, budget }`, the created budget shaped as in `vantage_budget_get` (`budget` is null if Vantage's reply could not be read; the budget was still created).",
+    z.object({
+      name: budgetNameArg,
+      workspaceToken: tokenArg.optional(),
+      costReportToken: tokenArg.optional(),
+      type: z.enum(["cost", "usage"]).optional(),
+      unit: unitArg.optional(),
+      periods: periodsArg,
+      cadence: z
+        .object({
+          startsAt: dayArg,
+          intervalCount: z.number().int().min(1).max(366),
+          intervalUnit: z.enum(["day", "week", "month", "year"]),
+        })
+        .optional(),
+    }),
+    async (p) => {
+      const refusal = createRefusal(p);
+      if (refusal !== undefined) throw new Error(refusal);
+      const raw = await write("POST", "/budgets", budgetBody(p, createWorkspace(p)));
+      return jsonResult({ ok: true, budget: vantageBudget(raw, today()) });
+    },
+  );
+
+  registerWriteTool(
+    "vantage_budget_update",
+    {
+      mutates: "vantage.budget.update",
+      // Whether `periods` replaces Vantage's list or merges into it is UNVERIFIED, so the old
+      // budget is recorded before the write and the update is not claimed undoable.
+      recoverable: false,
+      capturePreState: budgetPreState,
+      scopeTargetOf: (p) => ({ kind: "budget", value: p.budgetToken }),
+      refuseBefore: updateRefusal,
+    },
+    "Change a Vantage budget (`PUT /budgets/{budgetToken}`): its `name`, its `costReportToken`, or its `periods` (shaped as in `vantage_budget_create`). Give at least one; a field not given is left as it is. Send the COMPLETE period list: whether Vantage replaces the list or merges into it is not documented. The type, unit and cadence cannot be changed here. Needs a Vantage API token with the Write scope. Returns `{ ok, budget }`, the budget after the change (`budget` is null if Vantage's reply could not be read; the change was still made).",
+    z.object({
+      budgetToken: tokenArg,
+      name: budgetNameArg.optional(),
+      costReportToken: tokenArg.optional(),
+      periods: periodsArg.optional(),
+    }),
+    async (p) => {
+      const refusal = updateRefusal(p);
+      if (refusal !== undefined) throw new Error(refusal);
+      const raw = await write(
+        "PUT",
+        budgetPath(p.budgetToken),
+        budgetBody(p),
+        `no Vantage budget ${p.budgetToken}`,
+      );
+      return jsonResult({ ok: true, budget: vantageBudget(raw, today()) });
+    },
+  );
+
+  registerWriteTool(
+    "vantage_budget_delete",
+    {
+      mutates: "vantage.budget.delete",
+      recoverable: false,
+      capturePreState: budgetPreState,
+      scopeTargetOf: (p) => ({ kind: "budget", value: p.budgetToken }),
+    },
+    "Delete a Vantage budget (`DELETE /budgets/{budgetToken}`). It cannot be undone here; the budget as it was is recorded before the delete. Needs a Vantage API token with the Write scope. Returns `{ ok, budgetToken }`.",
+    z.object({ budgetToken: tokenArg }),
+    async (p) => {
+      await write(
+        "DELETE",
+        budgetPath(p.budgetToken),
+        undefined,
+        `no Vantage budget ${p.budgetToken}`,
+      );
+      return jsonResult({ ok: true, budgetToken: p.budgetToken });
     },
   );
 }
