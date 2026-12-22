@@ -2,6 +2,7 @@
 
 import { registerBigeyeTools } from "../../connectors/bigeye/src/server.ts";
 import { registerCloudzeroTools } from "../../connectors/cloudzero/src/tools.ts";
+import { registerDatadogTools } from "../../connectors/datadog/src/tools.ts";
 import { registerFlagsmithTools } from "../../connectors/flagsmith/src/tools.ts";
 import { registerKubecostTools } from "../../connectors/kubecost/src/tools.ts";
 import { registerLaunchdarklyTools } from "../../connectors/launchdarkly/src/tools.ts";
@@ -59,6 +60,24 @@ export const DATA_WRITES: ConnectorWrites = {
         { recommendationId: "rec_z" },
         "recommendation:rec_z",
       ],
+    ],
+  },
+  datadog: {
+    register: registerDatadogTools,
+    cases: [
+      [
+        "datadog_budget_create",
+        "datadog.budget.create",
+        { metric: "aws.cost.amortized", entries: [{ month: "2027-01", amount: 1 }] },
+        "site:datadoghq.com",
+      ],
+      [
+        "datadog_budget_update",
+        "datadog.budget.update",
+        { budgetId: "b_z", name: "contract" },
+        "budget:b_z",
+      ],
+      ["datadog_budget_delete", "datadog.budget.delete", { budgetId: "b_z" }, "budget:b_z"],
     ],
   },
   flagsmith: {

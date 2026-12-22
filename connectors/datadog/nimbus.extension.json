@@ -2,14 +2,14 @@
   "id": "com.nimbus.datadog",
   "displayName": "Datadog",
   "version": "0.1.0",
-  "description": "Datadog API v1/v2 connector (monitors, incidents). Non-us1 regional sites (DD_SITE = eu1/us3/us5/ap1/gov) are a known Task 14 follow-up. Read-focused.",
+  "description": "Datadog API v1/v2 connector: monitors, incidents and Cloud Cost. Cost comes back as the shared cost row, recommendations as the shared recommendation (savings per day, as Datadog states them) and budgets as the shared budget; cost anomalies, metrics and tag keys are read too. Creating, changing and deleting a cloud cost budget goes through the consent gate. Non-us1 regional sites (DD_SITE = eu1/us3/us5/ap1/gov) are a known Task 14 follow-up.",
   "author": "Nimbus",
   "entrypoint": "dist/server.js",
   "runtime": "bun",
   "permissions": {
     "network": ["api.datadoghq.com"]
   },
-  "hitlRequired": [],
+  "hitlRequired": ["write", "delete"],
   "syncInterval": 300,
   "minNimbusVersion": "0.2.0"
 }

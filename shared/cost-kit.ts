@@ -45,7 +45,7 @@ export interface CostRow {
 /** An estimated saving, in the vendor's own period: never converted between periods. */
 export interface SavingEstimate {
   readonly amount: number | null;
-  readonly period: "month" | "year";
+  readonly period: "day" | "month" | "year";
   readonly currency: string | null;
 }
 

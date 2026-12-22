@@ -85,8 +85,8 @@ appears in the source.
 ## The tool surface
 
 Expose what the service supports. Most connectors offer `list`, `get` and `search` over their main
-collection, but nothing requires that triple — `iac` exposes plan and apply runs, `datadog` two
-lists. The contract test asks for at least one tool, not for any particular set. Read tools
+collection, but nothing requires that triple — `iac` exposes plan and apply runs, `opencost` one
+list. The contract test asks for at least one tool, not for any particular set. Read tools
 register normally.
 
 Before writing the plumbing, check whether a kit already owns it:
