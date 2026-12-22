@@ -100,7 +100,10 @@ for a budget create (the workspace it creates in, from the tool's `workspaceToke
 `VANTAGE_WORKSPACE_TOKEN`) and `budget:<budgetToken>` for a budget update or delete. `kubecost`
 accepts `instance:<host>` for a budget create (the host of `KUBECOST_URL`, lower case, with its port
 unless it is the scheme's default, e.g. `instance:kubecost.svc:9090`) and `budget:<budgetId>` for a
-budget update or delete. `google-calendar` accepts `calendar:<calendarId>`, with `calendar:primary` for a write that names no
+budget update or delete. `cloudzero` accepts `view:<viewId>` for a budget create (the view it is
+built on), `budget:<budgetId>` for a budget update or delete (an update that moves the budget to
+another view needs that `view:<viewId>` too), `insight:<insightId>` for an insight status change
+and `recommendation:<recommendationId>` for a recommendation status change. `google-calendar` accepts `calendar:<calendarId>`, with `calendar:primary` for a write that names no
 calendar; its writes also register only for a token whose `GOOGLE_OAUTH_SCOPES` holds a calendar write
 scope (see its README). `jira` also accepts `alert:<alertId>` for its Operations alerts, by exact alert id only. `iac`
 accepts `dir:<workingDirectory>` (Terraform) and `stack:<stackName>` (CloudFormation), and
@@ -145,7 +148,7 @@ though, so a temp directory whose path holds one of these characters is refused 
 
 Four connectors need libraries the other 97 do not: `apple` (`imapflow`, `nodemailer`, `tsdav`),
 `imap` and `protonmail` (`imapflow`, `nodemailer`), and `dataprofile` (`hyparquet`). They are
-declared as **optional** dependencies, so a normal install fetches them and all 101 connectors work
+declared as **optional** dependencies, so a normal install fetches them and all 102 connectors work
 out of the box, while a platform that cannot build one does not break the other 100.
 
 If you install with optional dependencies disabled, those four fail at startup with a
