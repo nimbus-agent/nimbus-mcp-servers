@@ -454,7 +454,9 @@ describe("eligibility reads the connector's whole src folder", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+});
 
+describe("eligibility reads both entrypoint files", () => {
   test("a connector hardened in tools.ts is recognised, not refused", () => {
     // 16 connectors register tools in src/tools.ts rather than src/server.ts. Reading only
     // server.ts refused four of them (apple, fastmail, imap, protonmail) after they were migrated.
