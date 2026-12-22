@@ -6,6 +6,7 @@ import { guardedFetch } from "../../../shared/guarded-fetch.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
+import { asObjectish } from "../../../shared/search-filter.ts";
 import { filterWizIssues } from "./search-filter.ts";
 
 const DEFAULT_API = "https://api.app.wiz.io/graphql";
@@ -62,43 +63,29 @@ async function wizGraphql<T>(query: string, variables: Record<string, unknown>):
   });
 }
 
+// Wiz's schema is not public. These are the root, filters and fields that published Wiz clients ask for (Palo Alto's
+// Cortex XSOAR, Elastic's and Port's integrations). The aliases keep the reply's names: `issues` and `entity`.
 const ISSUES_QUERY = `
-query Issues($first: Int!, $after: String, $filterBy: IssueFilters) {
-  issues(first: $first, after: $after, filterBy: $filterBy) {
+query Issues($first: Int, $after: String, $filterBy: IssueFilters) {
+  issues: issuesV2(first: $first, after: $after, filterBy: $filterBy) {
     nodes {
       id
-      sourceRule { id name }
+      sourceRule {
+        __typename
+        ... on Control { id name description resolutionRecommendation }
+        ... on CloudEventRule { id name description }
+        ... on CloudConfigurationRule { id name description remediationInstructions }
+      }
       severity
       status
       type
       createdAt
       updatedAt
       resolvedAt
-      description
-      remediation
-      entity { id name type }
+      entity: entitySnapshot { id name type }
       projects { id name slug }
     }
     pageInfo { hasNextPage endCursor }
-  }
-}
-`;
-
-const SINGLE_ISSUE_QUERY = `
-query Issue($id: ID!) {
-  issue(id: $id) {
-    id
-    sourceRule { id name }
-    severity
-    status
-    type
-    createdAt
-    updatedAt
-    resolvedAt
-    description
-    remediation
-    entity { id name type }
-    projects { id name slug }
   }
 }
 `;
@@ -108,6 +95,28 @@ interface IssuesPage {
     readonly nodes: readonly unknown[];
     readonly pageInfo: { readonly hasNextPage: boolean; readonly endCursor: string | null };
   };
+}
+
+/** An issue's description and remediation are its rule's: lift them to the issue, where callers read them. */
+function withRuleText(node: unknown): unknown {
+  const issue = asObjectish(node);
+  if (issue === undefined) {
+    return node;
+  }
+  const rule = asObjectish(issue["sourceRule"]) ?? {};
+  return {
+    ...issue,
+    description: rule["description"] ?? null,
+    remediation: rule["resolutionRecommendation"] ?? rule["remediationInstructions"] ?? null,
+  };
+}
+
+async function fetchIssues(
+  first: number,
+  filterBy: Record<string, unknown>,
+): Promise<IssuesPage["issues"]> {
+  const { issues } = await wizGraphql<IssuesPage>(ISSUES_QUERY, { first, after: null, filterBy });
+  return { ...issues, nodes: issues.nodes.map(withRuleText) };
 }
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
@@ -130,14 +139,9 @@ export function registerWizTools(reg: ZodToolRegistrar): void {
         filterBy["severity"] = p.severity;
       }
       if (p.entityType !== undefined) {
-        filterBy["entityType"] = p.entityType;
+        filterBy["relatedEntity"] = { type: [p.entityType] };
       }
-      const data = await wizGraphql<IssuesPage>(ISSUES_QUERY, {
-        first: p.limit ?? 100,
-        after: null,
-        filterBy,
-      });
-      return jsonResult(data.issues);
+      return jsonResult(await fetchIssues(p.limit ?? 100, filterBy));
     },
   );
 
@@ -148,13 +152,11 @@ export function registerWizTools(reg: ZodToolRegistrar): void {
       issueId: z.string().min(1),
     }),
     async (p) => {
-      const data = await wizGraphql<{ issue: unknown }>(SINGLE_ISSUE_QUERY, {
-        id: p.issueId,
-      });
-      if (data.issue === null) {
+      const [issue] = (await fetchIssues(1, { id: p.issueId })).nodes;
+      if (issue === undefined || issue === null) {
         throw new Error(`Wiz: issue ${p.issueId} not found`);
       }
-      return jsonResult(data.issue);
+      return jsonResult(issue);
     },
   );
 
@@ -163,12 +165,8 @@ export function registerWizTools(reg: ZodToolRegistrar): void {
     "Substring search across open issues. Matches the query against `sourceRule.name`, `description`, `entity.name`, `entity.type`, and project names (case-insensitive). Returns a `{ matches: [...] }` envelope.",
     searchToolInputSchema(200),
     async (p) => {
-      const data = await wizGraphql<IssuesPage>(ISSUES_QUERY, {
-        first: 500,
-        after: null,
-        filterBy: { status: ["OPEN"] },
-      });
-      const matches = filterWizIssues(data.issues.nodes, { query: p.query, limit: p.limit });
+      const { nodes } = await fetchIssues(500, { status: ["OPEN"] });
+      const matches = filterWizIssues(nodes, { query: p.query, limit: p.limit });
       return jsonResult({ matches });
     },
   );
