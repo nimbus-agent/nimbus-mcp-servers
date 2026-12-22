@@ -36,6 +36,9 @@ export const ARG_OVERRIDES = new Map<string, Record<string, unknown>>([
     "kubecost",
     { values: { namespace: ["contract"] }, interval: "weekly", intervalDay: 1, spendLimit: 1 },
   ],
+  // CloudZero's budget months are `YYYY-MM` inside a list of objects, which no generic value fills;
+  // the seed also gives a budget update something to change.
+  ["cloudzero", { monthlyLimits: [{ month: "2027-01", amount: 1 }] }],
   // Vantage's budget create needs a workspace, or it refuses before any request and the HTTP
   // assertions below would have nothing to check; its periods are days that must exist.
   [

@@ -1,6 +1,7 @@
 /** Data, feature-flag, ML and cost-reporting connectors. */
 
 import { registerBigeyeTools } from "../../connectors/bigeye/src/server.ts";
+import { registerCloudzeroTools } from "../../connectors/cloudzero/src/tools.ts";
 import { registerFlagsmithTools } from "../../connectors/flagsmith/src/tools.ts";
 import { registerKubecostTools } from "../../connectors/kubecost/src/tools.ts";
 import { registerLaunchdarklyTools } from "../../connectors/launchdarkly/src/tools.ts";
@@ -30,6 +31,34 @@ export const DATA_WRITES: ConnectorWrites = {
     cases: [
       ["bigeye_issue_acknowledge", "bigeye.issue.acknowledge", { issueId: "41" }, "issue:41"],
       ["bigeye_issue_resolve", "bigeye.issue.resolve", { issueId: "41" }, "issue:41"],
+    ],
+  },
+  cloudzero: {
+    register: registerCloudzeroTools,
+    // An update that moves the budget to another view needs both its `budget:` and its `view:`
+    // target in scope; a case here names one target, so that pair is pinned in the connector's
+    // own test (connectors/cloudzero/test/budget-writes.test.ts).
+    cases: [
+      [
+        "cloudzero_budget_create",
+        "cloudzero.budget.create",
+        { viewId: "v_z", monthlyLimits: [{ month: "2027-01", amount: 1 }] },
+        "view:v_z",
+      ],
+      [
+        "cloudzero_budget_update",
+        "cloudzero.budget.update",
+        { budgetId: "b_z", name: "contract" },
+        "budget:b_z",
+      ],
+      ["cloudzero_budget_delete", "cloudzero.budget.delete", { budgetId: "b_z" }, "budget:b_z"],
+      ["cloudzero_insight_update", "cloudzero.insight.update", { insightId: "i_z" }, "insight:i_z"],
+      [
+        "cloudzero_recommendation_update",
+        "cloudzero.recommendation.update",
+        { recommendationId: "rec_z" },
+        "recommendation:rec_z",
+      ],
     ],
   },
   flagsmith: {
