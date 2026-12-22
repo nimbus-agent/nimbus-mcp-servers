@@ -6,7 +6,7 @@ import { capturingStderr, DEFAULTS, fsError, REAL_FS } from "../scripts/audit-ch
 import { type AuditEntry, appendAuditEntry, type LockFs, verifyAuditChain } from "./audit-chain.ts";
 
 // What a writer does when the release of its own lock fails at the rename that claims it: the
-// one step of the release that `audit-chain.test.ts` never fails.
+// one step of the release that the other audit-chain tests never fail.
 
 const tempDirs: string[] = [];
 
