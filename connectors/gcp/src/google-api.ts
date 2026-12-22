@@ -20,6 +20,15 @@
  */
 import { open } from "node:fs/promises";
 import { gcloudEnv } from "../../../shared/cli-json-kit.ts";
+import {
+  type BearerToken,
+  bearerTokenCache,
+  jsonRecord,
+  oauthErrorCode,
+  parseJsonBody,
+  strictQuery,
+  withDeadline,
+} from "../../../shared/cloud-rest.ts";
 import { runCliJsonThrowing } from "../../../shared/run-cli-json.ts";
 
 export type GoogleService = "billingbudgets" | "recommender" | "bigquery";
@@ -32,9 +41,7 @@ const KEY_FILE = "the key file GOOGLE_APPLICATION_CREDENTIALS names";
 const KEY_FILE_MAX = 65_536;
 const TOKEN_TIMEOUT_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 30_000;
-const REFRESH_MARGIN_MS = 60_000;
 const SNIPPET_MAX = 400;
-const OAUTH_CODE_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 const QUERY_KEY_RE = /^[A-Za-z][A-Za-z0-9]*$/;
 const ZONED_TIME_RE = /(?:Z|[+-]\d{2}:\d{2})$/;
 const PREFIX: Readonly<Record<GoogleService, string>> = {
@@ -91,18 +98,6 @@ export type GoogleCall = (
   opts?: { readonly timeoutMs?: number },
 ) => Promise<GoogleReply>;
 
-interface Token {
-  readonly value: string;
-  /** Epoch ms; null: use for this call only. */
-  readonly expiresAt: number | null;
-}
-
-function record(v: unknown): Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : {};
-}
-
 function text(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
@@ -125,8 +120,9 @@ function defaultGcloudToken(): Promise<unknown> {
 
 function base64url(bytes: Uint8Array): string {
   let bin = "";
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  for (const b of bytes) bin += String.fromCodePoint(b);
+  // btoa writes "=" only as trailing padding, which base64url leaves out.
+  return btoa(bin).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 
 const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
@@ -138,7 +134,7 @@ function pkcs8Der(pem: string): Uint8Array | null {
   );
   if (m === null) return null;
   try {
-    return Uint8Array.from(atob((m[1] ?? "").replace(/\s+/g, "")), (c) => c.charCodeAt(0));
+    return Uint8Array.from(atob((m[1] ?? "").replace(/\s+/g, "")), (c) => c.codePointAt(0) ?? 0);
   } catch {
     return null;
   }
@@ -179,20 +175,11 @@ async function signedAssertion(key: Record<string, unknown>, nowMs: number): Pro
   return `${unsigned}.${base64url(new Uint8Array(sig))}`;
 }
 
-async function oauthCode(res: Response): Promise<string> {
-  try {
-    const code = record(JSON.parse(await res.text()))["error"];
-    return typeof code === "string" && OAUTH_CODE_RE.test(code) ? ` ${code}` : "";
-  } catch {
-    return "";
-  }
-}
-
 async function exchange(
   fetchImpl: GoogleFetch,
   form: Record<string, string>,
   nowMs: number,
-): Promise<Token> {
+): Promise<BearerToken> {
   const res = await fetchImpl(TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -207,12 +194,12 @@ async function exchange(
   }
   if (!res.ok) {
     throw new Error(
-      `Google sign-in failed (${String(res.status)}${await oauthCode(res)}): check ${KEY_FILE}`,
+      `Google sign-in failed (${String(res.status)}${await oauthErrorCode(res)}): check ${KEY_FILE}`,
     );
   }
   let reply: Record<string, unknown>;
   try {
-    reply = record(JSON.parse(await res.text()));
+    reply = jsonRecord(JSON.parse(await res.text()));
   } catch {
     reply = {};
   }
@@ -233,7 +220,7 @@ async function keyFileToken(
   readFile: (path: string) => Promise<string>,
   path: string,
   nowMs: number,
-): Promise<Token> {
+): Promise<BearerToken> {
   let raw: string;
   try {
     raw = await readFile(path);
@@ -243,7 +230,7 @@ async function keyFileToken(
   if (raw.length > KEY_FILE_MAX) throw new Error(`${KEY_FILE} is larger than 64 KiB`);
   let key: Record<string, unknown>;
   try {
-    key = record(JSON.parse(raw));
+    key = jsonRecord(JSON.parse(raw));
   } catch {
     throw new Error(`${KEY_FILE} is not JSON`);
   }
@@ -270,7 +257,7 @@ async function keyFileToken(
   }
   if (type === "authorized_user") {
     const fields = ["client_id", "client_secret", "refresh_token"].map((f) => text(key[f]));
-    if (fields.some((f) => f === "")) {
+    if (fields.includes("")) {
       throw new Error(
         `${KEY_FILE} is an authorized_user file without client_id, client_secret or refresh_token`,
       );
@@ -296,24 +283,13 @@ async function keyFileToken(
 async function gcloudCliToken(
   gcloudToken: () => Promise<unknown>,
   timeoutMs: number,
-): Promise<Token> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      reject(
-        new Error(
-          `gcloud config config-helper did not answer within ${String(Math.round(timeoutMs / 1000))} s`,
-        ),
-      );
-    }, timeoutMs);
-  });
-  let raw: unknown;
-  try {
-    raw = await Promise.race([gcloudToken(), timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
-  const credential = record(record(raw)["credential"]);
+): Promise<BearerToken> {
+  const raw = await withDeadline(
+    gcloudToken,
+    timeoutMs,
+    `gcloud config config-helper did not answer within ${String(Math.round(timeoutMs / 1000))} s`,
+  );
+  const credential = jsonRecord(jsonRecord(raw)["credential"]);
   const value = credential["access_token"];
   if (typeof value !== "string" || value === "") {
     throw new Error(
@@ -352,8 +328,8 @@ function checkedUrl(service: GoogleService, path: string): URL {
 
 function errorFacts(body: string): { reason: string | null } {
   try {
-    const e = record(record(JSON.parse(body))["error"]);
-    const first = Array.isArray(e["errors"]) ? record(e["errors"][0])["reason"] : undefined;
+    const e = jsonRecord(jsonRecord(JSON.parse(body))["error"]);
+    const first = Array.isArray(e["errors"]) ? jsonRecord(e["errors"][0])["reason"] : undefined;
     if (typeof first === "string" && first !== "") return { reason: first };
     return { reason: typeof e["status"] === "string" ? e["status"] : null };
   } catch {
@@ -368,15 +344,6 @@ function retryAfter(res: Response): number | null {
   return n > 0 ? n : null;
 }
 
-function parseBody(body: string): unknown {
-  if (body.trim() === "") return null;
-  try {
-    return JSON.parse(body) as unknown;
-  } catch {
-    return null;
-  }
-}
-
 /** A client that signs every request; one token cache per client. */
 export function googleClient(deps: GoogleDeps = {}): GoogleCall {
   const fetchImpl: GoogleFetch = deps.fetch ?? ((url, init) => fetch(url, init));
@@ -384,31 +351,20 @@ export function googleClient(deps: GoogleDeps = {}): GoogleCall {
   const env = deps.env ?? (() => process.env);
   const readFile = deps.readFile ?? readBounded;
   const now = deps.now ?? Date.now;
-  let cached: Token | null = null;
 
-  async function token(): Promise<string> {
-    const t = now();
-    if (cached !== null && cached.expiresAt !== null && t < cached.expiresAt - REFRESH_MARGIN_MS) {
-      return cached.value;
-    }
+  async function obtain(t: number): Promise<BearerToken> {
     const path = (env()["GOOGLE_APPLICATION_CREDENTIALS"] ?? "").trim();
-    const fresh =
-      path === ""
-        ? await gcloudCliToken(gcloudToken, deps.tokenTimeoutMs ?? TOKEN_TIMEOUT_MS)
-        : await keyFileToken(fetchImpl, readFile, path, t);
-    cached = fresh.expiresAt === null ? null : fresh;
-    return fresh.value;
+    return path === ""
+      ? gcloudCliToken(gcloudToken, deps.tokenTimeoutMs ?? TOKEN_TIMEOUT_MS)
+      : keyFileToken(fetchImpl, readFile, path, t);
   }
+
+  const bearer = bearerTokenCache(now, obtain);
 
   return async (service, method, path, query, body, opts) => {
     const url = checkedUrl(service, path);
-    url.search = Object.entries(query)
-      .map(([k, v]) => {
-        if (!QUERY_KEY_RE.test(k)) throw new Error(`Google query key is not a plain name: ${k}`);
-        return `${k}=${encodeURIComponent(v)}`;
-      })
-      .join("&");
-    const headers: Record<string, string> = { Authorization: `Bearer ${await token()}` };
+    url.search = strictQuery(query, QUERY_KEY_RE, "Google");
+    const headers: Record<string, string> = { Authorization: `Bearer ${await bearer.token()}` };
     if (body !== undefined) headers["Content-Type"] = "application/json";
     const res = await fetchImpl(url.toString(), {
       method,
@@ -428,7 +384,7 @@ export function googleClient(deps: GoogleDeps = {}): GoogleCall {
     }
     const replyText = await res.text();
     if (!res.ok) {
-      if (res.status === 401) cached = null;
+      if (res.status === 401) bearer.drop();
       throw new GoogleApiError(
         `${prefix} ${String(res.status)}: ${replyText.slice(0, SNIPPET_MAX)}`,
         res.status,
@@ -436,6 +392,6 @@ export function googleClient(deps: GoogleDeps = {}): GoogleCall {
         res.status === 429 ? retryAfter(res) : null,
       );
     }
-    return { status: res.status, body: parseBody(replyText) };
+    return { status: res.status, body: parseJsonBody(replyText) };
   };
 }

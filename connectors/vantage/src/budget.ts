@@ -157,8 +157,11 @@ export function budgetRefusal(
   if (kind === "create" && args.unit !== undefined && args.type !== "usage") {
     return 'unit is only for a usage budget (type: "usage")';
   }
-  const periods = args.periods;
-  if (periods === undefined) return undefined;
+  return args.periods === undefined ? undefined : periodsRefusal(args.periods);
+}
+
+/** Why the periods of a write are refused: their count, a reversed one, or two that overlap. */
+function periodsRefusal(periods: readonly PeriodArg[]): string | undefined {
   if (periods.length === 0) return "periods must hold at least one period";
   if (periods.length > MAX_PERIODS) return `at most ${String(MAX_PERIODS)} periods`;
   for (const p of periods) {
@@ -228,7 +231,7 @@ export function vantageBudget(raw: unknown, todayIso: string): VantageBudget | n
     type: textOrNull(b["type"]),
     unit: textOrNull(b["unit"]),
     period:
-      cadence !== null && cadence.intervalCount !== null && cadence.intervalUnit !== null
+      cadence?.intervalCount != null && cadence.intervalUnit !== null
         ? `${String(cadence.intervalCount)} ${cadence.intervalUnit}`
         : null,
     limit: current?.amount ?? null,

@@ -22,7 +22,7 @@ export const budgetName = awsCliArg
   .min(1)
   .max(100)
   .refine((n) => !/[:\\]/.test(n) && !n.includes("/action/"), {
-    message: "a budget name may not hold ':', '\\' or '/action/'",
+    message: String.raw`a budget name may not hold ':', '\' or '/action/'`,
   });
 
 const ACCOUNT_ID = /^\d{12}$/;
@@ -165,6 +165,17 @@ export function updatedBudgetDocument(
   // update-budget takes one limit and one filter set. describe-budget returns the current period's
   // BudgetLimit beside PlannedBudgetLimits, and may return an empty CostFilters beside a
   // FilterExpression.
+  keepOneLimitAndFilterSet(out, change);
+  if (change.amount !== undefined) setAmount(out, change.amount);
+  if (change.timeUnit !== undefined) out["TimeUnit"] = change.timeUnit;
+  return out;
+}
+
+/** Drops what `describe-budget` returns beside the field `update-budget` takes. */
+function keepOneLimitAndFilterSet(
+  out: Record<string, unknown>,
+  change: { readonly amount?: number | undefined; readonly timeUnit?: BudgetTimeUnit | undefined },
+): void {
   if (out["PlannedBudgetLimits"] !== undefined) {
     if (change.amount !== undefined || change.timeUnit !== undefined) {
       throw new Error(
@@ -179,14 +190,13 @@ export function updatedBudgetDocument(
   } else if (isRecord(out["CostFilters"]) && Object.keys(out["CostFilters"]).length === 0) {
     delete out["CostFilters"];
   }
-  if (change.amount !== undefined) {
-    const auto = out["AutoAdjustData"];
-    if (isRecord(auto) && auto["AutoAdjustType"] !== undefined) {
-      throw new Error("this budget adjusts its own amount from past or forecast spend");
-    }
-    const limit = isRecord(out["BudgetLimit"]) ? out["BudgetLimit"] : {};
-    out["BudgetLimit"] = { ...limit, Amount: String(change.amount) };
+}
+
+function setAmount(out: Record<string, unknown>, amount: number): void {
+  const auto = out["AutoAdjustData"];
+  if (isRecord(auto) && auto["AutoAdjustType"] !== undefined) {
+    throw new Error("this budget adjusts its own amount from past or forecast spend");
   }
-  if (change.timeUnit !== undefined) out["TimeUnit"] = change.timeUnit;
-  return out;
+  const limit = isRecord(out["BudgetLimit"]) ? out["BudgetLimit"] : {};
+  out["BudgetLimit"] = { ...limit, Amount: String(amount) };
 }

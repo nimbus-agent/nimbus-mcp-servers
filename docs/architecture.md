@@ -73,7 +73,7 @@ Four layers sit under it:
 `mcp-search-tool.ts`, `cursor-list-tool.ts`, `collection-tool-kit.ts`), transport helpers
 (`fetch-bearer-json.ts`, `fetch-json-text.ts`, `env-json-api.ts`, `atlassian-json-fetch.ts`,
 `join-api-path.ts`, `run-cli-json.ts`, `cli-json-kit.ts`, `imapflow-adapter.ts`, `graphql-json.ts`,
-`github-rest.ts`), and the search-filter primitives. A connector composes these rather than
+`github-rest.ts`, `cloud-rest.ts`), and the search-filter primitives. A connector composes these rather than
 hand-rolling HTTP and tool plumbing.
 
 Four of these exist because the hand-rolled versions had multiplied:

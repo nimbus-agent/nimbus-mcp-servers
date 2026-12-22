@@ -127,38 +127,50 @@ const EARLIEST_START = "2017-01-01";
  * the handler, since gateway mode runs no `refuseBefore`.
  */
 export function budgetRefusal(c: BudgetChange, kind: "create" | "update"): string | undefined {
+  const fields = kind === "create" ? createRefusal(c) : updateRefusal(c);
+  if (fields !== undefined) return fields;
+  if (c.currency !== undefined && c.amount === undefined)
+    return "currency is given only with amount";
+  return periodRefusal(c.customPeriod) ?? thresholdRefusal(c.thresholds ?? []);
+}
+
+/** Why the fields of a create do not name exactly one budget, or undefined. */
+function createRefusal(c: BudgetChange): string | undefined {
   const specified = c.amount !== undefined;
-  if (kind === "create") {
-    if (specified === (c.lastPeriodAmount === true)) {
-      return "give either amount with currency, or lastPeriodAmount: true";
-    }
-    if (specified && c.currency === undefined)
-      return "amount needs its currency (the billing account's)";
-    if (c.calendarPeriod !== undefined && c.customPeriod !== undefined) {
-      return "give calendarPeriod or customPeriod, not both";
-    }
-    if (c.lastPeriodAmount === true && c.customPeriod !== undefined) {
-      return "lastPeriodAmount follows a calendar period; it cannot be used with customPeriod";
-    }
-  } else if (
-    c.displayName === undefined &&
-    c.amount === undefined &&
-    c.thresholds === undefined &&
-    c.notificationChannels === undefined
-  ) {
-    return "nothing to change: give displayName, amount, thresholds or notificationChannels (currency alone is not a change)";
+  if (specified === (c.lastPeriodAmount === true)) {
+    return "give either amount with currency, or lastPeriodAmount: true";
   }
-  if (c.currency !== undefined && !specified) return "currency is given only with amount";
-  const period = c.customPeriod;
-  if (period !== undefined) {
-    if (period.startDate <= EARLIEST_START)
-      return `a custom period must start after ${EARLIEST_START}`;
-    if (period.endDate !== undefined && period.endDate < period.startDate) {
-      return "the custom period's endDate must be on or after its startDate";
-    }
+  if (specified && c.currency === undefined)
+    return "amount needs its currency (the billing account's)";
+  if (c.calendarPeriod !== undefined && c.customPeriod !== undefined) {
+    return "give calendarPeriod or customPeriod, not both";
   }
+  if (c.lastPeriodAmount === true && c.customPeriod !== undefined) {
+    return "lastPeriodAmount follows a calendar period; it cannot be used with customPeriod";
+  }
+  return undefined;
+}
+
+function updateRefusal(c: BudgetChange): string | undefined {
+  const changes = [c.displayName, c.amount, c.thresholds, c.notificationChannels];
+  return changes.every((v) => v === undefined)
+    ? "nothing to change: give displayName, amount, thresholds or notificationChannels (currency alone is not a change)"
+    : undefined;
+}
+
+function periodRefusal(period: BudgetChange["customPeriod"]): string | undefined {
+  if (period === undefined) return undefined;
+  if (period.startDate <= EARLIEST_START)
+    return `a custom period must start after ${EARLIEST_START}`;
+  if (period.endDate !== undefined && period.endDate < period.startDate) {
+    return "the custom period's endDate must be on or after its startDate";
+  }
+  return undefined;
+}
+
+function thresholdRefusal(thresholds: NonNullable<BudgetChange["thresholds"]>): string | undefined {
   const seen = new Set<string>();
-  for (const t of c.thresholds ?? []) {
+  for (const t of thresholds) {
     const key = `${String(t.percent)}/${t.basis ?? "CURRENT_SPEND"}`;
     if (seen.has(key))
       return `the threshold ${String(t.percent)}% of ${t.basis ?? "CURRENT_SPEND"} is given twice`;

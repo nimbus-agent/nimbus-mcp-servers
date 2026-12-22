@@ -40,6 +40,12 @@ function nameParts(name: string): { accountId: string; recommender: string } | n
   }
 }
 
+/** A cost projection is negative when money is saved; a delta of 0 stays 0, never -0. */
+function savingOf(delta: number | null): number | null {
+  if (delta === null) return null;
+  return delta === 0 ? 0 : -delta;
+}
+
 export function toRecommendation(raw: unknown): Recommendation | null {
   const r = record(raw);
   const id = textOrNull(r["name"]);
@@ -62,7 +68,7 @@ export function toRecommendation(raw: unknown): Recommendation | null {
     type: textOrNull(r["recommenderSubtype"]),
     category: textOrNull(impact["category"]),
     saving: {
-      amount: delta === null ? null : delta === 0 ? 0 : -delta,
+      amount: savingOf(delta),
       period,
       currency: currencyOrNull(cost["currencyCode"]),
     },

@@ -95,7 +95,7 @@ function recommendationParts(id: string): RecommendationIdParts | null {
   return {
     subscriptionId: parts[1] ?? "",
     resourceUri: `/${resource.join("/")}`,
-    recommendationName: parts[parts.length - 1] ?? "",
+    recommendationName: parts.at(-1) ?? "",
   };
 }
 
@@ -116,7 +116,7 @@ export function parseRecommendationArmId(id: string): RecommendationIdParts {
 export const actionGroupId = z.string().refine(
   (s) => {
     const parts = segments(s);
-    if (parts === null || parts.length !== 8) return false;
+    if (parts?.length !== 8) return false;
     const p = parts.map(lower);
     return (
       p[0] === "subscriptions" &&
