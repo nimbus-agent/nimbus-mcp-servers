@@ -2,18 +2,21 @@
 
 import { z } from "zod";
 import { requireProcessEnv } from "../../../../shared/mcp-tool-kit.ts";
-import { FULL_SHA, gitlabMrGetSchema, jsonBody, noteBodySchema, projectPathArg } from "./args.ts";
+import {
+  FULL_SHA,
+  gitlabMrGetSchema,
+  jsonBody,
+  noteBodySchema,
+  projectListSchema,
+  projectPathArg,
+} from "./args.ts";
 import type { GitlabRegistrars } from "./registrars.ts";
 import { glFetch, stateListUrl } from "./rest.ts";
 
 export function registerMergeRequestTools(kit: GitlabRegistrars): void {
   const { registerGitlabTool, registerGitlabWriteTool } = kit;
 
-  const gitlabMrListSchema = projectPathArg.extend({
-    state: z.enum(["opened", "closed", "locked", "merged", "all"]).optional(),
-    perPage: z.number().int().min(1).max(100).optional(),
-    page: z.number().int().min(1).optional(),
-  });
+  const gitlabMrListSchema = projectListSchema(["opened", "closed", "locked", "merged", "all"]);
 
   registerGitlabTool(
     "gitlab_mr_list",

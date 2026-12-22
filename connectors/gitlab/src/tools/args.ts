@@ -60,3 +60,12 @@ export const gitlabRefSchema = z
   .refine(isSafeGitRef, "not a valid branch or ref name");
 
 export const READ_LIMIT = COMMIT_MAX_COMBINED_BYTES;
+
+/** A project list query: which states to show, then paging. */
+export function projectListSchema<const S extends readonly [string, ...string[]]>(states: S) {
+  return projectPathArg.extend({
+    state: z.enum(states).optional(),
+    perPage: z.number().int().min(1).max(100).optional(),
+    page: z.number().int().min(1).optional(),
+  });
+}

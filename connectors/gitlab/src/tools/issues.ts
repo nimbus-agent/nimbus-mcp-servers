@@ -8,6 +8,7 @@ import {
   jsonBody,
   labelSchema,
   noteBodySchema,
+  projectListSchema,
   projectPathArg,
 } from "./args.ts";
 import type { GitlabRegistrars } from "./registrars.ts";
@@ -16,11 +17,7 @@ import { stateListUrl } from "./rest.ts";
 export function registerIssueTools(kit: GitlabRegistrars): void {
   const { registerGitlabTool } = kit;
 
-  const gitlabIssueListSchema = projectPathArg.extend({
-    state: z.enum(["opened", "closed", "all"]).optional(),
-    perPage: z.number().int().min(1).max(100).optional(),
-    page: z.number().int().min(1).optional(),
-  });
+  const gitlabIssueListSchema = projectListSchema(["opened", "closed", "all"]);
 
   registerGitlabTool(
     "gitlab_issue_list",

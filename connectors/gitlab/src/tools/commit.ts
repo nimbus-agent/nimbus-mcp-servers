@@ -10,10 +10,36 @@ import {
   notOverwritable,
 } from "../../../../shared/commit-files.ts";
 import { mcpJsonResult as jsonResult, requireProcessEnv } from "../../../../shared/mcp-tool-kit.ts";
-import { assertRegularTargets, branchHead, readGitlabFilesAt } from "../gitlab-files.ts";
+import {
+  assertRegularTargets,
+  branchHead,
+  type GitlabFileRead,
+  type GitlabGet,
+  readGitlabFilesAt,
+} from "../gitlab-files.ts";
 import { gitlabRefSchema, jsonBody, projectPathArg, READ_LIMIT } from "./args.ts";
 import type { GitlabRegistrars } from "./registrars.ts";
 import { gitlabGet, glFetch } from "./rest.ts";
+
+/** The files a commit writes, as they are at `head`, refusing a target that is not a regular file. */
+async function readTargets(
+  get: GitlabGet,
+  project: string,
+  head: string,
+  targets: readonly { readonly path: string }[],
+): Promise<GitlabFileRead[]> {
+  const read = await readGitlabFilesAt(
+    get,
+    project,
+    head,
+    targets.map((f) => f.path),
+    READ_LIMIT,
+  );
+  // The files API reports no mode, so a symlink looks like a text file: read the tree entries and
+  // refuse a symlink, a submodule or a directory before anything is written.
+  await assertRegularTargets(get, project, head, read);
+  return read;
+}
 
 export function registerCommitTools(kit: GitlabRegistrars): void {
   const { registerPrepareTool, registerWriteTool } = kit;
@@ -38,16 +64,7 @@ export function registerCommitTools(kit: GitlabRegistrars): void {
       const get = gitlabGet();
       const project = encodeURIComponent(parsed.projectPath);
       const head = await branchHead(get, project, parsed.branch);
-      const read = await readGitlabFilesAt(
-        get,
-        project,
-        head,
-        parsed.files.map((f) => f.path),
-        READ_LIMIT,
-      );
-      // The files API reports no mode, so a symlink looks like a text file: read the tree entries and
-      // refuse a symlink, a submodule or a directory before anything is written.
-      await assertRegularTargets(get, project, head, read);
+      const read = await readTargets(get, project, head, parsed.files);
       let oldBytes = 0;
       const files = read.map((f) => {
         if (!f.exists) return { path: f.path, exists: false };
@@ -111,16 +128,7 @@ export function registerCommitTools(kit: GitlabRegistrars): void {
         throw new Error(`branch head is ${head}, not the approved ${expected}`);
       }
       // 2. Each existing file AT that head: its last_commit_id goes on the update action.
-      const read = await readGitlabFilesAt(
-        get,
-        project,
-        head,
-        parsed.files.map((f) => f.path),
-        READ_LIMIT,
-      );
-      // The files API reports no mode, so a symlink looks like a text file: read the tree entries and
-      // refuse a symlink, a submodule or a directory before anything is written.
-      await assertRegularTargets(get, project, head, read);
+      const read = await readTargets(get, project, head, parsed.files);
       let oldBytes = 0;
       const actions = parsed.files.map((f, i) => {
         const existing = read[i];

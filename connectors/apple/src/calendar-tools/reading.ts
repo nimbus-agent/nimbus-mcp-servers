@@ -1,5 +1,6 @@
 /** Listing events and reading one. */
 
+import type { ParsedEvent } from "@nimbus-dev/sdk";
 import { mcpJsonResult } from "../../../../shared/mcp-tool-kit.ts";
 import { capPreview } from "../apple-mail-core.ts";
 import { clampInstances, selectCalendars } from "../caldav-core.ts";
@@ -24,6 +25,24 @@ interface ViewEvent {
   rrule: string | null;
   notes: string;
   calendar: string;
+}
+
+function viewEvent(href: string, event: ParsedEvent, calendar: string): ViewEvent {
+  return {
+    href,
+    uid: event.uid,
+    summary: event.summary,
+    start: event.start,
+    end: event.end,
+    allDay: event.allDay,
+    location: event.location,
+    organizer: event.organizer,
+    status: event.status,
+    attendees: event.attendees,
+    rrule: event.rrule,
+    notes: capPreview(event.description ?? ""),
+    calendar,
+  };
 }
 
 export function registerEventReadTools(kit: AppleCalendarRegistrars): void {
@@ -64,21 +83,7 @@ export function registerEventReadTools(kit: AppleCalendarRegistrars): void {
         const clamped = clampInstances(rows, maxInstances - items.length);
 
         for (const { href, event } of clamped) {
-          items.push({
-            href,
-            uid: event.uid,
-            summary: event.summary,
-            start: event.start,
-            end: event.end,
-            allDay: event.allDay,
-            location: event.location,
-            organizer: event.organizer,
-            status: event.status,
-            attendees: event.attendees,
-            rrule: event.rrule,
-            notes: capPreview(event.description ?? ""),
-            calendar: cal.displayName,
-          });
+          items.push(viewEvent(href, event, cal.displayName));
         }
 
         if (items.length >= maxInstances) {
@@ -104,22 +109,7 @@ export function registerEventReadTools(kit: AppleCalendarRegistrars): void {
         throw new Error(parsed.error.message);
       }
       const { calendar: calendarName, etag, event } = await calendar.getEvent(parsed.data.href);
-      const view: ViewEvent & { etag: string | null } = {
-        href: parsed.data.href,
-        uid: event.uid,
-        summary: event.summary,
-        start: event.start,
-        end: event.end,
-        allDay: event.allDay,
-        location: event.location,
-        organizer: event.organizer,
-        status: event.status,
-        attendees: event.attendees,
-        rrule: event.rrule,
-        notes: capPreview(event.description ?? ""),
-        calendar: calendarName,
-        etag,
-      };
+      const view = { ...viewEvent(parsed.data.href, event, calendarName), etag };
       return mcpJsonResult(view);
     },
   );

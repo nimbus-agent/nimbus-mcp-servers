@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { arrayOf, capped } from "../../../shared/capped-list.ts";
 import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
 import {
   createJsonGetter,
@@ -113,18 +114,6 @@ function featurePath(p: { projectId: string; featureName: string }): string {
 
 function environmentPath(p: FeatureEnvArgs): string {
   return `${featurePath(p)}/environments/${encodeURIComponent(p.environment)}`;
-}
-
-function arrayOf(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [];
-}
-
-/** `items` capped at `max`, with `<key>NotShown` disclosing what was cut. */
-function capped(key: string, items: unknown[], max: number): Record<string, unknown> {
-  return {
-    [key]: items.slice(0, max),
-    ...(items.length > max ? { [`${key}NotShown`]: items.length - max } : {}),
-  };
 }
 
 function boundConstraint(raw: unknown): unknown {
