@@ -110,7 +110,7 @@ and `recommendation:<recommendationId>` for a recommendation status change. `clo
 a budget create (`site:datadoghq.com` when `DD_SITE` is unset) and `budget:<budgetId>` for a budget
 update or delete. `google-calendar` accepts `calendar:<calendarId>`, with `calendar:primary` for a write that names no
 calendar; its writes also register only for a token whose `GOOGLE_OAUTH_SCOPES` holds a calendar write
-scope (see its README). `okta` accepts `user:<userId>`, Okta's own id of one user. `jira` also accepts `alert:<alertId>` for its Operations alerts, by exact alert id only. `iac`
+scope (see its README). `firehydrant` accepts `incident:<incidentId>`. `okta` accepts `user:<userId>`, Okta's own id of one user. `jira` also accepts `alert:<alertId>` for its Operations alerts, by exact alert id only. `iac`
 accepts `dir:<workingDirectory>` (Terraform) and `stack:<stackName>` (CloudFormation), and
 `kubernetes` accepts `namespace:<namespace>`; the prepare tools that come before their writes
 (`iac_terraform_plan`, `iac_cloudformation_changeset_create`, `k8s_manifest_plan` and the others in
@@ -120,7 +120,7 @@ Do not derive it from a connector's tool names or action types — `monte-carlo`
 `montecarlo_*` and `montecarlo.*`. A variable under any other name is ignored, not rejected.
 
 **Redirects.** A credential header is never sent to another origin. The `gitlab` connector, the flag
-connectors (`launchdarkly`, `flagsmith`, `unleash`, `split`), the JSM Operations tools, `bitbucket`, `cloudhealth`, `datadog`, `google-calendar`, `jira`, `linear`, `okta` and the deploy and mobile-release connectors (`vercel`, `netlify`, `bitrise`, `codemagic`, `testflight`, `firebase`) refuse any redirect on a write. A read follows at most 3
+connectors (`launchdarkly`, `flagsmith`, `unleash`, `split`), the JSM Operations tools, `bitbucket`, `cloudhealth`, `datadog`, `firehydrant`, `google-calendar`, `jira`, `linear`, `okta` and the deploy and mobile-release connectors (`vercel`, `netlify`, `bitrise`, `codemagic`, `testflight`, `firebase`) refuse any redirect on a write. A read follows at most 3
 redirects, only to the same origin or the same host's http -> https upgrade (never https -> http).
 A plain-http `GITLAB_API_BASE_URL` is accepted for a self-hosted server; the token is then sent in
 clear.
@@ -153,7 +153,7 @@ though, so a temp directory whose path holds one of these characters is refused 
 
 Four connectors need libraries the other 97 do not: `apple` (`imapflow`, `nodemailer`, `tsdav`),
 `imap` and `protonmail` (`imapflow`, `nodemailer`), and `dataprofile` (`hyparquet`). They are
-declared as **optional** dependencies, so a normal install fetches them and all 104 connectors work
+declared as **optional** dependencies, so a normal install fetches them and all 105 connectors work
 out of the box, while a platform that cannot build one does not break the other 100.
 
 If you install with optional dependencies disabled, those four fail at startup with a

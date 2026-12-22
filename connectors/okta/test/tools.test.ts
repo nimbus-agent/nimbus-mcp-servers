@@ -239,7 +239,7 @@ for (const [tool, verb, from, to] of [
         [403, /was not applied$/],
         [429, /was not applied$/],
         [500, /^Okta 500; the \w+ may have been applied/],
-        [307, /may have been applied, read the user before retrying$/],
+        [307, /may have been applied, read it back before retrying$/],
       ];
       for (const [status, message] of answers) {
         const stub = serve((req) =>

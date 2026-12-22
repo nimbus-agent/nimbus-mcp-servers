@@ -5,7 +5,8 @@ import {
   createZodToolRegistrar,
   mcpJsonResult as jsonResult,
 } from "../../../shared/mcp-tool-kit.ts";
-import { changeLifecycle, type LifecycleChange, type OktaUser, readUser } from "./client.ts";
+import { readBack } from "../../../shared/send-change.ts";
+import { changeLifecycle, type LifecycleChange, readUser } from "./client.ts";
 
 /** Tool names exposed by this connector, for contract and introspection tests. */
 export const OKTA_TOOL_NAMES = [
@@ -47,15 +48,6 @@ const RULES: Readonly<Record<LifecycleChange, ChangeRule>> = {
   },
 };
 
-/** The user after an applied change, or why it could not be read: never thrown, the write ran. */
-async function readBack(userId: string): Promise<{ user?: OktaUser; confirmError?: string }> {
-  try {
-    return { user: await readUser(userId) };
-  } catch (err) {
-    return { confirmError: err instanceof Error ? err.message : String(err) };
-  }
-}
-
 async function change({ userId }: UserArgs, kind: LifecycleChange) {
   const rule = RULES[kind];
   const before = await readUser(userId);
@@ -65,15 +57,15 @@ async function change({ userId }: UserArgs, kind: LifecycleChange) {
     );
   }
   await changeLifecycle(userId, kind);
-  const after = await readBack(userId);
+  const { after, confirmError } = await readBack(() => readUser(userId));
   return jsonResult({
     ok: true,
     userId,
     login: before.login,
     previousStatus: before.status,
-    status: after.user?.status ?? null,
-    confirmed: after.user?.status === rule.to,
-    ...(after.confirmError === undefined ? {} : { confirmError: after.confirmError }),
+    status: after?.status ?? null,
+    confirmed: after?.status === rule.to,
+    ...(confirmError === undefined ? {} : { confirmError }),
     note: rule.note,
   });
 }

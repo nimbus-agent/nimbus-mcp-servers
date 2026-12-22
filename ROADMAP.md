@@ -89,7 +89,9 @@ them, which [`NOTICE`](./NOTICE) states exactly. Nothing below changes that spli
   - [x] **Okta (a new connector, `okta`).** *Built; ships in the next release.* One user read, and
     user suspend and unsuspend (two writes) behind consent. The System Log is indexed by the
     gateway, so no tool here reads it.
-  - [ ] FireHydrant (a new connector): incident reads, and resolve and close behind consent.
+  - [x] **FireHydrant (a new connector, `firehydrant`).** *Built; ships in the next release.* Two
+    incident reads, and resolve and close (two writes) behind consent. The people on an incident are
+    never shown.
 - [ ] **Connector follow-ups the gateway's write work named.** The gateway's
   [Phase 9.7](https://github.com/nimbus-agent/Nimbus/blob/main/docs/roadmap.md#phase-97--connector-write-enablement-the-acting-roster)
   lists tools it needed and did not find here. Each is a small connector change with its own
