@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
+import { hasControlChar } from "../../../shared/control-chars.ts";
 import {
   createJsonGetter,
   createJsonSender,
@@ -70,14 +71,6 @@ const budgetIdArg = z
 
 /** A workload category: `namespace`, `cluster`, `label:<name>` and the like. */
 const CATEGORY = /^[A-Za-z][A-Za-z0-9_.:/-]{0,252}$/;
-/** Whether `s` holds a C0 control character or DEL. */
-function hasControlChar(s: string): boolean {
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    if (c < 0x20 || c === 0x7f) return true;
-  }
-  return false;
-}
 
 const valuesArg = z
   .record(

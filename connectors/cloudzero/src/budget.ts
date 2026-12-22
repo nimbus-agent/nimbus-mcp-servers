@@ -213,6 +213,41 @@ export function budgetCreateBody(
   return body;
 }
 
+/** The stored months with the given ones laid over them. */
+function mergedMonths(
+  read: unknown,
+  limits: NonNullable<BudgetWriteArgs["monthlyLimits"]>,
+): Record<string, unknown> {
+  const monthly: Record<string, unknown> = { ...plannedMonthly(read) };
+  const storedKey = new Map<string, string>();
+  for (const key of Object.keys(monthly)) {
+    const month = monthOfKey(key);
+    if (month !== null && !storedKey.has(month)) storedKey.set(month, key);
+  }
+  for (const { month, amount } of limits) {
+    const key = storedKey.get(month) ?? monthKey(month);
+    monthly[key] = { ...asRecord(monthly[key]), amount: amountText(amount) };
+  }
+  return monthly;
+}
+
+/** The stored alerts with the given ones laid over them. */
+function mergedAlerts(
+  read: unknown,
+  given: NonNullable<BudgetWriteArgs["alerts"]>,
+): Record<string, unknown> {
+  const alerts: Record<string, unknown> = { ...asRecord(asRecord(read)?.["alerts"]) };
+  const storedKey = new Map<number, string>();
+  for (const key of Object.keys(alerts)) {
+    const percent = percentOfKey(key);
+    if (percent !== null && !storedKey.has(percent)) storedKey.set(percent, key);
+  }
+  for (const { percent, enabled } of given) {
+    alerts[storedKey.get(percent) ?? String(percent)] = flag(enabled);
+  }
+  return alerts;
+}
+
 /**
  * The `PATCH /v2/budgets/{id}` body. CloudZero does not say whether a PATCH merges `planned_limits`
  * and `alerts` or replaces them, so each map sent is the whole map: the stored one, every key and
@@ -225,29 +260,8 @@ export function budgetUpdateBody(read: unknown, args: BudgetWriteArgs): Record<s
   if (args.name !== undefined) body["name"] = args.name;
   if (args.viewId !== undefined) body["view"] = { id: args.viewId };
   if (args.monthlyLimits !== undefined) {
-    const monthly: Record<string, unknown> = { ...plannedMonthly(read) };
-    const storedKey = new Map<string, string>();
-    for (const key of Object.keys(monthly)) {
-      const month = monthOfKey(key);
-      if (month !== null && !storedKey.has(month)) storedKey.set(month, key);
-    }
-    for (const { month, amount } of args.monthlyLimits) {
-      const key = storedKey.get(month) ?? monthKey(month);
-      monthly[key] = { ...asRecord(monthly[key]), amount: amountText(amount) };
-    }
-    body["planned_limits"] = { monthly };
+    body["planned_limits"] = { monthly: mergedMonths(read, args.monthlyLimits) };
   }
-  if (args.alerts !== undefined) {
-    const alerts: Record<string, unknown> = { ...asRecord(asRecord(read)?.["alerts"]) };
-    const storedKey = new Map<number, string>();
-    for (const key of Object.keys(alerts)) {
-      const percent = percentOfKey(key);
-      if (percent !== null && !storedKey.has(percent)) storedKey.set(percent, key);
-    }
-    for (const { percent, enabled } of args.alerts) {
-      alerts[storedKey.get(percent) ?? String(percent)] = flag(enabled);
-    }
-    body["alerts"] = alerts;
-  }
+  if (args.alerts !== undefined) body["alerts"] = mergedAlerts(read, args.alerts);
   return body;
 }

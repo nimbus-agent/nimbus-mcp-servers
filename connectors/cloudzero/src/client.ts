@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { hasControlChar } from "../../../shared/control-chars.ts";
 import {
   createJsonGetter,
   createJsonSender,
@@ -100,7 +101,7 @@ const CURSOR_MAX = 8192;
 function isCursor(s: string): boolean {
   if (s.length < 1 || s.length > CURSOR_MAX) return false;
   for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
+    const c = s.codePointAt(i) ?? 0;
     if (c < 0x21 || c > 0x7e) return false;
   }
   return true;
@@ -138,15 +139,6 @@ export const FILTER_DIMENSION = /^!?[A-Za-z][A-Za-z0-9_.:/ +=@-]{0,127}$/;
 export const groupDimensionArg = z
   .string()
   .regex(GROUP_DIMENSION, "a CloudZero dimension id such as Service, Region or Tag:Name");
-
-/** Whether `s` holds a C0 control character or DEL. */
-export function hasControlChar(s: string): boolean {
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    if (c < 0x20 || c === 0x7f) return true;
-  }
-  return false;
-}
 
 /** Dimension id to the values to keep (or, for a `!` key, to leave out): 0 to 10 keys. */
 export const filtersArg = z

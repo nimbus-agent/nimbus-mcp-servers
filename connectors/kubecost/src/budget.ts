@@ -29,12 +29,16 @@ export type KubecostBudget = Budget & {
 };
 
 const URL_RUN = /https?:\/\/[^\s"'<>]+/gi;
+/** A run of the characters an address is written in, `@` among them. */
+const ADDRESS_RUN = /[^\s"'<>,;:=&|()[\]{}]+/g;
+
 /**
  * Any run holding an `@`, not only a well-formed address: an error snippet is cut before it is
  * scrubbed, so an address may end mid-domain (`alice@exam`), and an internal one may have no
- * dot-TLD (`ops@corp`).
+ * dot-TLD (`ops@corp`). Whole runs are matched and then looked into, so a long one without an `@`
+ * is read once.
  */
-const EMAIL_ADDRESS = /[^\s"'<>,;:=&|()[\]{}]*@[^\s"'<>,;:=&|()[\]{}]*/g;
+const hideAddress = (run: string): string => (run.includes("@") ? "<email>" : run);
 
 /**
  * `text` with every URL replaced by `<url>` and then every run holding an `@` by `<email>`. URLs
@@ -44,7 +48,7 @@ const EMAIL_ADDRESS = /[^\s"'<>,;:=&|()[\]{}]*@[^\s"'<>,;:=&|()[\]{}]*/g;
  * `lastError` and `filter` this connector shows passes through here.
  */
 export function scrubSecrets(text: string): string {
-  return text.replace(URL_RUN, "<url>").replace(EMAIL_ADDRESS, "<email>");
+  return text.replace(URL_RUN, "<url>").replace(ADDRESS_RUN, hideAddress);
 }
 
 function stringCount(value: unknown): number {

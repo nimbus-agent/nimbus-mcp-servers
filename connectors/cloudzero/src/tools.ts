@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
+import { hasControlChar } from "../../../shared/control-chars.ts";
 import {
   type CostListPage,
   type CostRow,
@@ -29,7 +30,6 @@ import {
   DEFAULT_LIMIT,
   filtersArg,
   groupDimensionArg,
-  hasControlChar,
   idArg,
   limitArg,
   orNotFound,
