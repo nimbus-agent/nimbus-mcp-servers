@@ -21,7 +21,8 @@ Anti-goals; Constraints).
 **Reviewed:** Antigravity, 2026-12-21. All its findings are folded in, and two take a simpler form:
 amounts go through the kit's `strictNumber`, which the connector's other mappers already use,
 rather than a new parser; and a 429 on a write keeps the existing rate-limit wording, since it is a
-rejection before the write runs.
+rejection before the write runs. A second Antigravity review found no Critical issue; its three
+Important and six Minor findings are folded in.
 
 **Owner rulings (2026-12-21), which narrow the spec's step 4 row:**
 - Anomaly alerts are reads only (list, get). The status write waits until a sandbox run with a
@@ -75,13 +76,14 @@ rejection before the write runs.
    still returned; `"-0.50"` is -0.5 — Tasks 1 and 2.
 3. A write answered 403 (a read-only token): the error names the Write scope; a write answered
    429: the rate-limit error, with no retry and no second request — Task 3.
-4. Each of these is refused before any request, by `refuseBefore` AND by the handler (gateway
-   mode runs no `refuseBefore`):
-   - an update with only `budgetToken`, or with `periods: []`;
+4. Each of these is refused before any request. The schema refuses a period date of
+   `2026-02-30` and `periods: []` (the consent kit parses the schema before anything else runs).
+   `budgetRefusal`, called by `refuseBefore` AND by the handler (gateway mode runs no
+   `refuseBefore`), refuses the rest:
+   - an update with only `budgetToken`;
    - a create whose periods overlap (including two that share a day, or that are given unsorted)
      or end before they start;
-   - a create with no workspace;
-   - a period date of `2026-02-30`.
+   - a create with no workspace.
    — Task 3.
 5. A budget with no periods, with only past periods, or with an open-ended current period: the
    kit `limit`, `startDate` and `endDate` come from the period chosen by the rule in Task 1,
@@ -118,7 +120,7 @@ From the OpenAPI file and `docs.vantage.sh/api/{authentication,errors,pagination
 | `vantage_budget_get` | `GET /budgets/{budgetToken}?include_performance=true` | `VantageBudget` |
 | `vantage_anomaly_alert_list` | `GET /anomaly_alerts?limit&page[&start_date&end_date&provider&service&cost_report_token]` | `{items: VantageAnomalyAlert[], nextCursor, skipped}` |
 | `vantage_anomaly_alert_get` | `GET /anomaly_alerts/{alertToken}` | `VantageAnomalyAlert` |
-| `vantage_budget_create` | `POST /budgets` | `{ok: true, budget: VantageBudget}` |
+| `vantage_budget_create` | `POST /budgets` | `{ok: true, budget: VantageBudget \| null}` |
 | `vantage_budget_update` | `PUT /budgets/{budgetToken}` | `{ok: true, budget: VantageBudget \| null}` |
 | `vantage_budget_delete` | `DELETE /budgets/{budgetToken}` | `{ok: true, budgetToken}` |
 
@@ -147,9 +149,11 @@ Recoverability: create `true`, because a delete undoes it. Update `false`, becau
 
 ### Task 1: The budget shape and the budget reads
 
-**Files:** Create `connectors/vantage/src/budget.ts`; modify `src/tools.ts`, `src/server.ts`,
-`nimbus.extension.json`; test `connectors/vantage/test/budget.test.ts` and
-`connectors/vantage/test/budget-list.test.ts`; adapt the existing tests to the new registration.
+**Files:** Create `connectors/vantage/src/budget.ts`; modify `src/tools.ts`, `src/server.ts`; test
+`connectors/vantage/test/budget.test.ts` and `connectors/vantage/test/budget-list.test.ts`. Adapt
+`read-only.test.ts` now: `replyByPath` answers `/v2/budgets` with budget fixtures, and the source
+check narrows to `createWriteToolRegistrar` (the `ConsentServer` type import is allowed) until Task
+3 drops it. Each task runs `bun run sync:tool-names` for the tools it adds.
 
 **Interfaces:**
 - Produces `VantageBudget = Budget & { token: string; costReportToken: string | null;
@@ -158,7 +162,7 @@ Recoverability: create `true`, because a delete undoes it. Update `false`, becau
   intervalUnit: string | null } | null }`. The kit fields map as follows:
   - `type` is `cost` or `usage` verbatim, and `unit` is `unit`.
   - `currency` is `null`: Vantage budgets carry no currency.
-  - `period` is `"<interval_count> <interval_unit>"` when there is a cadence, else `null`.
+  - `period` is `"<intervalCount> <intervalUnit>"` only when both are non-null, else `null`.
   - The `periods` read: a period whose `start_at` is not a valid day (`utcDay`) is dropped. An
     `end_at` that is absent or invalid is `null`, meaning no end.
   - `limit`, `startDate` and `endDate` come from the **current period**: one with
@@ -253,15 +257,19 @@ test file that captures tools, as `unleash/test/tools.test.ts` does. Test
   - on create, `unit` given without `type: "usage"`;
   - on create, no workspace (argument or `VANTAGE_WORKSPACE_TOKEN`);
   - on update, nothing to change besides `budgetToken`.
-- Produces `budgetBody(args): Record<string, unknown>`, using Vantage's snake_case names
-  (`start_at`, `end_at`, `amount` as a number, `period_cadence{starts_at, interval_count,
-  interval_unit}`, `cost_report_token`, `workspace_token` on create only). Absent arguments are
-  absent from the body.
+- Produces `budgetBody(args, workspaceToken?): Record<string, unknown>`, using Vantage's snake_case
+  names (`start_at`, `end_at`, `amount` as a number, `period_cadence{starts_at, interval_count,
+  interval_unit}`, `cost_report_token`). Absent arguments are absent from the body. On create,
+  the workspace is resolved once, `args.workspaceToken ?? VANTAGE_WORKSPACE_TOKEN`, and that value
+  is ALWAYS sent as `workspace_token`: it is the workspace the scope check approved.
 - Shared schema pieces:
   - `day`: matches `^\d{4}-\d{2}-\d{2}$` and round-trips, `utcDay(s) === s`. A bare
     `utcDay(s) !== null` accepts `2026-02-30`, which rolls over to March;
   - `amount`: > 0 and ≤ 1e12;
-  - `name`: 1–255 characters, trimmed, not blank.
+  - `name`: 1–255 characters, trimmed, not blank;
+  - `workspaceToken` and `costReportToken`: `TOKEN`;
+  - `unit`: 1–64 characters, trimmed, not blank;
+  - `periods`: 1–60 entries at the schema, on create and on update.
 - Tools:
   - `vantage_budget_create` takes `name`, `workspaceToken?`, `costReportToken?`, `type?`
     (`cost` | `usage`, default `cost`), `unit?`, `periods` (1–60 of `{startDate, endDate?,
@@ -278,7 +286,8 @@ test file that captures tools, as `unleash/test/tools.test.ts` does. Test
   - The 403 and 429 wording is from Global Constraints.
 
 - [ ] **Tests first:**
-  - Each write's method, path and exact JSON body.
+  - Each write's method, path and exact JSON body; a create with only `VANTAGE_WORKSPACE_TOKEN`
+    sends it as `workspace_token`.
   - A create and an update answered `{}` return `{ok: true, budget: null}` and do not throw.
   - A 500 whose body contains "403" is not read as the Write-scope error.
   - Review Focus 1, 3 and 4.
@@ -298,7 +307,8 @@ test file that captures tools, as `unleash/test/tools.test.ts` does. Test
 - [ ] `scripts/connector-tool-contract.test.ts`: run it first. Add a `vantage` entry to
   `ARG_OVERRIDES` for `workspaceToken` (the fixture omits optional keys, and without one the
   create would make no request and pass the HTTP assertions vacuously) and for `periods`, which
-  has date fields. Then assert the create made a request.
+  has date fields. No new assertion goes in the contract test; while running it, confirm the
+  create reached the stubbed fetch (`budget-writes.test.ts` pins the request itself).
 - [ ] `scripts/connector-boot.test.ts`: it reads `hitlRequired` itself, so no edit is expected.
   Confirm it passes.
 - [ ] `bun run audit:connector-consent`, then check by hand that each of the three writes is
@@ -313,8 +323,8 @@ test file that captures tools, as `unleash/test/tools.test.ts` does. Test
     `workspace:<workspaceToken>`.
   - `ROADMAP.md`: step 4.
   - The spec's step 4 row: the two owner rulings, dated.
-- [ ] `connectors/vantage/test/sandbox.test.ts`: the four new reads live, under the existing
-  `VANTAGE_API_TOKEN` gate. Live writes are gated the way `unleash` and `split` gate theirs: by a
+- [ ] `connectors/vantage/test/sandbox.test.ts`: add a `liveSandboxGate` block on
+  `VANTAGE_API_TOKEN` (there is none yet) for the four new reads. Live writes are gated the way `unleash` and `split` gate theirs: by a
   variable naming where the throwaway resource goes, `VANTAGE_SANDBOX_WORKSPACE`, through the same
   `live` helper. They create a budget in that workspace with the scope
   `workspace:<VANTAGE_SANDBOX_WORKSPACE>`, then update its name and delete it in `finally` with
