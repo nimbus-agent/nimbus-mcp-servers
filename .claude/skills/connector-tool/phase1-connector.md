@@ -20,7 +20,7 @@ are in [SKILL.md](./SKILL.md), not repeated here. Nothing in this phase edits th
   `registersWriteTool` accepts (`registerWriteTool,` or `register<Letters>WriteTool(`), in a static
   shape the gateway's `connector-write-registrations.ts` can follow: no default export, no `let`, no
   shadowed or computed registrar. The consent audit and the launcher both read every source file under
-  `src/`.
+  `src/`. The registrar's name inside a returned or unpacked object does not count.
 - `hitlRequired` in `nimbus.extension.json` matches the writes.
 - A write that must be refused for a cross-field rule (`line` only with `path`) or any input the tool
   is certain to reject passes `refuseBefore` in its registrar config. The registrar takes only a
