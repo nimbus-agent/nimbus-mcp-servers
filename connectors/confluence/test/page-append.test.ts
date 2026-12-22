@@ -103,6 +103,11 @@ describe("confluence_page_append", () => {
     expect(JSON.parse(second?.body ?? "null").body.storage.value).toBe("<p>a</p><p>b</p><p>c</p>");
   });
 
+  it("reports the version it sent when the success body is not JSON", async () => {
+    serve((req) => (req.method === "GET" ? pageJson("<p>a</p>", 3) : "OK"));
+    expect(await append()).toEqual({ ok: true, pageId: PAGE, version: 4 });
+  });
+
   it("throws after a second 409, having sent exactly one PUT per attempt", async () => {
     const stub = serve((req) =>
       req.method === "GET" ? pageJson("<p>a</p>", 3) : { status: 409, body: "stale" },

@@ -300,3 +300,13 @@ describe("circleci credentialed requests go through guardedFetch", () => {
     expect(stub.calls).toHaveLength(1);
   });
 });
+
+describe("circleci job reads of an unexpected reply", () => {
+  it("job_get refuses a reply that is not a job object", async () => {
+    for (const reply of ["[]", "null", "7"]) {
+      await expect(
+        request("circleci_job_get", { projectSlug: "gh/acme/api", jobNumber: 1 }, reply),
+      ).rejects.toThrow("CircleCI returned no job");
+    }
+  });
+});

@@ -326,3 +326,27 @@ describe("split read tools", () => {
     expect(stub.calls.map((c) => c.url)).toEqual([`${API}/workspaces`]);
   });
 });
+
+describe("split replies holding entries that are not objects", () => {
+  it("definition returns a rule that is not an object, or has no condition, as it came", async () => {
+    serve(JSON.stringify({ name: "s", rules: ["legacy-rule", { buckets: [] }] }));
+    await configured(async () => {
+      const out = (await tools.callJson("split_definition_get", {
+        workspaceId: WS,
+        splitName: "s",
+        environment: "Production",
+      })) as { rules: unknown };
+      expect(out.rules).toEqual(["legacy-rule", { buckets: [] }]);
+    });
+  });
+
+  it("search skips them", async () => {
+    serve(JSON.stringify({ objects: [null, "checkout", { name: "checkout" }], totalCount: 3 }));
+    await configured(async () => {
+      expect(await tools.callJson("split_search", { workspaceId: WS, query: "checkout" })).toEqual({
+        matches: [{ name: "checkout" }],
+        scanned: 3,
+      });
+    });
+  });
+});

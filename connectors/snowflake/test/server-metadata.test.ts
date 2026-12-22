@@ -173,3 +173,23 @@ describe("snowflake_object_metadata_get", () => {
     expect(stub.calls.some((c) => new URL(c.url).host === "evil.example")).toBe(false);
   });
 });
+
+describe("snowflake_object_metadata_get with cells that are not text", () => {
+  it("sorts tags of one name by their value written as text, and returns each value unchanged", async () => {
+    const tag = (value: unknown): unknown[] => ["GOV", "TAGS", "PII", value];
+    serve((req) =>
+      req.body?.includes("SHOW")
+        ? SHOW("ORDERS", "")
+        : JSON.stringify({
+            resultSetMetaData: {
+              rowType: ["TAG_DATABASE", "TAG_SCHEMA", "TAG_NAME", "TAG_VALUE"].map((name) => ({
+                name,
+              })),
+            },
+            data: [tag(true), tag({ level: 2 }), tag(10), tag(null)],
+          }),
+    );
+    const out = (await call({ object: "SALES.PUBLIC.ORDERS" })) as { tags: { value: unknown }[] };
+    expect(out.tags.map((t) => t.value)).toEqual([{ level: 2 }, 10, null, true]);
+  });
+});

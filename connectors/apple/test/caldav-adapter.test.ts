@@ -272,3 +272,31 @@ describe("createAppleCalDavClient confinement with a calendar url that has no tr
     expect(deleted).toEqual(["https://p01.icloud.test/cal/home/e1.ics"]);
   });
 });
+
+describe("createAppleCalDavClient with a calendar whose url cannot be parsed", () => {
+  it("skips it and still confines hrefs to the calendars that have one", async () => {
+    const home = "https://p01.icloud.test/cal/home/";
+    let asked = 0;
+    const dav: DavClientLike = {
+      login: async () => undefined,
+      fetchCalendars: async () =>
+        [
+          { url: "not a url", displayName: "Broken" },
+          { url: home, displayName: "Home" },
+        ] as never,
+      fetchCalendarObjects: async () => {
+        asked += 1;
+        return [];
+      },
+      createCalendarObject: async () => undefined,
+      deleteCalendarObject: async () => undefined,
+    };
+    const client = createAppleCalDavClient("me@icloud.test", "pw", () => dav);
+    await expect(client.getEvent(`${home}e1.ics`)).rejects.toThrow("event not found");
+    expect(asked).toBe(1);
+    await expect(client.getEvent("https://p01.icloud.test/cal/other/e1.ics")).rejects.toThrow(
+      "href is not in one of your calendars",
+    );
+    expect(asked).toBe(1);
+  });
+});

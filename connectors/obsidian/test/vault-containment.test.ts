@@ -377,3 +377,10 @@ describe("vault discovery does not follow links under a configured root", () => 
     expect(await discovered(configureVaults(root))).toEqual(["team:plan.md"]);
   });
 });
+
+describe("obsidian vault discovery of a root that is not there", () => {
+  it("finds no vault and no note under a configured path that does not exist", async () => {
+    const configured = configureVaults(join(tmpdir(), "obsidian-never-created", "vault"));
+    expect((await configured.callJson("obsidian_list", {})) as unknown[]).toEqual([]);
+  });
+});

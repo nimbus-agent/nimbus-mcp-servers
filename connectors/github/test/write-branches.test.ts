@@ -373,3 +373,40 @@ describe("github branch create / ref get (gateway mode)", () => {
     });
   });
 });
+
+describe("github tag create and commit push (gateway mode)", () => {
+  let tools: CapturedTools;
+  beforeEach(() => {
+    setConnectorMode("gateway");
+    tools = captureTools(registerGithubTools);
+  });
+
+  it("creates a lightweight tag at the given sha", async () => {
+    const stub = serve(`{"ref":"refs/tags/v1"}`);
+    await withEnv({ GITHUB_PAT: "ghp_test" }, () =>
+      tools.call("github_tag_create", { owner: "acme", repo: "api", tag: "v1", sha: SHA2 }),
+    );
+    expect(`${stub.only.method} ${stub.only.url}`).toBe(`POST ${API}/repos/acme/api/git/refs`);
+    expect(JSON.parse(stub.only.body ?? "null")).toEqual({ ref: "refs/tags/v1", sha: SHA2 });
+  });
+
+  it("answers commit push as not implemented, without any request", async () => {
+    const stub = serve("{}");
+    const out = await tools.callJson("github_commit_push", { owner: "acme", repo: "api" });
+    expect(out).toMatchObject({ code: "NOT_IMPLEMENTED" });
+    expect(stub.calls).toEqual([]);
+  });
+});
+
+describe("github branch delete refused upstream (gateway mode)", () => {
+  it("quotes the status and body", async () => {
+    setConnectorMode("gateway");
+    const tools = captureTools(registerGithubTools);
+    serve({ status: 422, body: "Reference does not exist" });
+    await expect(
+      withEnv({ GITHUB_PAT: "ghp_test" }, () =>
+        tools.call("github_branch_delete", { owner: "acme", repo: "api", branch: "gone" }),
+      ),
+    ).rejects.toThrow("GitHub 422: Reference does not exist");
+  });
+});

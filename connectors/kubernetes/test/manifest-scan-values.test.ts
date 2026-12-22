@@ -362,3 +362,24 @@ describe("scanNamespacedManifest: linear time", () => {
     expect(performance.now() - started).toBeLessThan(1000);
   });
 });
+
+describe("scanNamespacedManifest: quoted keys and plain list items", () => {
+  const head = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: c\n";
+
+  it("reads past an escaped quote inside a quoted key, of either style", () => {
+    expect(scan(`${head}data:\n  "a\\"b": x\n  'c''d': y\n`)).toHaveLength(1);
+  });
+
+  it("accepts a list item that is a plain scalar", () => {
+    expect(scan(`${head}data:\n  list:\n  - one\n  - two\n`)).toHaveLength(1);
+  });
+});
+
+describe("scanNamespacedManifest: a metadata line with no key", () => {
+  it("refuses it", () => {
+    refused(
+      doc("apiVersion: v1", "kind: ConfigMap", "metadata:", "  name: c", "  bare"),
+      /a line under metadata must be/,
+    );
+  });
+});

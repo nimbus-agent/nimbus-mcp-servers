@@ -388,3 +388,13 @@ describe("the __nimbus_sync tool", () => {
     expect(ok({ cursor: null, depth: "full", historyFloorMs: "0" })).toBe(false);
   });
 });
+
+describe("a Retry-After date that names no real time", () => {
+  test("is treated as unusable", async () => {
+    const r = await respond(
+      null,
+      fakeReadwise({ override: status(429, { "Retry-After": "Mon, 99 Foo 2026 99:99:99 GMT" }) }),
+    );
+    expect(r).toStrictEqual({ status: "rate_limited" });
+  });
+});

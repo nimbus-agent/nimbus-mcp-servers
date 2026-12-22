@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import {
   approvedStandaloneWrite,
   type CapturedTools,
@@ -257,5 +257,31 @@ describe("sonarqube_issue_transition (standalone mode)", () => {
     );
     expect(s?.prompts).toEqual([]);
     expect(stub.calls).toEqual([]);
+  });
+});
+
+describe("sonarqube error replies that cannot be read", () => {
+  it("still reports the status when the error body fails while being read", async () => {
+    setConnectorMode("gateway");
+    const tools = captureTools(registerSonarqubeTools);
+    const broken = new ReadableStream({
+      start(controller) {
+        controller.error(new Error("connection cut"));
+      },
+    });
+    const fetchStub = spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(broken, { status: 500 }),
+    );
+    try {
+      await cloud(async () => {
+        const e = await errorOf(
+          tools.call("sonarqube_issue_transition", { issueKey: "AX1", transition: "accept" }),
+        );
+        expect(e.message).toContain("500");
+        expect(e.message).not.toContain("connection cut");
+      });
+    } finally {
+      fetchStub.mockRestore();
+    }
   });
 });
