@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.33.0...connectors-v0.34.0) (2026-12-22)
+
+
+### Features
+
+* **datadog:** Cloud Cost reads and budget writes ([#179](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/179)) ([2e6b087](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/2e6b0879cef77b6ce3a53153f777d8738f431945))
+
 ## [0.33.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.32.0...connectors-v0.33.0) (2026-12-22)
 
 
