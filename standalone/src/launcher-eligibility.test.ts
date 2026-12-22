@@ -199,6 +199,41 @@ describe("eligibility reads both entrypoint files", () => {
   });
 });
 
+describe("eligibility reads every source file of a connector", () => {
+  function fixture(files: Record<string, string>): string {
+    const root = mkdtempSync(join(tmpdir(), "elig-nested-"));
+    mkdirSync(join(root, "c", "src", "tools"), { recursive: true });
+    writeFileSync(
+      join(root, "c", "nimbus.extension.json"),
+      JSON.stringify({ hitlRequired: ["write"] }),
+    );
+    for (const [name, content] of Object.entries(files)) {
+      writeFileSync(join(root, "c", "src", name), content);
+    }
+    return root;
+  }
+
+  test("a write registered in a module below src/ is found, and losing it refuses again", () => {
+    const entry = "registerTools(server);\n";
+    const gated = fixture({
+      "server.ts": entry,
+      "tools/writes.ts": 'registerWriteTool("x_delete", cfg, "d", s, h);\n',
+    });
+    const ungated = fixture({
+      "server.ts": entry,
+      "tools/writes.ts": 'reg("x_delete", handler);\n',
+      "tools/writes.test.ts": 'registerWriteTool("x_delete", cfg, "d", s, h);\n',
+    });
+    try {
+      expect(standaloneEligibility("c", gated)).toEqual({ eligible: true, reason: "hardened" });
+      expect(standaloneEligibility("c", ungated).eligible).toBe(false);
+    } finally {
+      rmSync(gated, { recursive: true, force: true });
+      rmSync(ungated, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("discord posts as the bot, behind the consent kit", () => {
   test("discord is hardened: its one write goes through the write registrar", () => {
     // It was eligible with "no-writes" while it exposed only reads. discord_message_post is a

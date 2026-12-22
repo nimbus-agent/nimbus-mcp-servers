@@ -35,25 +35,32 @@ export interface ToolNamesDrift {
 }
 
 /**
- * The module holding a connector's `*_TOOL_NAMES`: `src/tools.ts` when it has
+ * The module to import for a connector's registrar: `src/tools.ts` when it has
  * one, otherwise an `import.meta.main`-guarded `src/server.ts`. An unguarded
  * entry point is skipped — importing it would open a stdio transport.
  */
-function namesFile(root: string, id: string): string | undefined {
-  for (const file of ["tools.ts", "server.ts"]) {
-    const path = join(root, "connectors", id, "src", file);
-    if (!existsSync(path)) {
-      continue;
-    }
-    const src = readFileSync(path, "utf8");
-    if (file === "server.ts" && !src.includes("import.meta.main")) {
-      return undefined;
-    }
-    if (src.includes("_TOOL_NAMES")) {
-      return path;
-    }
+function registrarModule(src: string): string | undefined {
+  const tools = join(src, "tools.ts");
+  if (existsSync(tools)) {
+    return tools;
   }
-  return undefined;
+  const server = join(src, "server.ts");
+  return existsSync(server) && readFileSync(server, "utf8").includes("import.meta.main")
+    ? server
+    : undefined;
+}
+
+/**
+ * The file that writes out the `*_TOOL_NAMES` list: the registrar's own module, or any other module
+ * under `src/` that it re-exports the list from.
+ */
+function namesFile(src: string, registrar: string): string | undefined {
+  const others = readdirSync(src, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
+    .map((file) => join(src, file));
+  return [registrar, ...others].find(
+    (file) => declaration(readFileSync(file, "utf8")) !== undefined,
+  );
 }
 
 function declaration(
@@ -75,9 +82,10 @@ function render(constant: string, names: readonly string[]): string {
   return `export const ${constant} = [\n${entries}] as const;`;
 }
 
-/** A connector whose names module declares a literal `*_TOOL_NAMES` list. */
+/** A connector that declares a literal `*_TOOL_NAMES` list. */
 interface DeclaredNames {
   readonly connector: string;
+  readonly module: string;
   readonly file: string;
   readonly declared: readonly string[];
 }
@@ -89,13 +97,18 @@ function declaredConnectors(root: string): DeclaredNames[] {
     if (!entry.isDirectory()) {
       continue;
     }
-    const file = namesFile(root, entry.name);
+    const src = join(root, "connectors", entry.name, "src");
+    const module = registrarModule(src);
+    if (module === undefined) {
+      continue;
+    }
+    const file = namesFile(src, module);
     if (file === undefined) {
       continue;
     }
     const decl = declaration(readFileSync(file, "utf8"));
     if (decl !== undefined) {
-      out.push({ connector: entry.name, file, declared: decl.names });
+      out.push({ connector: entry.name, module, file, declared: decl.names });
     }
   }
   return out;
@@ -121,7 +134,7 @@ export async function findToolNamesDrift(root: string = ROOT): Promise<ToolNames
     const loads = await Promise.allSettled(
       declaredConnectors(root).map(async (c) => ({
         ...c,
-        mod: (await import(c.file)) as Record<string, unknown>,
+        mod: (await import(c.module)) as Record<string, unknown>,
       })),
     );
     for (const load of loads) {

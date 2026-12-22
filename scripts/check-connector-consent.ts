@@ -2,8 +2,7 @@
 import { type Dirent, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 // The launcher's own line scan, not a twin of it, so the two cannot disagree about what a
-// registration line looks like. Which FILES they scan still differs: this audit reads every source
-// file of a connector, the launcher only its server.ts and tools.ts.
+// registration line looks like. Both read every non-test source file of a connector.
 import { PREPARE_TOOL_IDS } from "../shared/prepare-tool-ids.ts";
 import { registersWriteTool } from "../standalone/src/launcher.ts";
 

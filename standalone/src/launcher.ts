@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -80,6 +80,24 @@ export type Eligibility =
   | { readonly eligible: false; readonly reason: string };
 
 /**
+ * Every source file of a connector, joined. A write tool may be registered in `server.ts`, in
+ * `tools.ts` or in any module below `src/`, so reading fewer files would refuse a connector that IS
+ * hardened. Test files are left out: a registration there gates nothing that ships. A source folder
+ * that cannot be read yields nothing, which refuses.
+ */
+function connectorSource(dir: string): string {
+  const src = join(dir, "src");
+  try {
+    return readdirSync(src, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
+      .map((file) => readFileSync(join(src, file), "utf8"))
+      .join("\n");
+  } catch {
+    return "";
+  }
+}
+
+/**
  * Whether a connector may run STANDALONE.
  *
  * Derived, never curated. A connector qualifies when it declares no mutating capability at all, or
@@ -122,19 +140,7 @@ export function standaloneEligibility(
   }
   if (!declaresWrite) return { eligible: true, reason: "no-writes" };
 
-  // BOTH entrypoint files. 16 connectors register their tools in `src/tools.ts` rather than
-  // `src/server.ts` — apple, fastmail, imap, protonmail and the CLI-backed cloud ones among them —
-  // so reading only server.ts would refuse a connector that IS hardened, in tools.ts.
-  let src = "";
-  for (const f of ["server.ts", "tools.ts"]) {
-    try {
-      src += readFileSync(join(dir, "src", f), "utf8");
-    } catch {
-      /* a connector need not have both; an unreadable pair falls through to the refusal below */
-    }
-  }
-
-  if (registersWriteTool(src)) {
+  if (registersWriteTool(connectorSource(dir))) {
     return { eligible: true, reason: "hardened" };
   }
 

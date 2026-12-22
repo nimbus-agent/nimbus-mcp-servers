@@ -77,7 +77,7 @@ function scopeEnvOf(id: string): string {
 /** Whether any of a connector's source files registers a write tool — the consent audit's scan. */
 function registersWrites(id: string): boolean {
   const src = join(ROOT, "connectors", id, "src");
-  return readdirSync(src)
+  return readdirSync(src, { recursive: true, encoding: "utf8" })
     .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
     .some((f) => registersWriteTool(readFileSync(join(src, f), "utf8")));
 }
