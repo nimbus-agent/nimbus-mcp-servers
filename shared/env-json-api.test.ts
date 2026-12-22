@@ -4,6 +4,7 @@ import {
   createJsonGetter,
   DEFAULT_SNIPPET_MAX,
   envAuthHeaders,
+  jsonApiStatus,
   optionalBaseUrl,
   optionalEnv,
   requiredBaseUrl,
@@ -399,5 +400,26 @@ describe("createJsonGetter redirects", () => {
       headers: envAuthHeaders({ env: ENV }),
     });
     expect(await get("/x")).toEqual([]);
+  });
+});
+
+describe("jsonApiStatus", () => {
+  it("reads the status of a getter's error and of a sender's", () => {
+    expect(jsonApiStatus("Stripe", new Error("Stripe 404: not found"))).toBe(404);
+    expect(jsonApiStatus("Stripe", new Error("Stripe PATCH /v1/x 403: denied"))).toBe(403);
+  });
+
+  it("does not read a status that a reply body merely quotes", () => {
+    expect(jsonApiStatus("Stripe", new Error("Stripe 500: upstream said 404: no"))).toBe(500);
+    expect(jsonApiStatus("Stripe", new Error("request failed: Stripe 404: no"))).toBeUndefined();
+  });
+
+  it("answers undefined for another API's error, a redirect refusal and a non-Error", () => {
+    expect(jsonApiStatus("Stripe", new Error("StripeX 404: no"))).toBeUndefined();
+    expect(jsonApiStatus("Stripe", new Error("Other 404: no"))).toBeUndefined();
+    expect(
+      jsonApiStatus("Stripe", new Error("Stripe: the server answered with a redirect (302)")),
+    ).toBeUndefined();
+    expect(jsonApiStatus("Stripe", "Stripe 404: a string")).toBeUndefined();
   });
 });

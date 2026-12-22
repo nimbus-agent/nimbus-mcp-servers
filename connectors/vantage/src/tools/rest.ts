@@ -5,6 +5,7 @@ import {
   createJsonSender,
   envAuthHeaders,
   type JsonFetch,
+  jsonApiStatus,
 } from "../../../../shared/env-json-api.ts";
 
 /**
@@ -18,15 +19,9 @@ import {
 const API_BASE = "https://api.vantage.sh/v2";
 const COSTS_PATH = "/v2/costs";
 
-/**
- * The HTTP status of an error the shared getter or sender threw (`Vantage <status>: …` or
- * `Vantage <METHOD> <path> <status>: …`), read from the anchored prefix only, so a body that
- * merely quotes a status is never mistaken for one. Undefined for any other error.
- */
+/** The HTTP status of a Vantage request's error, as {@link jsonApiStatus} reads it. */
 export function vantageStatus(err: unknown): number | undefined {
-  if (!(err instanceof Error)) return undefined;
-  const m = /^Vantage (?:[A-Z]+ \S+ )?(\d{3}):/.exec(err.message);
-  return m === null ? undefined : Number(m[1]);
+  return jsonApiStatus("Vantage", err);
 }
 
 /** `fn`'s result, with a 404 rethrown as `missing` (the message names what was asked for). */
