@@ -146,3 +146,10 @@ export function withQuery(path: string, params: URLSearchParams): string {
   const query = params.toString();
   return query === "" ? path : `${path}?${query}`;
 }
+
+/** An epoch-millisecond number as an ISO timestamp, or null when it is not a real instant. */
+export function isoOrNull(value: unknown): string | null {
+  if (typeof value !== "number") return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}

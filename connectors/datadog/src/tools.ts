@@ -7,8 +7,10 @@ import {
   mcpJsonResult as jsonResult,
 } from "../../../shared/mcp-tool-kit.ts";
 import { datadogClient } from "./client.ts";
+import { registerAnomalyTools } from "./tools/anomalies.ts";
 import { registerCostTools } from "./tools/costs.ts";
 import { registerMetadataTools } from "./tools/metadata.ts";
+import { registerRecommendationTools } from "./tools/recommendations.ts";
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
 export const DATADOG_TOOL_NAMES = [
@@ -17,6 +19,9 @@ export const DATADOG_TOOL_NAMES = [
   "datadog_cost_list",
   "datadog_cost_metric_list",
   "datadog_cost_tag_key_list",
+  "datadog_cost_anomaly_list",
+  "datadog_cost_anomaly_get",
+  "datadog_cost_recommendation_list",
 ] as const;
 
 /** The server the tools register on: the consent kit's shape plus the read registrar's. */
@@ -54,4 +59,6 @@ export function registerDatadogToolsWith(server: DatadogServer, deps: DatadogDep
 
   registerCostTools(reg, client, now);
   registerMetadataTools(reg, client, now);
+  registerAnomalyTools(reg, client);
+  registerRecommendationTools(reg, client);
 }
