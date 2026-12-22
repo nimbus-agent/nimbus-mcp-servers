@@ -225,6 +225,9 @@ const ARG_OVERRIDES = new Map<string, Record<string, unknown>>([
       periods: [{ startDate: "2027-01-01", endDate: "2027-01-31", amount: 1 }],
     },
   ],
+  // CloudZero's budget months are `YYYY-MM` inside a list of objects, which no generic value fills;
+  // the seed also gives a budget update something to change.
+  ["cloudzero", { monthlyLimits: [{ month: "2027-01", amount: 1 }] }],
   // Discord channel ids are snowflakes (17-20 digits).
   ["discord", { channelId: "123456789012345678" }],
   // LaunchDarkly rollout weights are a list of objects that must total exactly 100 percent.
