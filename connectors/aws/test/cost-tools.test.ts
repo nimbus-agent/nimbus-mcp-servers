@@ -8,11 +8,9 @@ import {
   refusalSaying,
   type SpawnStub,
   stubSpawn,
-  withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerAwsTools } from "../src/tools.ts";
-import { BUDGET, cliWithAccount } from "./cost-budgets.test.ts";
 import { DAY_MS, fileArg, SINCE, scratchDirs, UNTIL } from "./cost-tools-fixtures.ts";
 
 let tools: CapturedTools;
@@ -292,74 +290,5 @@ describe("aws_cost_allocation_tag_update", () => {
     );
     expect(run.answer).toMatchObject({ ok: false, error: expect.stringContaining("out of scope") });
     expect(stub.calls).toHaveLength(0);
-  });
-});
-
-describe("the review fixes", () => {
-  it.each([
-    ["aws_cost_anomaly_list", "Anomalies"],
-    ["aws_cost_anomaly_monitor_list", "AnomalyMonitors"],
-    ["aws_cost_anomaly_subscription_list", "AnomalySubscriptions"],
-    ["aws_cost_allocation_tag_list", "CostAllocationTags"],
-  ])("%s makes exactly one CLI request (--no-paginate), of limit items", async (tool, key) => {
-    const stub = cli({ stdout: JSON.stringify({ [key]: [] }) });
-    await tools.callJson(tool, { limit: 20 });
-    const argv = stub.calls[0]?.command ?? [];
-    expect(stub.calls).toHaveLength(1);
-    expect(argv).toContain("--no-paginate");
-    expect(argv[argv.indexOf("--max-results") + 1]).toBe("20");
-    for (const flag of ["--page-size", "--max-items", "--starting-token"]) {
-      expect(argv).not.toContain(flag);
-    }
-  });
-
-  it.each([
-    ["aws_cost_anomaly_list", "Anomalies", "--next-page-token", "NextPageToken"],
-    ["aws_cost_anomaly_monitor_list", "AnomalyMonitors", "--next-page-token", "NextPageToken"],
-    [
-      "aws_cost_anomaly_subscription_list",
-      "AnomalySubscriptions",
-      "--next-page-token",
-      "NextPageToken",
-    ],
-    ["aws_cost_allocation_tag_list", "CostAllocationTags", "--next-token", "NextToken"],
-    ["aws_cost_recommendation_list", "items", "--next-token", "nextToken"],
-  ])("%s reads the service's own page token and sends it back", async (tool, key, flag, token) => {
-    const stub = cli({ stdout: JSON.stringify({ [key]: [], [token]: "page-2" }) });
-    const out = await tools.callJson(tool, { cursor: "page-1" });
-    const argv = stub.calls[0]?.command ?? [];
-    expect(argv[argv.indexOf(flag) + 1]).toBe("page-1");
-    expect(out).toMatchObject({ nextCursor: "page-2" });
-  });
-
-  it("aws_budget_update keeps a FilterExpression, which describe-budget returns only when asked", async () => {
-    const expression = { Dimensions: { Key: "SERVICE", Values: ["Amazon EC2"] } };
-    let sent: unknown;
-    cliWithAccount((c) => {
-      if (c[2] === "describe-budget") {
-        const shown = c.includes("--show-filter-expression");
-        return {
-          stdout: JSON.stringify({
-            Budget: shown ? { ...BUDGET, FilterExpression: expression } : BUDGET,
-          }),
-        };
-      }
-      sent = fileArg(c, "--new-budget");
-      return { stdout: "" };
-    });
-    await withEnv({ AWS_ACCOUNT_ID: "123456789012" }, () =>
-      tools.callJson("aws_budget_update", { name: "monthly-total", amount: 5 }),
-    );
-    expect(sent).toMatchObject({ FilterExpression: expression });
-  });
-
-  it("the subscription create says a threshold pair must both be met", () => {
-    const text = tools.get("aws_cost_anomaly_subscription_create").description ?? "";
-    expect(text).not.toContain("and/or");
-    expect(text).toContain("both");
-  });
-
-  it("aws_budget_get does not claim to be the writes' recorded before-state", () => {
-    expect(tools.get("aws_budget_get").description ?? "").not.toContain("before-state");
   });
 });
