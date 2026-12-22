@@ -1,6 +1,14 @@
 import { type Budget, cliDay, finiteNumber, textOrNull } from "../../../shared/cost-kit.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
-import { at, type DatadogClient, orNotFound, requiredObject, withQuery } from "./client.ts";
+import {
+  at,
+  type DatadogClient,
+  datadogStatus,
+  orNotFound,
+  requiredList,
+  requiredObject,
+  withQuery,
+} from "./client.ts";
 
 export const BUDGET_PATH = "/api/v2/cost/budget";
 
@@ -8,7 +16,8 @@ export interface DatadogBudgetEntry {
   /** `YYYY-MM`. */
   readonly month: string;
   readonly amount: number | null;
-  readonly tags: Readonly<Record<string, string>>;
+  /** Null when Datadog sent tags that could not be read. */
+  readonly tags: Readonly<Record<string, string>> | null;
   readonly actual: number | null;
   readonly forecast: number | null;
 }
@@ -59,7 +68,7 @@ function budgetEntry(raw: unknown): DatadogBudgetEntry | null {
   return {
     month,
     amount: finiteNumber(at(raw, ["amount"])),
-    tags: entryTags(raw) ?? {},
+    tags: entryTags(raw),
     actual: finiteNumber(at(raw, ["costs", "actual"])),
     forecast: finiteNumber(at(raw, ["costs", "forecast"])),
   };
@@ -141,6 +150,27 @@ function pick(source: unknown, keys: readonly string[]): Record<string, unknown>
   return Object.fromEntries(keys.filter((k) => from[k] !== undefined).map((k) => [k, from[k]]));
 }
 
+const ENTRY_KEYS = ["month", "amount", "tag_filters"];
+
+/**
+ * The entries of the budget's custom forecast, which a delete takes with it: null when it has none.
+ * A failed read is recorded as one, and does not lose the record of the budget beside it.
+ */
+export async function forecastPreState(client: DatadogClient, id: string): Promise<unknown> {
+  try {
+    const root = await client.get(`${BUDGET_PATH}/${encodeURIComponent(id)}/custom-forecast`);
+    const entries = requiredList(
+      root,
+      ["data", "attributes", "entries"],
+      `${BUDGET_PATH}/{budgetId}/custom-forecast`,
+    );
+    return entries.map((e) => pick(e, ENTRY_KEYS));
+  } catch (err) {
+    if (datadogStatus(err) === 404) return null;
+    return { captureFailed: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 /** What a restore of the budget needs, as Datadog wrote it: no person, organization or spend. */
 export function budgetPreState(raw: Record<string, unknown>): Record<string, unknown> {
   const attributes = asRecord(raw["attributes"]) ?? {};
@@ -155,8 +185,6 @@ export function budgetPreState(raw: Record<string, unknown>): Record<string, unk
       "end_month",
       "total_amount",
     ]),
-    ...(Array.isArray(entries)
-      ? { entries: entries.map((e) => pick(e, ["month", "amount", "tag_filters"])) }
-      : {}),
+    ...(Array.isArray(entries) ? { entries: entries.map((e) => pick(e, ENTRY_KEYS)) } : {}),
   };
 }

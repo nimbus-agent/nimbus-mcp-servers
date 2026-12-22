@@ -36,19 +36,25 @@ function epochMs(time: number): number {
   return time >= 1e11 ? time : time * 1000;
 }
 
+const NOT_DAILY =
+  "Datadog's cost points are not one per UTC day: they may be longer totals, or days without cost may be missing; ask for one day at a time";
+
 /**
- * The UTC day of each point. Datadog may answer with a larger interval than the day asked for, and
+ * The start of each point's UTC day, in epoch milliseconds. Datadog may answer with a larger interval than the day asked for, and
  * a week's cost under one date would be a wrong number, so anything but daily points is an error.
  */
-function pointDays(times: readonly unknown[], startMs: number, endMs: number): string[] {
+function pointDays(times: readonly unknown[], startMs: number, endMs: number): number[] {
   const days: number[] = [];
   for (const time of times) {
     const ms = typeof time === "number" && Number.isInteger(time) ? epochMs(time) : Number.NaN;
     const previous = days.at(-1);
     if (!Number.isInteger(ms / DAY_MS) || (previous !== undefined && ms <= previous)) {
-      throw new Error("Datadog's cost points are not one per UTC day");
+      throw new Error(NOT_DAILY);
     }
     days.push(ms);
+  }
+  if ((days[0] ?? startMs) < Math.floor(startMs / DAY_MS) * DAY_MS) {
+    throw new Error("Datadog answered with a cost point before the window, maybe a longer total");
   }
   const windowDays = Math.ceil(endMs / DAY_MS) - Math.floor(startMs / DAY_MS);
   if (days.length === 1 && windowDays > 1) {
@@ -57,17 +63,15 @@ function pointDays(times: readonly unknown[], startMs: number, endMs: number): s
     );
   }
   const gaps = days.slice(1).map((ms, i) => ms - (days[i] ?? 0));
-  if (gaps.length > 0 && Math.min(...gaps) !== DAY_MS) {
-    throw new Error("Datadog's cost points are not one per UTC day");
-  }
-  return days.map(cliDay);
+  if (gaps.length > 0 && Math.min(...gaps) !== DAY_MS) throw new Error(NOT_DAILY);
+  return days;
 }
 
-/** The series' value for each `groupBy` key, from its `key:value` tags. */
+/** The series' value for each `groupBy` key, from its `key:value` tags, whatever the key's case. */
 function groupsOf(series: unknown, groupBy: readonly string[]): CostGroup[] {
   const tags = strings(at(series, ["group_tags"]));
   return groupBy.map((key) => {
-    const tag = tags.find((t) => t.startsWith(`${key}:`));
+    const tag = tags.find((t) => t.toLowerCase().startsWith(`${key.toLowerCase()}:`));
     return { name: `tag:${key}`, value: tag === undefined ? null : tag.slice(key.length + 1) };
   });
 }
@@ -100,7 +104,9 @@ export function costRows(root: unknown, options: CostRowOptions): CostRows {
     const unit = unitOf(entry);
     const rows: CostRow[] = [];
     let total = 0;
-    days.forEach((date, j) => {
+    days.forEach((day, j) => {
+      // Datadog may count the window's end in; that day was not asked for.
+      if (day >= options.endMs) return;
       const point: unknown = points[j];
       if (point === null) return;
       const amount = finiteNumber(point);
@@ -110,7 +116,7 @@ export function costRows(root: unknown, options: CostRowOptions): CostRows {
       }
       total += amount;
       rows.push({
-        date,
+        date: cliDay(day),
         amount,
         currency: null,
         groups: named,

@@ -79,7 +79,7 @@ export const metricArg = z
   );
 
 /** The status of an error the getter or sender threw, read from the anchored prefix only. */
-function datadogStatus(err: unknown): number | undefined {
+export function datadogStatus(err: unknown): number | undefined {
   if (!(err instanceof Error)) return undefined;
   const m = /^Datadog (?:[A-Z]+ \S+ )?(\d{3}):/.exec(err.message);
   return m?.[1] === undefined ? undefined : Number(m[1]);

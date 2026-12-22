@@ -5,7 +5,7 @@ import { type DatadogClient, idArg, mapList, requiredList } from "../client.ts";
 import type { ReadRegistrar } from "./registrars.ts";
 
 const BUDGET_SHAPE =
-  "the shared budget `{ name, type, period, limit, unit, currency, actualSpend, forecastedSpend, startDate, endDate }` plus Datadog's `id`, `metricsQuery` (the cost it covers), `startMonth`, `endMonth`, `totalAmount` (over all its months), `entries` (`{ month: \"YYYY-MM\", amount, tags, actual, forecast }`, one per month and tag combination), `entriesSkipped` (entries whose month could not be read) and `costError` (why Datadog could not read the spend). `limit` is this UTC month's budget; `currency` is null, since Datadog names a unit and not a currency";
+  "the shared budget `{ name, type, period, limit, unit, currency, actualSpend, forecastedSpend, startDate, endDate }` plus Datadog's `id`, `metricsQuery` (the cost it covers), `startMonth`, `endMonth`, `totalAmount` (over all its months), `entries` (`{ month: \"YYYY-MM\", amount, tags, actual, forecast }`, one per month and tag combination; `tags` is null when they could not be read), `entriesSkipped` (entries whose month could not be read) and `costError` (why the spend could not be read). `limit` is this UTC month's budget; `currency` is null, since Datadog names a unit and not a currency";
 
 export function registerBudgetReads(
   reg: ReadRegistrar,
@@ -49,10 +49,16 @@ export function registerBudgetReads(
         start: String(Date.UTC(y, m, 1)),
         end: String(Date.UTC(y, m + 1, 1)),
       });
-      const withCosts = await readBudget(client, p.budgetId, params);
-      const answer = datadogBudget(withCosts.raw, withCosts.meta, nowMs);
-      if (answer === null) throw unreadable;
-      return jsonResult(answer);
+      try {
+        const withCosts = await readBudget(client, p.budgetId, params);
+        const answer = datadogBudget(withCosts.raw, withCosts.meta, nowMs);
+        if (answer === null) throw unreadable;
+        return jsonResult(answer);
+      } catch (err) {
+        // The budget itself is already read; only its spend is missing.
+        const costError = err instanceof Error ? err.message : String(err);
+        return jsonResult({ ...budget, costError });
+      }
     },
   );
 }

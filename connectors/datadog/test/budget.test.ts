@@ -119,6 +119,13 @@ describe("datadogBudget", () => {
     });
   });
 
+  it("says null for an entry's tags it cannot read, not that it has none", () => {
+    const raw = budgetWith({
+      entries: [{ month: 202612, amount: 1, tag_filters: [{ tag_key: "a" }] }],
+    });
+    expect(datadogBudget(raw, undefined, NOW)?.entries[0]?.tags).toBeNull();
+  });
+
   it("is null without an id or a name", () => {
     expect(datadogBudget({ ...BUDGET, id: undefined }, undefined, NOW)).toBeNull();
     expect(datadogBudget(budgetWith({ name: "" }), undefined, NOW)).toBeNull();
@@ -187,6 +194,16 @@ describe("datadog_budget_get", () => {
   it("passes on why Datadog could not read the spend", async () => {
     serve(wrap(BUDGET), wrap(BUDGET, { error: "No cost data yet." }));
     expect(await get()).toMatchObject({ costError: "No cost data yet.", actualSpend: null });
+  });
+
+  it("still answers with the budget when its spend cannot be read", async () => {
+    serve(wrap(BUDGET), { status: 400, body: "bad window" });
+    expect(await get()).toMatchObject({
+      id: "b_1",
+      limit: 700,
+      actualSpend: null,
+      costError: expect.stringContaining("Datadog 400"),
+    });
   });
 
   it("names an unknown budget", async () => {

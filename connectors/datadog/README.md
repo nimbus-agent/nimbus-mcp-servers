@@ -28,7 +28,7 @@ nimbus ask "Which services drove our cloud bill last week?"
 ```
 
 The gateway injects the credentials as environment variables at spawn time; the connector itself
-never touches the vault. All are read on every call.
+never touches the vault. The `DD_` variables are read on every call, the write scope once at startup.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ never touches the vault. All are read on every call.
 | `DD_SITE` | no | The Datadog site, e.g. `datadoghq.eu` or `us3.datadoghq.com`. Requests go to `https://api.<DD_SITE>`; defaults to `datadoghq.com`. |
 | `NIMBUS_MCP_DATADOG_WRITE_SCOPE` | for writes, standalone | The write scope (see below). |
 
-A read times out after 15 seconds, or 60 when it is a query sent as a POST (cost,
+A read fails when Datadog has not started to answer after 15 seconds, or 60 when it is a query sent as a POST (cost,
 recommendations, the budget check). A write has no timeout, since cutting it off would hide whether
 it was applied. A read follows a redirect only to the same origin or the same
 host's http to https upgrade, at most 3 hops; a write, and a read sent as a POST, refuses any.
@@ -57,8 +57,8 @@ host's http to https upgrade, at most 3 hops; a write, and a read sent as a POST
 | `datadog_budget_list` | read | `cloud_cost_management_read` | `GET /api/v2/cost/budgets`: the budgets, without entries or spend. |
 | `datadog_budget_get` | read | `cloud_cost_management_read` | One budget by `budgetId`, with its entries and this month's actual and forecast spend. |
 | `datadog_budget_create` | write | `ccm_budget_write` | `PUT /api/v2/cost/budget`: `name`, `metric`, `filters`, `groupBy` (up to 2 tag keys) and `entries` (1 to 600 of `{ month: "YYYY-MM", amount, tags }`, whole amounts). Recoverable: a delete undoes it. A repeated call makes a second budget. |
-| `datadog_budget_update` | write | `cloud_cost_management_read`, `ccm_budget_write` | Reads the budget, then writes it back whole with a new `name` or changed `entries`. Not recoverable; the budget is recorded before the write. |
-| `datadog_budget_delete` | write | `cloud_cost_management_read`, `ccm_budget_write` | Reads the budget (an unknown id is refused), then `DELETE /api/v2/cost/budget/{budgetId}`, which also deletes its custom forecast. Not recoverable; the budget is recorded before the write. |
+| `datadog_budget_update` | write | `cloud_cost_management_read`, `ccm_budget_write` | Reads the budget, then writes it back whole with a new `name` or changed `entries`. Not recoverable; in standalone mode the budget is recorded before the write. |
+| `datadog_budget_delete` | write | `cloud_cost_management_read`, `ccm_budget_write` | Reads the budget (an unknown id is refused), then `DELETE /api/v2/cost/budget/{budgetId}`, which also deletes its custom forecast. Not recoverable; in standalone mode the budget and the forecast's entries are recorded before the write. |
 
 ### Reading cost
 
@@ -68,7 +68,8 @@ host's http to https upgrade, at most 3 hops; a write, and a read sent as a POST
   `groupLimit` largest by absolute total and says how many it left out (`groupsLeftOut`) and what
   they add up to (`amountLeftOut`), so a cut list is never taken for the whole bill.
 - **Only daily points are accepted.** Datadog may answer with a longer interval than the day asked
-  for. That is an error here, not a week's cost under one date.
+  for. That is an error here, not a week's cost under one date. If Datadog leaves out days without
+  cost, a sparse cost looks the same and gets the same error; ask for one day at a time.
 - **Metrics overlap.** Amortized, net and on-demand metrics are views of the same spend: do not add
   them together.
 - The latest days are incomplete until the cloud provider's bill reaches Datadog.
@@ -117,7 +118,8 @@ separated: `site:<DD_SITE>` for a create (e.g. `site:datadoghq.com`, the default
 
 Every cost reply shape is written from Datadog's published OpenAPI (read 2026-12-22). In particular:
 the query text with quoted and negated tag values, in a cost query and in a budget; whether a cost
-point's time is in seconds or milliseconds (both are read); and whether the end of a budget's cost
+point's time is in seconds or milliseconds (both are read); whether days without cost are sent as
+null or left out; and whether the end of a budget's cost
 window is exclusive. The anomaly, recommendation, metric and currency endpoints are Datadog
 previews and may change. `bun run test:sandbox` checks the reads with `DD_API_KEY` and `DD_APP_KEY`
 set, and the budget writes when `DATADOG_SANDBOX_COST_METRIC` names a cost metric too.

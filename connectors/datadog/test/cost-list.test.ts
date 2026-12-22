@@ -23,11 +23,17 @@ function reply(times: unknown[], groups: string[][], values: unknown[][]): strin
   });
 }
 
+/** The window is 1 to 22 December unless `args` says otherwise. */
 async function list(body: string, args: Record<string, unknown> = {}): Promise<unknown> {
   http?.restore();
   http = stubFetch(body);
   return configured(() =>
-    toolsAt().callJson("datadog_cost_list", { metric: "aws.cost.amortized", ...args }),
+    toolsAt().callJson("datadog_cost_list", {
+      metric: "aws.cost.amortized",
+      sinceMs: DAY1,
+      untilMs: NOW,
+      ...args,
+    }),
   );
 }
 
@@ -47,7 +53,12 @@ afterEach(() => {
 
 describe("the request", () => {
   it("is one cloud_cost query over a week of whole days", async () => {
-    await list(reply([], [], []), { groupBy: ["service"], filters: { env: ["prod"] } });
+    await list(reply([], [], []), {
+      sinceMs: undefined,
+      untilMs: undefined,
+      groupBy: ["service"],
+      filters: { env: ["prod"] },
+    });
     expect(trace(http as FetchStub)).toEqual(["POST /api/v2/query/timeseries"]);
     expect(bodyOf(http?.only)).toEqual({
       data: {
@@ -124,6 +135,23 @@ describe("the rows", () => {
     ]);
   });
 
+  it("find a group's tag whatever the case of its key", async () => {
+    const answer = await list(reply([DAY1, DAY1 + DAY], [["team:X"]], [[1, 1]]), {
+      groupBy: ["Team"],
+    });
+    expect((answer as { items: { groups: unknown }[] }).items[0]?.groups).toEqual([
+      { name: "tag:Team", value: "X" },
+    ]);
+  });
+
+  it("leave out a point at or after the end of the window", async () => {
+    const answer = await list(reply([DAY1, DAY1 + DAY], [["a:b"]], [[1, 70]]), {
+      sinceMs: DAY1,
+      untilMs: DAY1 + DAY,
+    });
+    expect(amounts(answer)).toEqual([1]);
+  });
+
   it("are none for an empty reply", async () => {
     expect(await list(reply([], [], []))).toMatchObject({ items: [], skipped: 0 });
   });
@@ -198,6 +226,21 @@ describe("the cut to the largest groups", () => {
 });
 
 describe("a reply that is not daily", () => {
+  it("refuses a point before the window, which may be a longer total", async () => {
+    await expect(
+      list(reply([DAY1 - 2 * DAY], [["a:b"]], [[70]]), { sinceMs: DAY1, untilMs: DAY1 + DAY }),
+    ).rejects.toThrow("before the window");
+  });
+
+  it("says what to do when days are missing", async () => {
+    await expect(
+      list(reply([DAY1, DAY1 + 7 * DAY], [["a:b"]], [[1, 1]]), {
+        sinceMs: DAY1,
+        untilMs: DAY1 + 19 * DAY,
+      }),
+    ).rejects.toThrow("ask for one day at a time");
+  });
+
   const NOT_DAILY = "Datadog's cost points are not one per UTC day";
 
   it.each([

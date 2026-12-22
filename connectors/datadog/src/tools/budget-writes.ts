@@ -5,6 +5,7 @@ import {
   budgetPreState,
   type DatadogBudget,
   datadogBudget,
+  forecastPreState,
   readBudget,
 } from "../budget.ts";
 import {
@@ -125,7 +126,10 @@ export function registerBudgetWrites({
       mutates: "datadog.budget.delete",
       // Datadog offers no way to restore a deleted budget; it can only be made again, under a new id.
       recoverable: false,
-      capturePreState: preState,
+      capturePreState: async (p) => ({
+        ...(await preState(p)),
+        customForecast: await forecastPreState(client, p.budgetId),
+      }),
       scopeTargetOf: (p) => ({ kind: "budget", value: p.budgetId }),
     },
     "Delete a Datadog Cloud Cost budget by its `budgetId` (`DELETE /api/v2/cost/budget/{budgetId}`), and with it any custom forecast set on it; Datadog cannot restore either. The budget is read first, so an unknown id is refused rather than reported deleted. Needs the permissions `cloud_cost_management_read` and `ccm_budget_write`. Returns `{ ok, budgetId }`.",

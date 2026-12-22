@@ -9,7 +9,16 @@ import {
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerDatadogTools } from "../src/tools.ts";
-import { BUDGET, bodyOf, budgetWith, configured, toolsAt, trace } from "./fixtures.ts";
+import {
+  BUDGET,
+  bodyOf,
+  budgetWith,
+  configured,
+  toolsAt,
+  trace,
+  USER_EMAIL,
+  USER_ID,
+} from "./fixtures.ts";
 
 const WRITES = ["datadog_budget_create", "datadog_budget_update", "datadog_budget_delete"];
 const register = (server: never) => registerDatadogTools(server);
@@ -37,13 +46,20 @@ let http: FetchStub | undefined;
 
 interface Replies {
   readonly read?: StubReply;
+  readonly forecast?: StubReply;
   readonly validate?: StubReply;
   readonly write?: StubReply;
 }
 
-function serve({ read = wrap(BUDGET), validate = VALID, write = wrap(BUDGET) }: Replies = {}) {
+function serve({
+  read = wrap(BUDGET),
+  forecast = { status: 404, body: "{}" },
+  validate = VALID,
+  write = wrap(BUDGET),
+}: Replies = {}) {
   http?.restore();
   http = stubFetch((req: RecordedRequest) => {
+    if (req.url.endsWith("/custom-forecast")) return forecast;
     if (req.method === "GET") return read;
     return req.url.endsWith("/validate") ? validate : write;
   });
@@ -372,6 +388,30 @@ describe("standalone", () => {
       error: `out of scope: budget:b_2 is not in ${SCOPE_ENV}`,
     });
     expect(stub.calls).toHaveLength(0);
+  });
+
+  const FORECAST = [{ month: 202612, amount: 400, tag_filters: service("ec2") }];
+  it.each<[string, StubReply, unknown]>([
+    [
+      "the entries it had",
+      wrap({ attributes: { created_by: USER_ID, updated_by: USER_EMAIL, entries: FORECAST } }),
+      FORECAST,
+    ],
+    ["that there was none", { status: 404, body: "{}" }, null],
+    [
+      "that it could not be read",
+      { status: 500, body: "oops" },
+      { captureFailed: expect.stringContaining("500") },
+    ],
+  ])("records the custom forecast a delete takes with it: %s", async (_name, forecast, kept) => {
+    const stub = serve({ forecast });
+    const run = await standalone("budget:b_1", "datadog_budget_delete", { budgetId: "b_1" });
+    expect(run.answer).toMatchObject({ ok: true });
+    expect(trace(stub)).toContain(`${READ}/custom-forecast`);
+    const preState = run.audit.find((e) => e.outcome === "executed")?.detail["preState"];
+    expect(preState).toMatchObject({ id: "b_1", customForecast: kept });
+    expect(JSON.stringify(preState)).not.toContain(USER_ID);
+    expect(JSON.stringify(preState)).not.toContain(USER_EMAIL);
   });
 
   it.each([
