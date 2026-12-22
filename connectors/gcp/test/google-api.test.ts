@@ -137,6 +137,27 @@ describe("the service-account token", () => {
     expect(api?.init.redirect).toBe("manual");
   });
 
+  // Claim sets one byte apart cover every base64 padding length; the signature always has some.
+  test("signs unpadded base64url segments, whatever their length and characters", async () => {
+    for (const email of ["a@x", "ab@x", "abc@x", "rôbot-é中@x", `${"a".repeat(2000)}@x`]) {
+      const k = withKey(serviceAccount({ client_email: email }), [tokenReply(), json({})]);
+      await k.call("recommender", "GET", "/v1/a", {});
+      const form = new URLSearchParams(String(k.calls[0]?.init.body));
+      const parts = (form.get("assertion") ?? "").split(".");
+      expect(parts).toHaveLength(3);
+      for (const part of parts) expect(part).toMatch(/^[A-Za-z0-9_-]+$/);
+      const claims = JSON.parse(new TextDecoder().decode(b64urlDecode(parts[1] ?? "")));
+      expect(claims.iss).toBe(email);
+      const ok = await crypto.subtle.verify(
+        "RSASSA-PKCS1-v1_5",
+        keyPair.publicKey,
+        b64urlDecode(parts[2] ?? ""),
+        new TextEncoder().encode(`${parts[0]}.${parts[1]}`),
+      );
+      expect(ok).toBe(true);
+    }
+  });
+
   test("is reused, refreshed 60 s before it expires, and dropped on a 401", async () => {
     let t = 1_000_000;
     const k = withKey(

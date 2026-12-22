@@ -16,6 +16,15 @@
  * every query value is encoded, so a model-chosen cursor cannot add a parameter. A
  * `nextLink` is never fetched: {@link skipTokenOf} reads its token, and the tool rebuilds its URL.
  */
+import {
+  type BearerToken,
+  bearerTokenCache,
+  jsonRecord,
+  oauthErrorCode,
+  parseJsonBody,
+  strictQuery,
+  withDeadline,
+} from "../../../shared/cloud-rest.ts";
 import { runCliJsonThrowing } from "../../../shared/run-cli-json.ts";
 
 export const ARM_BASE = "https://management.azure.com";
@@ -23,7 +32,6 @@ const LOGIN_BASE = "https://login.microsoftonline.com";
 const MANAGEMENT_SCOPE = "https://management.azure.com/.default";
 const TOKEN_TIMEOUT_MS = 60_000;
 const ARM_TIMEOUT_MS = 30_000;
-const REFRESH_MARGIN_MS = 60_000;
 const SNIPPET_MAX = 400;
 const SP_VARS = ["AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET"] as const;
 /** Read in this order on a 429; the first positive integer wins. */
@@ -74,12 +82,6 @@ export type ArmCall = (
   opts?: { readonly headers?: Record<string, string>; readonly timeoutMs?: number },
 ) => Promise<ArmReply>;
 
-interface Token {
-  readonly value: string;
-  /** Epoch ms; null: use for this call only. */
-  readonly expiresAt: number | null;
-}
-
 function defaultAzToken(): Promise<unknown> {
   return runCliJsonThrowing(
     [
@@ -95,12 +97,6 @@ function defaultAzToken(): Promise<unknown> {
   );
 }
 
-function record(v: unknown): Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : {};
-}
-
 /** A positive finite number, from a number or a plain numeric string. */
 function positiveNumber(v: unknown): number | null {
   const n =
@@ -109,20 +105,10 @@ function positiveNumber(v: unknown): number | null {
 }
 
 const TENANT_RE = /^[0-9a-fA-F-]{36}$|^[A-Za-z0-9.-]+$/;
-const OAUTH_CODE_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 const QUERY_KEY_RE = /^\$?[A-Za-z][A-Za-z0-9-]*$/;
 
 function timeoutSignal(ms: number): AbortSignal {
   return AbortSignal.timeout(ms);
-}
-
-async function oauthCode(res: Response): Promise<string> {
-  try {
-    const code = record(JSON.parse(await res.text()))["error"];
-    return typeof code === "string" && OAUTH_CODE_RE.test(code) ? ` ${code}` : "";
-  } catch {
-    return "";
-  }
 }
 
 async function servicePrincipalToken(
@@ -131,7 +117,7 @@ async function servicePrincipalToken(
   clientId: string,
   secret: string,
   now: number,
-): Promise<Token> {
+): Promise<BearerToken> {
   if (!TENANT_RE.test(tenant) || tenant === "." || tenant === "..") {
     throw new Error("AZURE_TENANT_ID is not a tenant id or domain");
   }
@@ -154,12 +140,12 @@ async function servicePrincipalToken(
   }
   if (!res.ok) {
     throw new Error(
-      `Azure sign-in failed (${String(res.status)}${await oauthCode(res)}): check the service principal`,
+      `Azure sign-in failed (${String(res.status)}${await oauthErrorCode(res)}): check the service principal`,
     );
   }
   let reply: Record<string, unknown>;
   try {
-    reply = record(JSON.parse(await res.text()));
+    reply = jsonRecord(JSON.parse(await res.text()));
   } catch {
     reply = {};
   }
@@ -175,24 +161,16 @@ async function servicePrincipalToken(
  * `az`'s token, abandoned after `timeoutMs`. The spawn layer cannot kill the child, so a hung `az`
  * may linger, but the tool answers.
  */
-async function azCliToken(azToken: () => Promise<unknown>, timeoutMs: number): Promise<Token> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      reject(
-        new Error(
-          `az account get-access-token did not answer within ${String(Math.round(timeoutMs / 1000))} s`,
-        ),
-      );
-    }, timeoutMs);
-  });
-  let raw: unknown;
-  try {
-    raw = await Promise.race([azToken(), timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
-  const reply = record(raw);
+async function azCliToken(
+  azToken: () => Promise<unknown>,
+  timeoutMs: number,
+): Promise<BearerToken> {
+  const raw = await withDeadline(
+    azToken,
+    timeoutMs,
+    `az account get-access-token did not answer within ${String(Math.round(timeoutMs / 1000))} s`,
+  );
+  const reply = jsonRecord(raw);
   const value = reply["accessToken"];
   if (typeof value !== "string" || value === "") {
     throw new Error(
@@ -215,50 +193,29 @@ function retryAfter(res: Response): number | null {
   return null;
 }
 
-function parseBody(text: string): unknown {
-  if (text.trim() === "") return null;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
-}
-
 /** A client that signs every request; one token cache per client. */
 export function armClient(deps: ArmDeps = {}): ArmCall {
   const fetchImpl: ArmFetch = deps.fetch ?? ((url, init) => fetch(url, init));
   const azToken = deps.azToken ?? defaultAzToken;
   const env = deps.env ?? (() => process.env);
   const now = deps.now ?? Date.now;
-  let cached: Token | null = null;
 
-  async function token(): Promise<string> {
-    const t = now();
-    if (cached !== null && cached.expiresAt !== null && t < cached.expiresAt - REFRESH_MARGIN_MS) {
-      return cached.value;
-    }
+  async function obtain(t: number): Promise<BearerToken> {
     const vars = env();
     const values = SP_VARS.map((k) => (vars[k] ?? "").trim());
     const missing = SP_VARS.filter((_, i) => values[i] === "");
-    let fresh: Token;
     if (missing.length === 0) {
-      fresh = await servicePrincipalToken(
-        fetchImpl,
-        values[0] ?? "",
-        values[1] ?? "",
-        values[2] ?? "",
-        t,
-      );
-    } else if (missing.length < SP_VARS.length) {
+      return servicePrincipalToken(fetchImpl, values[0] ?? "", values[1] ?? "", values[2] ?? "", t);
+    }
+    if (missing.length < SP_VARS.length) {
       throw new Error(
         `the Azure service principal is incomplete: set ${missing.join(" and ")}, or unset all three to use az login`,
       );
-    } else {
-      fresh = await azCliToken(azToken, deps.tokenTimeoutMs ?? TOKEN_TIMEOUT_MS);
     }
-    cached = fresh.expiresAt === null ? null : fresh;
-    return fresh.value;
+    return azCliToken(azToken, deps.tokenTimeoutMs ?? TOKEN_TIMEOUT_MS);
   }
+
+  const bearer = bearerTokenCache(now, obtain);
 
   return async (method, path, query, body, opts) => {
     if (!path.startsWith("/") || path.startsWith("//")) {
@@ -270,14 +227,9 @@ export function armClient(deps: ArmDeps = {}): ArmCall {
     }
     // Keys are the tool's own constants (`api-version`, `$top`, `$skiptoken`), sent with a literal
     // `$` as every Microsoft example does; a value, which may be the model's, is always encoded.
-    url.search = Object.entries(query)
-      .map(([k, v]) => {
-        if (!QUERY_KEY_RE.test(k)) throw new Error(`Azure query key is not a plain name: ${k}`);
-        return `${k}=${encodeURIComponent(v)}`;
-      })
-      .join("&");
+    url.search = strictQuery(query, QUERY_KEY_RE, "Azure");
     const headers: Record<string, string> = {
-      Authorization: `Bearer ${await token()}`,
+      Authorization: `Bearer ${await bearer.token()}`,
       ...opts?.headers,
     };
     if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -297,14 +249,14 @@ export function armClient(deps: ArmDeps = {}): ArmCall {
     }
     const text = await res.text();
     if (!res.ok) {
-      if (res.status === 401) cached = null;
+      if (res.status === 401) bearer.drop();
       throw new ArmError(
         `${prefix} ${String(res.status)}: ${text.slice(0, SNIPPET_MAX)}`,
         res.status,
         res.status === 429 ? retryAfter(res) : null,
       );
     }
-    return { status: res.status, body: parseBody(text) };
+    return { status: res.status, body: parseJsonBody(text) };
   };
 }
 
