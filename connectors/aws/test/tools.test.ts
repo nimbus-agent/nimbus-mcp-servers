@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { rmSync } from "node:fs";
 import {
   type CapturedTools,
   captureStandaloneTools,
@@ -15,8 +14,6 @@ import { registerAwsTools } from "../src/tools.ts";
 
 let tools: CapturedTools;
 let spawn: SpawnStub | undefined;
-/** Directories aws_lambda_invoke created during a test, removed afterwards by full path. */
-const lambdaDirs = new Set<string>();
 
 /** Answer every aws call with this reply, replacing any stub already installed. */
 function cli(reply: Parameters<typeof stubSpawn>[0]): SpawnStub {
@@ -34,8 +31,6 @@ beforeEach(() => {
 afterEach(() => {
   spawn?.restore();
   spawn = undefined;
-  for (const dir of lambdaDirs) rmSync(dir, { recursive: true, force: true });
-  lambdaDirs.clear();
   resetConnectorModeForTests();
 });
 

@@ -104,6 +104,16 @@ describe("a billing export query Google fails", () => {
     google((req) => (req.method === "POST" ? JSON.stringify({ jobComplete: false }) : "{}"));
     expect(await call("gcp_cost_list", query)).toContain("returned no job id to poll");
   });
+
+  test("by naming a next page but no job to read it from", async () => {
+    const fields = [{ name: "usage_day" }, { name: "currency_code" }, { name: "amount_sum" }];
+    google((req) =>
+      req.method === "POST"
+        ? JSON.stringify({ jobComplete: true, pageToken: "p2", schema: { fields } })
+        : "{}",
+    );
+    expect(JSON.parse(await call("gcp_cost_list", query))).toMatchObject({ nextCursor: null });
+  });
 });
 
 describe("the reply readers", () => {

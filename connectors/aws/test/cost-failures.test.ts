@@ -129,6 +129,16 @@ describe("refused before the owner is asked (standalone mode)", () => {
     ).resolves.toMatchObject({ ok: false, error: expect.stringContaining("SNS") });
     expect(stub.calls).toEqual([]);
   });
+
+  it("but not a change that gives no frequency to check the subscribers against", async () => {
+    cli(() => ({ stdout: JSON.stringify({ AnomalySubscriptions: [{ Frequency: "DAILY" }] }) }));
+    await expect(
+      refused("aws_cost_anomaly_subscription_update", `anomaly-subscription:${SUBSCRIPTION_ARN}`, {
+        subscriptionArn: SUBSCRIPTION_ARN,
+        name: "renamed",
+      }),
+    ).resolves.toMatchObject({ ok: true });
+  });
 });
 
 describe("the reply readers", () => {
