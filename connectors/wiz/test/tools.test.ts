@@ -17,18 +17,38 @@ const TOKEN = '{"access_token":"wiz-access","expires_in":86400}';
 const ISSUES = [
   {
     id: "i1",
-    sourceRule: { id: "r1", name: "Public S3 bucket" },
-    description: "Bucket allows anonymous reads",
+    sourceRule: {
+      __typename: "CloudConfigurationRule",
+      id: "r1",
+      name: "Public S3 bucket",
+      description: "Bucket allows anonymous reads",
+      remediationInstructions: "Block public access",
+    },
     entity: { id: "e1", name: "logs-bucket", type: "BUCKET" },
     projects: [{ id: "p1", name: "Platform", slug: "platform" }],
   },
   {
     id: "i2",
-    sourceRule: { id: "r2", name: "Outdated kernel" },
-    description: "Kernel has known CVEs",
+    sourceRule: {
+      __typename: "Control",
+      id: "r2",
+      name: "Outdated kernel",
+      description: "Kernel has known CVEs",
+      resolutionRecommendation: "Upgrade",
+    },
     entity: { id: "e2", name: "web-01", type: "VIRTUAL_MACHINE" },
     projects: [{ id: "p2", name: "Storefront", slug: "store" }],
   },
+];
+
+/** What the tools return for `ISSUES`: the rule's own text on the issue. */
+const RETURNED = [
+  {
+    ...ISSUES[0],
+    description: "Bucket allows anonymous reads",
+    remediation: "Block public access",
+  },
+  { ...ISSUES[1], description: "Kernel has known CVEs", remediation: "Upgrade" },
 ];
 
 function page(nodes: unknown[]): string {
@@ -84,7 +104,7 @@ describe("wiz tools", () => {
     const stub = serve(page(ISSUES));
     await configured(async () => {
       expect(await tools.callJson("wiz_list", {})).toEqual({
-        nodes: ISSUES,
+        nodes: RETURNED,
         pageInfo: { hasNextPage: false, endCursor: null },
       });
       await tools.call("wiz_list", {});
@@ -121,19 +141,42 @@ describe("wiz tools", () => {
       filterBy: {
         status: ["OPEN", "IN_PROGRESS"],
         severity: ["HIGH", "CRITICAL"],
-        entityType: "BUCKET",
+        relatedEntity: { type: ["BUCKET"] },
       },
     });
   });
 
-  it("get returns the one issue, and throws when Wiz has no such issue", async () => {
-    const found = serve(JSON.stringify({ data: { issue: ISSUES[0] } }));
+  it("asks for the issues the way Wiz's published clients do", async () => {
+    const stub = serve(page([]));
     await configured(async () => {
-      expect(await tools.callJson("wiz_get", { issueId: "i1" })).toEqual(ISSUES[0]);
+      await tools.call("wiz_list", {});
     });
-    expect(variables(found.calls[1])).toEqual({ id: "i1" });
+    const { query } = JSON.parse(stub.calls[1]?.body ?? "null") as { query: string };
+    expect(query).toContain("issues: issuesV2(");
+    expect(query).toContain("entity: entitySnapshot {");
+  });
 
-    serve(JSON.stringify({ data: { issue: null } }));
+  it("returns an issue whose rule it cannot read, without a description", async () => {
+    serve(page([{ id: "i3", sourceRule: null }, null]));
+    await configured(async () => {
+      expect(await tools.callJson("wiz_list", {})).toMatchObject({
+        nodes: [{ id: "i3", sourceRule: null, description: null, remediation: null }, null],
+      });
+    });
+  });
+
+  it("get returns the one issue, and throws when Wiz has no such issue", async () => {
+    const found = serve(page([ISSUES[0]]));
+    await configured(async () => {
+      expect(await tools.callJson("wiz_get", { issueId: "i1" })).toEqual(RETURNED[0]);
+    });
+    expect(variables(found.calls[1])).toEqual({
+      first: 1,
+      after: null,
+      filterBy: { id: "i1" },
+    });
+
+    serve(page([]));
     await configured(async () => {
       await expect(tools.call("wiz_get", { issueId: "i404" })).rejects.toThrow(
         "Wiz: issue i404 not found",
