@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   addToRegistry,
@@ -1731,16 +1731,29 @@ describe("no key-derived value reaches a message", () => {
 
 describe("publish-registry.ts imports", () => {
   test("only node: builtins, so no package code runs beside the root key", () => {
-    const src = readFileSync(
-      join(fileURLToPath(import.meta.url), "..", "publish-registry.ts"),
-      "utf8",
-    );
-    const specs = [
-      ...src.matchAll(/^\s*(?:import|export)\b[^;]*?\bfrom\s+["']([^"']+)["']/gms),
-      ...src.matchAll(/^\s*import\s+["']([^"']+)["']/gm),
-      ...src.matchAll(/\b(?:import|require)\(\s*["']([^"']+)["']\s*\)/g),
-    ].map((m) => m[1]);
-    expect(specs.length).toBeGreaterThan(0);
-    expect(specs.filter((s) => !s?.startsWith("node:"))).toEqual([]);
+    // Every module the script reaches, followed through its relative imports: each one may import
+    // node builtins and its own modules under scripts/publish-registry/, and nothing else.
+    const scripts = join(fileURLToPath(import.meta.url), "..");
+    const entry = join(scripts, "publish-registry.ts");
+    const modules = join(scripts, "publish-registry") + sep;
+    const reached = new Set<string>([entry]);
+    const external: string[] = [];
+    for (const file of reached) {
+      const src = readFileSync(file, "utf8");
+      const specs = [
+        ...src.matchAll(/^\s*(?:import|export)\b[^;]*?\bfrom\s+["']([^"']+)["']/gms),
+        ...src.matchAll(/^\s*import\s+["']([^"']+)["']/gm),
+        ...src.matchAll(/\b(?:import|require)\(\s*["']([^"']+)["']\s*\)/g),
+      ].map((m) => m[1] ?? "");
+      for (const spec of specs) {
+        if (spec.startsWith("node:")) continue;
+        const target = spec.startsWith(".") ? resolve(dirname(file), spec) : "";
+        if (target.startsWith(modules)) reached.add(target);
+        else external.push(spec);
+      }
+    }
+    // The modules were found, so the walk looked past the entry point.
+    expect(reached.size).toBeGreaterThan(1);
+    expect(external).toEqual([]);
   });
 });
