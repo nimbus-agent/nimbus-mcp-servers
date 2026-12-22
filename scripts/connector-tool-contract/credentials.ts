@@ -79,7 +79,7 @@ function envValue(name: string): string {
 export function searchable(call: {
   url: string;
   headers: Record<string, string>;
-  body?: string;
+  body?: string | undefined;
 }): string[] {
   const parts = [call.url, JSON.stringify(call.headers), call.body ?? ""];
   const basic = /^Basic (.+)$/.exec(call.headers["authorization"] ?? "");

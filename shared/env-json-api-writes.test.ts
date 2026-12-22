@@ -171,9 +171,9 @@ describe("createJsonSender", () => {
   });
 
   it("asks fetch not to follow redirects and refuses a 3xx without a second request", async () => {
-    const seen: (RequestRedirect | undefined)[] = [];
+    const seen: RequestInit["redirect"][] = [];
     const calls: string[] = [];
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       calls.push(String(input));
       seen.push(init?.redirect);
       return new Response("", { status: 302, headers: { Location: "https://evil.test/steal" } });
@@ -188,7 +188,7 @@ describe("createJsonSender", () => {
 describe("createJsonPoster redirects", () => {
   it("refuses a 3xx and never follows it", async () => {
     const calls: string[] = [];
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       calls.push(`${String(input)} ${String(init?.redirect)}`);
       return new Response("", { status: 307, headers: { Location: "https://evil.test/" } });
     }) as typeof globalThis.fetch;

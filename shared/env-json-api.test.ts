@@ -199,7 +199,7 @@ describe("createJsonGetter", () => {
     stubFetch({ status: 500, body: "x".repeat(1000) });
     const get = createJsonGetter({ base: "https://api.test", label: "T", headers: () => ({}) });
     const err = await get("/x").catch((e: unknown) => e as Error);
-    expect(err.message).toBe(`T 500: ${"x".repeat(DEFAULT_SNIPPET_MAX)}`);
+    expect((err as Error).message).toBe(`T 500: ${"x".repeat(DEFAULT_SNIPPET_MAX)}`);
   });
 
   it("honours a custom snippet cap", async () => {
@@ -248,7 +248,7 @@ describe("createJsonGetter redirects", () => {
     seen: { url: string; auth: string | null; redirect: string | undefined }[];
   } {
     const seen: { url: string; auth: string | null; redirect: string | undefined }[] = [];
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
       seen.push({
         url,
@@ -322,7 +322,7 @@ describe("createJsonGetter redirects", () => {
 
   it("carries a custom credential header on a same-origin hop and never to another origin", async () => {
     const seenHeaders: { url: string; key: string | null }[] = [];
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
       seenHeaders.push({ url, key: new Headers(init?.headers).get("zotero-api-key") });
       if (url === "https://api.test/a") {
