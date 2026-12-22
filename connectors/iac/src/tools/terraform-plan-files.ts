@@ -4,7 +4,6 @@ import { createHash } from "node:crypto";
 import { lstat, realpath } from "node:fs/promises";
 import { basename, isAbsolute, relative, sep } from "node:path";
 import { z } from "zod";
-import { cliArg } from "../../../../shared/cli-json-kit.ts";
 
 /** A saved plan file is read whole (to hash it), so it is bounded. */
 const PLAN_FILE_MAX_BYTES = 64 * 1024 * 1024;
@@ -15,7 +14,7 @@ const PLAN_FILE_MAX_BYTES = 64 * 1024 * 1024;
  * pins), a little under the 4096 the plan first named: a plan path under NIMBUS_IAC_PLAN_DIR is
  * far shorter.
  */
-export const planFileArg = cliArg;
+export { cliArg as planFileArg } from "../../../../shared/cli-json-kit.ts";
 
 export const sha256Hex = z
   .string()

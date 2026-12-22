@@ -24,7 +24,7 @@ import {
   validateApiUrl,
   viewEmail,
 } from "./jmap-core.ts";
-import { parseAddressList, sendMail } from "./jmap-send.ts";
+import { sendMail } from "./jmap-send.ts";
 
 const DEFAULT_BASE_URL = "https://api.fastmail.com";
 
@@ -130,4 +130,4 @@ export function createFetchJmapClient(): JmapClient {
   return new FetchJmapClient();
 }
 
-export { parseAddressList };
+export { parseAddressList } from "./jmap-send.ts";

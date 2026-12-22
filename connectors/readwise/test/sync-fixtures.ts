@@ -50,12 +50,13 @@ export function check(
   response: SyncResponse,
   budget: number = READWISE_SYNC_RESPONSE_BUDGET_BYTES,
 ): SyncResponse {
-  const verdict = validateSyncResponse(JSON.parse(JSON.stringify(response)) as unknown);
+  const wire = JSON.stringify(response);
+  const verdict = validateSyncResponse(JSON.parse(wire) as unknown);
   if (!verdict.ok) {
     throw new Error(`invalid sync response: ${verdict.reason}`);
   }
   expect(gatewayProblems(response)).toEqual([]);
-  expect(JSON.stringify(response)).not.toContain(TOKEN);
+  expect(wire).not.toContain(TOKEN);
   const singleItem = response.status === "ok" && response.items.length === 1;
   if (!singleItem) {
     expect(syncResponseBytes(response)).toBeLessThanOrEqual(budget);
@@ -117,10 +118,12 @@ export function fakeReadwise(config: FakeConfig): {
   return { fetch, requests };
 }
 
+const SIGNED_IN: { readonly token: string | undefined } = { token: TOKEN };
+
 export async function respond(
   cursor: string | null,
   fake: { fetch: ReadwiseFetch },
-  auth: { readonly token: string | undefined } = { token: TOKEN },
+  auth = SIGNED_IN,
   budgetBytes: number = READWISE_SYNC_RESPONSE_BUDGET_BYTES,
 ): Promise<SyncResponse> {
   return check(

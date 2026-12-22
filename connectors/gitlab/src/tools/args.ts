@@ -1,7 +1,6 @@
 /** The argument shapes and request pieces several GitLab tool modules share. */
 
 import { z } from "zod";
-import { COMMIT_MAX_COMBINED_BYTES } from "../../../../shared/commit-files.ts";
 import { isSafeGitRef } from "../../../../shared/github-rest.ts";
 
 /**
@@ -59,7 +58,8 @@ export const gitlabRefSchema = z
   .max(255)
   .refine(isSafeGitRef, "not a valid branch or ref name");
 
-export const READ_LIMIT = COMMIT_MAX_COMBINED_BYTES;
+/** The most bytes a file read may load: what one commit may carry. */
+export { COMMIT_MAX_COMBINED_BYTES as READ_LIMIT } from "../../../../shared/commit-files.ts";
 
 /** A project list query: which states to show, then paging. */
 export function projectListSchema<const S extends readonly [string, ...string[]]>(states: S) {
