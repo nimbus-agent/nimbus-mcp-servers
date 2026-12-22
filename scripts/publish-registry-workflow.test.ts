@@ -1,19 +1,10 @@
 /** The protections in .github/workflows/registry-publish.yml. */
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LAYOUT } from "./publish-registry.ts";
 import { ROOT } from "./publish-registry-fixtures.ts";
-
-let scratch: string;
-beforeEach(() => {
-  scratch = mkdtempSync(join(tmpdir(), "publish-registry-test-"));
-});
-afterEach(() => {
-  rmSync(scratch, { recursive: true, force: true });
-});
 
 /** A GitHub Actions expression, `${{ … }}`, as the parsed workflow holds it. */
 const gha = (expression: string): string => `\${{ ${expression} }}`;
