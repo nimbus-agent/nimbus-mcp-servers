@@ -61,3 +61,77 @@ export const DIMENSIONS = {
     { id: "Tag:Name", name: "Name" },
   ],
 };
+
+/** A budget as `GET /v2/budgets?expand=current` returns it. */
+export const BUDGET = {
+  id: "b_1",
+  name: "Prod monthly",
+  view: { id: "v_1" },
+  planned_limits: {
+    monthly: {
+      "2026-12-01T00:00:00+00:00": { amount: "1000.00" },
+      "2026-11-01T00:00:00Z": { amount: "900" },
+      "2027-01-01T00:00:00+00:00": { amount: "1100.50" },
+    },
+  },
+  alerts: { "100": "Y", "80": "N" },
+  cost_type: "real_cost",
+  granularity: "monthly",
+  created: "1764547200",
+  last_updated: "1766400000",
+  current: { actual: "412.25", planned: "1000.00" },
+};
+
+export function budgets(...items: unknown[]) {
+  return { pagination: pagination(), sorting: {}, filtering: {}, budgets: items };
+}
+
+export const INSIGHT = {
+  id: "i_1",
+  title: "Idle RDS instance",
+  status: "new",
+  effort: "low",
+  category: "Cost Anomaly",
+  cost_impact: "120.50",
+  description: "An RDS instance has had no connections for 14 days.",
+  link: "https://app.cloudzero.com/insights/i_1",
+  created: "1766000000",
+  last_updated: "1766400000",
+};
+
+export function insights(...items: unknown[]) {
+  return { pagination: pagination(), sorting: {}, filtering: {}, insights: items };
+}
+
+export const METADATA_SECRET = "metadata-internal-arn-999";
+export const REASON_SECRET = "changed-by-someone-private";
+
+export const RECOMMENDATION = {
+  recommendation_id: "rec-12345",
+  title: "Rightsize EC2 instance",
+  category: "optimization",
+  optimization_id: "CIR-AWS-00216",
+  recommendation_type_id: "CIR-AWS-00216",
+  source: "CloudZero",
+  effort: "low",
+  status: "not_started",
+  work_item: null,
+  cost_impact_last_30_days: 150,
+  realized_savings_last_30_days: 0,
+  resource: "arn:aws:ec2:us-east-1:123456789012:instance/i-0abc",
+  resource_type: "instance",
+  resource_name: "web-1",
+  account: ["123456789012"],
+  cloud_provider: ["AWS"],
+  region: ["us-east-1"],
+  service: ["AmazonEC2"],
+  created: 1766000000,
+  metadata: { arn: METADATA_SECRET },
+  last_updated_reason: REASON_SECRET,
+  suggested_actions: "resize",
+  cost_graph_filters: { a: 1 },
+};
+
+export function recommendations(...items: unknown[]) {
+  return { recommendations: items, pagination: pagination() };
+}

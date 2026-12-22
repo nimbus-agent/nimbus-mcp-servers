@@ -12,7 +12,9 @@ import {
   createZodToolRegistrar,
   mcpJsonResult as jsonResult,
 } from "../../../shared/mcp-tool-kit.ts";
+import { cloudzeroBudget } from "./budget.ts";
 import {
+  type CloudzeroClients,
   checkedNextCursor,
   cloudzeroClients,
   cursorArg,
@@ -28,6 +30,8 @@ import {
   withTestMode,
 } from "./client.ts";
 import { cloudzeroCostRow } from "./cost-row.ts";
+import { cloudzeroInsight, EFFORTS, INSIGHT_STATUSES } from "./insight.ts";
+import { cloudzeroRecommendation, RECOMMENDATION_STATUSES } from "./recommendation.ts";
 import { type CloudzeroView, cloudzeroView } from "./view.ts";
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
@@ -36,6 +40,12 @@ export const CLOUDZERO_TOOL_NAMES = [
   "cloudzero_dimension_list",
   "cloudzero_view_list",
   "cloudzero_view_get",
+  "cloudzero_budget_list",
+  "cloudzero_budget_get",
+  "cloudzero_insight_list",
+  "cloudzero_insight_get",
+  "cloudzero_recommendation_list",
+  "cloudzero_recommendation_get",
 ] as const;
 
 /** The server the tools register on: the consent kit's shape plus the read registrar's. */
@@ -77,7 +87,8 @@ export function registerCloudzeroTools(server: CloudzeroServer): void {
 /** {@link registerCloudzeroTools} with the fetch seam injected, for tests. */
 export function registerCloudzeroToolsWith(server: CloudzeroServer, deps: CloudzeroDeps): void {
   const reg = createZodToolRegistrar(createRegisterSimpleTool(server));
-  const { testable, plain } = cloudzeroClients(deps.fetch);
+  const clients = cloudzeroClients(deps.fetch);
+  const { testable, plain } = clients;
   const now = deps.now ?? Date.now;
 
   reg(
@@ -165,6 +176,158 @@ export function registerCloudzeroToolsWith(server: CloudzeroServer, deps: Cloudz
       const view = cloudzeroView(required(root, "view", "/v2/views/{viewId}"));
       if (view === null) throw new Error(`CloudZero's view ${p.viewId} has no id or name`);
       return jsonResult(withTestMode(view));
+    },
+  );
+
+  registerObjectReads(reg, clients, now);
+}
+
+/** The read registrar `createZodToolRegistrar` returns. */
+type ReadRegistrar = ReturnType<typeof createZodToolRegistrar>;
+
+/** Maps every item of a list, counting the ones `map` cannot read. */
+function mapList<T>(
+  raws: readonly unknown[],
+  map: (raw: unknown) => T | null,
+): { items: T[]; skipped: number } {
+  const items: T[] = [];
+  let skipped = 0;
+  for (const raw of raws) {
+    const item = map(raw);
+    if (item === null) skipped++;
+    else items.push(item);
+  }
+  return { items, skipped };
+}
+
+const BUDGET_SHAPE =
+  "the shared budget `{ name, type, period, limit, unit, currency, actualSpend, forecastedSpend, startDate, endDate }` plus CloudZero's `id`, `viewId`, `monthlyLimits` (`{ month: \"YYYY-MM\", amount }`, ascending), `skippedMonths` (planned entries whose key is not a month), `alerts` (`{ percent, enabled }`: at that percent of the month's limit the view's recipients are alerted), `created` and `lastUpdated` (epochs, as CloudZero writes them). `type` is the cost type and `period` the granularity (monthly); `limit` and `actualSpend` are this month's planned and actual spend, `startDate` and `endDate` this UTC month. `unit`, `currency` and `forecastedSpend` are always null: CloudZero reports amounts in the organization's billing currency without naming it";
+
+const INSIGHT_SHAPE =
+  "`{ id, title, status, effort, category, costImpact, description, link, created, lastUpdated }`: `status` is one of new, in_progress, on_hold, addressed, ignored; `description` is cut at 2000 characters; `link` is kept only when it is an http(s) URL";
+
+const RECOMMENDATION_SHAPE =
+  "the shared recommendation `{ id, provider, accountId, service, resource, description, type, category, saving, resourcesAffected, createdAt, documentationUrl, status }` plus CloudZero's `effort`, `workItem`, `costImpactLast30Days` and `realizedSavingsLast30Days`. `saving` is the last 30 days' cost impact as a monthly figure; `description` is the title; `type` is the recommendation type id (e.g. CIR-AWS-00216); `status` is one of not_started, in_progress, addressed, ignored. CloudZero's own metadata, suggested actions and change reasons are left out";
+
+function registerObjectReads(
+  reg: ReadRegistrar,
+  clients: CloudzeroClients,
+  now: () => number,
+): void {
+  const { testable, plain } = clients;
+
+  reg(
+    "cloudzero_budget_list",
+    `List CloudZero budgets (\`GET /v2/budgets?expand=current\`). Each item is ${BUDGET_SHAPE}. \`limit\` is the page size (1 to 500, default 100); \`nextCursor\` goes back as \`cursor\` (null on the last page). Needs the key scope \`budgets:read_budgets\`. Returns \`{ items, nextCursor, skipped }\`; \`skipped\` counts budgets with no id or name.${TEST_MODE_NOTE}`,
+    z.object({ limit: limitArg, cursor: cursorArg.optional() }),
+    async (p) => {
+      const params = new URLSearchParams({
+        expand: "current",
+        limit: String(p.limit ?? DEFAULT_LIMIT),
+      });
+      if (p.cursor !== undefined) params.set("cursor", p.cursor);
+      const endpoint = "/v2/budgets";
+      const root = await testable.get(withQuery(endpoint, params));
+      const nowMs = now();
+      const page = mapList(requiredList(root, "budgets", endpoint), (raw) =>
+        cloudzeroBudget(raw, nowMs),
+      );
+      return jsonResult(withTestMode({ ...page, nextCursor: checkedNextCursor(root) }));
+    },
+  );
+
+  reg(
+    "cloudzero_budget_get",
+    `Get one CloudZero budget by its \`budgetId\` (\`GET /v2/budgets/{budgetId}?expand=current\`): ${BUDGET_SHAPE}. Needs the key scope \`budgets:read_budget\`.${TEST_MODE_NOTE}`,
+    z.object({ budgetId: idArg }),
+    async (p) => {
+      const root = await orNotFound(
+        () => testable.get(`/v2/budgets/${encodeURIComponent(p.budgetId)}?expand=current`),
+        `no CloudZero budget ${p.budgetId}`,
+      );
+      const budget = cloudzeroBudget(required(root, "budget", "/v2/budgets/{budgetId}"), now());
+      if (budget === null) throw new Error(`CloudZero's budget ${p.budgetId} has no id or name`);
+      return jsonResult(withTestMode(budget));
+    },
+  );
+
+  reg(
+    "cloudzero_insight_list",
+    `List CloudZero Insights (\`GET /v2/insights\`): cost anomalies CloudZero found and issues people filed. Each item is ${INSIGHT_SHAPE}. \`status\` and \`effort\` keep only the insights with one of the given values. From 2027-01-01 CloudZero reports anomalies as incidents, not insights, so new anomalies stop appearing here. \`limit\` is the page size (1 to 500, default 100); \`nextCursor\` goes back as \`cursor\`. Needs the key scope \`insights:read_insights\`. Returns \`{ items, nextCursor, skipped }\`.${TEST_MODE_NOTE}`,
+    z.object({
+      status: z.array(z.enum(INSIGHT_STATUSES)).max(5).optional(),
+      effort: z.array(z.enum(EFFORTS)).max(4).optional(),
+      limit: limitArg,
+      cursor: cursorArg.optional(),
+    }),
+    async (p) => {
+      const params = new URLSearchParams({ limit: String(p.limit ?? DEFAULT_LIMIT) });
+      for (const status of p.status ?? []) params.append("status", status);
+      for (const effort of p.effort ?? []) params.append("effort", effort);
+      if (p.cursor !== undefined) params.set("cursor", p.cursor);
+      const endpoint = "/v2/insights";
+      const root = await testable.get(withQuery(endpoint, params));
+      const page = mapList(requiredList(root, "insights", endpoint), cloudzeroInsight);
+      return jsonResult(withTestMode({ ...page, nextCursor: checkedNextCursor(root) }));
+    },
+  );
+
+  reg(
+    "cloudzero_insight_get",
+    `Get one CloudZero Insight by its \`insightId\` (\`GET /v2/insights/{insightId}\`): ${INSIGHT_SHAPE}. Needs the key scope \`insights:read_insight\`.${TEST_MODE_NOTE}`,
+    z.object({ insightId: idArg }),
+    async (p) => {
+      const root = await orNotFound(
+        () => testable.get(`/v2/insights/${encodeURIComponent(p.insightId)}`),
+        `no CloudZero insight ${p.insightId}`,
+      );
+      const insight = cloudzeroInsight(required(root, "insight", "/v2/insights/{insightId}"));
+      if (insight === null) throw new Error(`CloudZero's insight ${p.insightId} has no id`);
+      return jsonResult(withTestMode(insight));
+    },
+  );
+
+  reg(
+    "cloudzero_recommendation_list",
+    `List CloudZero Optimize recommendations (\`GET /v2/optimize/recommendations\`), largest cost impact first. Each item is ${RECOMMENDATION_SHAPE}. CloudZero leaves out recommendations worth under $1 over 30 days. \`status\` keeps only the given statuses. \`limit\` is the page size (1 to 1000, default 100); \`nextCursor\` goes back as \`cursor\` (CloudZero then ignores the other filters and keeps the first page's). Needs the key scope \`optimize:list_recommendations\`. CloudZero documents no test mode here: this reads live recommendations even while CLOUDZERO_TEST_KEY is set. Returns \`{ items, nextCursor, skipped }\`; \`skipped\` counts entries with no recommendation id (e.g. group rows).`,
+    z.object({
+      status: z.array(z.enum(RECOMMENDATION_STATUSES)).max(4).optional(),
+      limit: z.number().int().min(1).max(1000).optional(),
+      cursor: cursorArg.optional(),
+    }),
+    async (p) => {
+      const params = new URLSearchParams({ limit: String(p.limit ?? DEFAULT_LIMIT) });
+      for (const status of p.status ?? []) params.append("status", status);
+      if (p.cursor !== undefined) params.set("cursor", p.cursor);
+      const endpoint = "/v2/optimize/recommendations";
+      const root = await plain.get(withQuery(endpoint, params));
+      const page = mapList(
+        requiredList(root, "recommendations", endpoint),
+        cloudzeroRecommendation,
+      );
+      return jsonResult({ ...page, nextCursor: checkedNextCursor(root) });
+    },
+  );
+
+  reg(
+    "cloudzero_recommendation_get",
+    `Get one CloudZero Optimize recommendation by its \`recommendationId\` (\`GET /v2/optimize/recommendations/{recommendationId}\`): ${RECOMMENDATION_SHAPE}. Needs the key scope \`optimize:get_recommendation\`. Reads the live recommendation even while CLOUDZERO_TEST_KEY is set.`,
+    z.object({ recommendationId: idArg }),
+    async (p) => {
+      // Optimize documents only 200 and 422, no 404: either refusal reads as "no such
+      // recommendation" (UNVERIFIED against a live account).
+      const root = await orNotFound(
+        () => plain.get(`/v2/optimize/recommendations/${encodeURIComponent(p.recommendationId)}`),
+        `no CloudZero recommendation ${p.recommendationId}`,
+        [404, 422],
+      );
+      const recommendation = cloudzeroRecommendation(
+        required(root, "recommendation", "/v2/optimize/recommendations/{recommendationId}"),
+      );
+      if (recommendation === null) {
+        throw new Error(`CloudZero's recommendation ${p.recommendationId} has no id`);
+      }
+      return jsonResult(recommendation);
     },
   );
 }
