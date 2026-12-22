@@ -20,6 +20,7 @@
 │       └── src/
 │           ├── server.ts           the entry point, and the only required file
 │           ├── tools.ts            the tool surface, as an exported register…Tools()
+│           ├── tools/              a large surface's registration parts, one per resource
 │           └── …                   search filters, transport adapters, pure logic
 ├── shared/                 helpers every connector imports by relative path
 ├── standalone/             the `nimbus-connector` launcher (the package `bin`)
@@ -52,6 +53,12 @@ launcher requires; everything else is that connector's own decomposition.
 
 `server.ts` reads the environment, builds the clients, calls one exported
 `register<Name>Tools(…)`, and connects the transport. Everything it registers lives in `tools.ts`.
+
+A large tool surface is divided by resource (issues, pull requests, pipelines, files…). Each part is
+a function that takes the connector's registrars and lives in its own module under `src/tools/`;
+`register<Name>Tools()` stays in `tools.ts` and calls the parts in the order the tools are listed.
+That order is part of the wire surface. The launcher, the consent audit and the write-scope tests
+read every source file under `src/`, so a write registered in a part is seen like any other.
 
 This is not a style preference. A module that constructs its clients and registers its tools at
 module scope **cannot be imported by a test** — importing it opens a real stdio transport, and in

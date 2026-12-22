@@ -34,6 +34,7 @@ Architectural constraints, not preferences. Do not suggest changes that violate 
 ```
 connectors/<id>/src/server.ts   the entry point — its presence is what defines a connector
 connectors/<id>/src/tools.ts    the tool surface: one exported register<Name>Tools()
+connectors/<id>/src/tools/      a large surface's registration parts, one module per resource
 shared/                         kits every connector imports by relative path (../../../shared/…)
 standalone/                     the `nimbus-connector` launcher (the package bin)
 scripts/                        repo tooling + its tests

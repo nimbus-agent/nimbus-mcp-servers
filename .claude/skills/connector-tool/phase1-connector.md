@@ -16,12 +16,11 @@ are in [SKILL.md](./SKILL.md), not repeated here. Nothing in this phase edits th
     `registerPrepareTool`. Its id goes in [shared/prepare-tool-ids.ts](../../../shared/prepare-tool-ids.ts)
     **and** in the exact list `shared/prepare-tool-ids.test.ts` asserts, and it ends in no read verb.
   - Otherwise the read registrar.
-- Write registrations appear in `src/server.ts` or `src/tools.ts`, on a line the standalone launcher's
+- Write registrations appear in `src/server.ts`, `src/tools.ts` or a module under `src/tools/`, on a line the standalone launcher's
   `registersWriteTool` accepts (`registerWriteTool,` or `register<Letters>WriteTool(`), in a static
   shape the gateway's `connector-write-registrations.ts` can follow: no default export, no `let`, no
-  shadowed or computed registrar. The consent audit scans every file, but the launcher scans only those
-  two. A registration in a helper file passes `bun run check` and then makes `nimbus-connector <id>`
-  exit 3.
+  shadowed or computed registrar. The consent audit and the launcher both read every source file under
+  `src/`.
 - `hitlRequired` in `nimbus.extension.json` matches the writes.
 - A write that must be refused for a cross-field rule (`line` only with `path`) or any input the tool
   is certain to reject passes `refuseBefore` in its registrar config. The registrar takes only a
@@ -75,7 +74,8 @@ Extra steps.
   `pagerduty` connectors. When a connector's writes start refusing redirects, add it to the list in
   that "Redirects" paragraph.
 - A model-chosen CLI value goes through a `cli-json-kit` schema, in the tool's schema.
-- A prepare tool is registered in `src/tools.ts`, which the gateway's `prepare-tools.test.ts` reads,
+- A prepare tool is registered in `src/tools.ts` or a module under `src/tools/`; the gateway's
+  `prepare-tools.test.ts` reads one named file per connector, so say which in the hand-off. Register it
   with `registerPrepareTool("<id>"`. Its prefix maps to its directory, or is added to
   `CONNECTOR_OF_PREFIX` in `shared/prepare-tool-ids.test.ts`.
 
