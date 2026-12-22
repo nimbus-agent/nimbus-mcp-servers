@@ -8,6 +8,7 @@ import {
 } from "../../../shared/mcp-tool-kit.ts";
 import { datadogClient } from "./client.ts";
 import { registerAnomalyTools } from "./tools/anomalies.ts";
+import { registerBudgetReads } from "./tools/budgets.ts";
 import { registerCostTools } from "./tools/costs.ts";
 import { registerMetadataTools } from "./tools/metadata.ts";
 import { registerRecommendationTools } from "./tools/recommendations.ts";
@@ -22,6 +23,8 @@ export const DATADOG_TOOL_NAMES = [
   "datadog_cost_anomaly_list",
   "datadog_cost_anomaly_get",
   "datadog_cost_recommendation_list",
+  "datadog_budget_list",
+  "datadog_budget_get",
 ] as const;
 
 /** The server the tools register on: the consent kit's shape plus the read registrar's. */
@@ -61,4 +64,5 @@ export function registerDatadogToolsWith(server: DatadogServer, deps: DatadogDep
   registerMetadataTools(reg, client, now);
   registerAnomalyTools(reg, client);
   registerRecommendationTools(reg, client);
+  registerBudgetReads(reg, client, now);
 }

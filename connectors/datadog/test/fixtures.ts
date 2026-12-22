@@ -46,3 +46,37 @@ export function paramsOf(req: RecordedRequest | undefined): URLSearchParams {
 export function trace(stub: FetchStub): string[] {
   return stub.calls.map((c) => `${c.method} ${new URL(c.url).pathname}`);
 }
+
+const PEOPLE = {
+  created_at: 1738258683590,
+  created_by: USER_ID,
+  updated_at: 1738258683590,
+  updated_by: USER_EMAIL,
+  org_id: ORG_ID,
+};
+
+const service = (tag_value: string) => [{ tag_key: "service", tag_value }];
+
+/** A budget grouped by service: two services in December 2026, one in January 2027. */
+export const BUDGET = {
+  id: "b_1",
+  type: "budget",
+  attributes: {
+    ...PEOPLE,
+    name: "my budget",
+    metrics_query: "aws.cost.amortized{service:ec2} by {service}",
+    start_month: 202612,
+    end_month: 202701,
+    total_amount: 1000,
+    entries: [
+      { month: 202612, amount: 500, tag_filters: service("ec2") },
+      { month: 202612, amount: 200, tag_filters: service("s3") },
+      { month: 202701, amount: 300, tag_filters: service("ec2") },
+    ],
+  },
+};
+
+/** {@link BUDGET} with `changes` laid over its attributes. */
+export function budgetWith(changes: Record<string, unknown>) {
+  return { ...BUDGET, attributes: { ...BUDGET.attributes, ...changes } };
+}
