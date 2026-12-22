@@ -1,7 +1,9 @@
 /** The keys, the stand-in connector and the scratch setup the registry publish tests share. */
 
+import { afterEach, beforeEach } from "bun:test";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { derivePublicKey, type RegistryIndex } from "./publish-registry.ts";
@@ -52,3 +54,69 @@ export const fakeBuild = async (outFile: string): Promise<void> => {
 export const PACKED_BYTES = "pretend-tgz-bytes";
 export const sha256Of = (text: string | Buffer): string =>
   createHash("sha256").update(text).digest("hex");
+
+/** This test's own directory, made and removed around it by {@link useScratch}. */
+export let scratch: string;
+
+/** Each test file that needs a scratch directory calls this once. */
+export function useScratch(): void {
+  beforeEach(() => {
+    scratch = mkdtempSync(join(tmpdir(), "publish-registry-test-"));
+  });
+  afterEach(() => {
+    rmSync(scratch, { recursive: true, force: true });
+  });
+}
+
+/** A connector directory shaped like connectors/readwise, in the scratch dir. */
+export function fakeConnector(version = "0.2.0"): string {
+  const dir = join(scratch, "connector");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, "nimbus.extension.json"),
+    `${JSON.stringify({ id: ID, version, entrypoint: "dist/server.js", description: "é ✓" }, null, 2)}\n`,
+  );
+  writeFileSync(join(dir, "README.md"), "# Readwise\n");
+  return dir;
+}
+
+/** Registry, key files, package and scores dirs for the two keyed steps, all in the scratch dir. */
+export function keyedSetup(index: RegistryIndex | undefined) {
+  const registry = join(scratch, "registry");
+  mkdirSync(registry);
+  if (index !== undefined) {
+    writeFileSync(join(registry, "index.json"), JSON.stringify(index));
+  }
+  const keys = join(scratch, "keys");
+  mkdirSync(keys);
+  writeFileSync(join(keys, "publisher.key"), `${SEED_B64}\n`, { mode: 0o600 });
+  writeFileSync(join(keys, "root.key"), `${OTHER_SEED_B64}\n`, { mode: 0o600 });
+  const packageDir = join(scratch, "package");
+  const scoresDir = join(scratch, "scores");
+  mkdirSync(packageDir);
+  mkdirSync(scoresDir);
+  const packageFile = join(packageDir, "package.tgz");
+  const scoresFile = join(scoresDir, "scores.json");
+  return {
+    registry,
+    packageFile,
+    scoresFile,
+    pack: {
+      cli: "/opt/nimbus",
+      registryDir: registry,
+      publisherKeyFile: join(keys, "publisher.key"),
+      publisherId: "nimbus",
+      packageFile,
+      connectorDir: fakeConnector(),
+    },
+    add: {
+      cli: "/opt/nimbus",
+      registryDir: registry,
+      rootKeyFile: join(keys, "root.key"),
+      packageFile,
+      scoresFile,
+      packageSha256: sha256Of(PACKED_BYTES),
+      connectorDir: fakeConnector(),
+    },
+  };
+}

@@ -1,15 +1,12 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   realpathSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -23,6 +20,7 @@ import {
   stageManifest,
 } from "./publish-registry.ts";
 import {
+  fakeConnector,
   ID,
   indexWith,
   OTHER_SEED_B64,
@@ -32,15 +30,11 @@ import {
   RFC8032_SEED_HEX,
   ROOT,
   SEED_B64,
+  scratch,
+  useScratch,
 } from "./publish-registry-fixtures.ts";
 
-let scratch: string;
-beforeEach(() => {
-  scratch = mkdtempSync(join(tmpdir(), "publish-registry-test-"));
-});
-afterEach(() => {
-  rmSync(scratch, { recursive: true, force: true });
-});
+useScratch();
 
 describe("derivePublicKey", () => {
   test("matches RFC 8032 test vector 1", () => {
@@ -146,18 +140,6 @@ describe("stageManifest", () => {
     );
   });
 });
-
-/** A connector directory shaped like connectors/readwise, in the scratch dir. */
-function fakeConnector(version = "0.2.0"): string {
-  const dir = join(scratch, "connector");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    join(dir, "nimbus.extension.json"),
-    `${JSON.stringify({ id: ID, version, entrypoint: "dist/server.js", description: "é ✓" }, null, 2)}\n`,
-  );
-  writeFileSync(join(dir, "README.md"), "# Readwise\n");
-  return dir;
-}
 
 describe("checkPublish (the keyless --check mode)", () => {
   test("a version not in the index means publish", () => {

@@ -1,8 +1,7 @@
 /** Adding the packed file to the registry with the root key. */
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, test } from "bun:test";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   addToRegistry,
@@ -13,74 +12,16 @@ import {
 import {
   ID,
   indexWith,
-  OTHER_SEED_B64,
+  keyedSetup,
   PACKED_BYTES,
   PUB_B64,
   PUBLISHER,
-  SEED_B64,
+  scratch,
   sha256Of,
+  useScratch,
 } from "./publish-registry-fixtures.ts";
 
-let scratch: string;
-beforeEach(() => {
-  scratch = mkdtempSync(join(tmpdir(), "publish-registry-test-"));
-});
-afterEach(() => {
-  rmSync(scratch, { recursive: true, force: true });
-});
-
-/** A connector directory shaped like connectors/readwise, in the scratch dir. */
-function fakeConnector(version = "0.2.0"): string {
-  const dir = join(scratch, "connector");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    join(dir, "nimbus.extension.json"),
-    `${JSON.stringify({ id: ID, version, entrypoint: "dist/server.js", description: "é ✓" }, null, 2)}\n`,
-  );
-  writeFileSync(join(dir, "README.md"), "# Readwise\n");
-  return dir;
-}
-
-/** Registry, key files, package and scores dirs for the two keyed steps, all in the scratch dir. */
-function keyedSetup(index: RegistryIndex | undefined) {
-  const registry = join(scratch, "registry");
-  mkdirSync(registry);
-  if (index !== undefined) {
-    writeFileSync(join(registry, "index.json"), JSON.stringify(index));
-  }
-  const keys = join(scratch, "keys");
-  mkdirSync(keys);
-  writeFileSync(join(keys, "publisher.key"), `${SEED_B64}\n`, { mode: 0o600 });
-  writeFileSync(join(keys, "root.key"), `${OTHER_SEED_B64}\n`, { mode: 0o600 });
-  const packageDir = join(scratch, "package");
-  const scoresDir = join(scratch, "scores");
-  mkdirSync(packageDir);
-  mkdirSync(scoresDir);
-  const packageFile = join(packageDir, "package.tgz");
-  const scoresFile = join(scoresDir, "scores.json");
-  return {
-    registry,
-    packageFile,
-    scoresFile,
-    pack: {
-      cli: "/opt/nimbus",
-      registryDir: registry,
-      publisherKeyFile: join(keys, "publisher.key"),
-      publisherId: "nimbus",
-      packageFile,
-      connectorDir: fakeConnector(),
-    },
-    add: {
-      cli: "/opt/nimbus",
-      registryDir: registry,
-      rootKeyFile: join(keys, "root.key"),
-      packageFile,
-      scoresFile,
-      packageSha256: sha256Of(PACKED_BYTES),
-      connectorDir: fakeConnector(),
-    },
-  };
-}
+useScratch();
 
 describe("addToRegistry", () => {
   /** A CLI stand-in: records argv, and `maintain add` writes the version into the index. */

@@ -1,17 +1,15 @@
 /** The command line: modes, fixed paths, and what may not reach a message. */
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import {
   chmodSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   assertOutside,
@@ -31,16 +29,12 @@ import {
   PUBLISHER,
   READWISE,
   SEED_B64,
+  scratch,
   sha256Of,
+  useScratch,
 } from "./publish-registry-fixtures.ts";
 
-let scratch: string;
-beforeEach(() => {
-  scratch = mkdtempSync(join(tmpdir(), "publish-registry-test-"));
-});
-afterEach(() => {
-  rmSync(scratch, { recursive: true, force: true });
-});
+useScratch();
 
 describe("runCli", () => {
   /**
