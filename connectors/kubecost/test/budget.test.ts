@@ -133,6 +133,15 @@ describe("scrubSecrets", () => {
     expect(scrubSecrets('"alice.secret@example.c"')).toBe('"<email>"');
     expect(scrubSecrets("to ops@corp, and")).toBe("to <email>, and");
     expect(scrubSecrets("a trailing @")).toBe("a trailing <email>");
+    expect(scrubSecrets("a@b@c d")).toBe("<email> d");
+  });
+
+  it("reads a long run without an @ once, not once per character", () => {
+    const run = "a".repeat(200_000);
+    const start = performance.now();
+    expect(scrubSecrets(run)).toBe(run);
+    // A pattern that starts over at every character needs more than ten seconds here.
+    expect(performance.now() - start).toBeLessThan(2_000);
   });
 
   it("replaces a URL whatever the case of its scheme", () => {
