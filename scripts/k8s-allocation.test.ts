@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { KUBECOST_API, KUBECOST_TOOL_NAMES } from "../connectors/kubecost/src/tools.ts";
+import { KUBECOST_API } from "../connectors/kubecost/src/tools.ts";
 import { OPENCOST_API, OPENCOST_TOOL_NAMES } from "../connectors/opencost/src/tools.ts";
 import type { CostRow } from "../shared/cost-kit.ts";
 import { registerAllocationTools } from "../shared/k8s-allocation.ts";
@@ -32,7 +32,7 @@ const CASES = [
   {
     id: "kubecost",
     api: KUBECOST_API,
-    names: KUBECOST_TOOL_NAMES,
+    names: ["kubecost_allocation_list"],
     base: KUBECOST_BASE,
     urlEnv: "KUBECOST_URL",
     tokenEnv: "KUBECOST_TOKEN",
