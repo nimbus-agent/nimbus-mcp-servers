@@ -1,4 +1,12 @@
-import { type Budget, cliDay, finiteNumber, textOrNull } from "../../../shared/cost-kit.ts";
+import {
+  type Budget,
+  cliDay,
+  finiteNumber,
+  lastDayOfMonth,
+  monthTotal,
+  textOrNull,
+} from "../../../shared/cost-kit.ts";
+import { pick } from "../../../shared/json-reply.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
 import {
   at,
@@ -74,23 +82,6 @@ function budgetEntry(raw: unknown): DatadogBudgetEntry | null {
   };
 }
 
-/** What the entries of `month` add up to, or null when there are none or one cannot be read. */
-function monthLimit(entries: readonly DatadogBudgetEntry[], month: string): number | null {
-  const amounts = entries.filter((e) => e.month === month).map((e) => e.amount);
-  if (amounts.length === 0) return null;
-  let sum = 0;
-  for (const amount of amounts) {
-    if (amount === null) return null;
-    sum += amount;
-  }
-  return sum;
-}
-
-/** The last day of `YYYY-MM`. */
-function lastDay(month: string): string {
-  return cliDay(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0));
-}
-
 /** A raw budget, or null when it has no id or name. Who made it, and where, is left out. */
 export function datadogBudget(raw: unknown, meta: unknown, nowMs: number): DatadogBudget | null {
   const id = textOrNull(at(raw, ["id"]));
@@ -106,13 +97,13 @@ export function datadogBudget(raw: unknown, meta: unknown, nowMs: number): Datad
     name,
     type: "COST",
     period: "MONTHLY",
-    limit: monthLimit(entries, cliDay(nowMs).slice(0, 7)),
+    limit: monthTotal(entries, cliDay(nowMs).slice(0, 7)),
     unit: textOrNull(at(a, ["costs_unit", "name"])),
     currency: null,
     actualSpend: finiteNumber(at(a, ["costs", "actual"])),
     forecastedSpend: finiteNumber(at(a, ["costs", "forecast"])),
     startDate: startMonth === null ? null : `${startMonth}-01`,
-    endDate: endMonth === null ? null : lastDay(endMonth),
+    endDate: endMonth === null ? null : lastDayOfMonth(endMonth),
     metricsQuery: textOrNull(a["metrics_query"]),
     startMonth,
     endMonth,
@@ -142,12 +133,6 @@ export async function readBudget(
     raw: requiredObject(root, ["data"], `${BUDGET_PATH}/{budgetId}`),
     meta: at(root, ["meta"]),
   };
-}
-
-/** `source`'s own `keys`, those it has. */
-function pick(source: unknown, keys: readonly string[]): Record<string, unknown> {
-  const from = asRecord(source) ?? {};
-  return Object.fromEntries(keys.filter((k) => from[k] !== undefined).map((k) => [k, from[k]]));
 }
 
 const ENTRY_KEYS = ["month", "amount", "tag_filters"];

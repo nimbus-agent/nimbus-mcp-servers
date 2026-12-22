@@ -110,3 +110,30 @@ export const RAW_ANOMALY = {
     { name: "cloudRegion", value: "us-east-1" },
   ],
 };
+
+export const BUDGET_ID = "crn:17748:budget/5b3f39df-390b-4913-93f2-859dccd1cee9";
+
+/** The 12 months of 2026. */
+export const MONTHS_2026 = Array.from(
+  { length: 12 },
+  (_, i) => `2026-${String(i + 1).padStart(2, "0")}`,
+);
+
+/** A budget split by a perspective, as the documentation shows one, with the person who made it. */
+export const RAW_BUDGET = {
+  __typename: "Budget",
+  id: BUDGET_ID,
+  cloud: "AWS",
+  name: "Platform",
+  useAmortization: true,
+  isActive: true,
+  fiscalStart: "2026-01",
+  fiscalEnd: "2026-12",
+  type: "CATEGORIZED",
+  useRollover: false,
+  createdBy: "jane.doe",
+  data: MONTHS_2026.flatMap((period) => [
+    { period, amount: 1000.5, perspectiveId: "p1", perspectiveGroupId: "web" },
+    { period, amount: 200, perspectiveId: "p1", perspectiveGroupId: "db" },
+  ]),
+};

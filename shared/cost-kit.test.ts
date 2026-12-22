@@ -7,6 +7,8 @@ import {
   currencyOrNull,
   finiteNumber,
   largestGroups,
+  lastDayOfMonth,
+  monthTotal,
   strictNumber,
   textOrNull,
   utcDay,
@@ -163,5 +165,24 @@ describe("largestGroups", () => {
       groupsLeftOut: 0,
       amountLeftOut: 0,
     });
+  });
+});
+
+describe("monthTotal and lastDayOfMonth", () => {
+  const entries = [
+    { month: "2026-12", amount: 1.5 },
+    { month: "2026-12", amount: 2 },
+    { month: "2026-11", amount: null },
+  ];
+
+  it("adds up a month, and does not guess one that is absent or unreadable", () => {
+    expect(monthTotal(entries, "2026-12")).toBe(3.5);
+    expect(monthTotal(entries, "2026-11")).toBeNull();
+    expect(monthTotal(entries, "2026-10")).toBeNull();
+  });
+
+  it("knows a leap year", () => {
+    expect(lastDayOfMonth("2028-02")).toBe("2028-02-29");
+    expect(lastDayOfMonth("2026-12")).toBe("2026-12-31");
   });
 });

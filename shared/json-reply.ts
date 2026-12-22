@@ -33,3 +33,9 @@ export function strings(value: unknown): string[] {
 export function listOrEmpty(value: unknown): readonly unknown[] {
   return Array.isArray(value) ? value : [];
 }
+
+/** `source`'s own `keys`, those it has. */
+export function pick(source: unknown, keys: readonly string[]): Record<string, unknown> {
+  const from = asRecord(source) ?? {};
+  return Object.fromEntries(keys.filter((k) => from[k] !== undefined).map((k) => [k, from[k]]));
+}

@@ -207,3 +207,23 @@ export function largestGroups(
     amountLeftOut: leftOut.reduce((sum, group) => sum + group.total, 0),
   };
 }
+
+/** What the budget entries of `month` add up to, or null when there are none or one is unreadable. */
+export function monthTotal(
+  entries: readonly { readonly month: string; readonly amount: number | null }[],
+  month: string,
+): number | null {
+  const amounts = entries.filter((e) => e.month === month).map((e) => e.amount);
+  if (amounts.length === 0) return null;
+  let sum = 0;
+  for (const amount of amounts) {
+    if (amount === null) return null;
+    sum += amount;
+  }
+  return sum;
+}
+
+/** The last day of `YYYY-MM`, as `YYYY-MM-DD`. */
+export function lastDayOfMonth(month: string): string {
+  return cliDay(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0));
+}

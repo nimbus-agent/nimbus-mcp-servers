@@ -3,6 +3,7 @@ import type { JsonFetch } from "../../../shared/env-json-api.ts";
 import { createRegisterSimpleTool, createZodToolRegistrar } from "../../../shared/mcp-tool-kit.ts";
 import { cloudhealthClient } from "./client.ts";
 import { registerAnomalyTools } from "./tools/anomalies.ts";
+import { registerBudgetReads } from "./tools/budgets.ts";
 import { registerCostTools } from "./tools/costs.ts";
 import { registerPerspectiveTools } from "./tools/perspectives.ts";
 import { registerRecommendationTools } from "./tools/recommendations.ts";
@@ -16,6 +17,8 @@ export const CLOUDHEALTH_TOOL_NAMES = [
   "cloudhealth_cost_anomaly_list",
   "cloudhealth_cost_anomaly_get",
   "cloudhealth_recommendation_list",
+  "cloudhealth_budget_list",
+  "cloudhealth_budget_get",
 ] as const;
 
 /** The server the tools register on: the consent kit's shape plus the read registrar's. */
@@ -44,4 +47,5 @@ export function registerCloudhealthToolsWith(
   registerPerspectiveTools(reg, client);
   registerAnomalyTools(reg, client);
   registerRecommendationTools(reg, client);
+  registerBudgetReads(reg, client, now);
 }
