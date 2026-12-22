@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { standaloneEligibility } from "./launcher.ts";
+import { registersWriteTool, standaloneEligibility } from "./launcher.ts";
 
 describe("eligibility reads the connector's whole src folder", () => {
   test("a connector whose write is registered in a module under src/tools is recognised", () => {
@@ -26,5 +26,23 @@ describe("eligibility reads the connector's whole src folder", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("a registrar that is only carried around registers nothing", () => {
+  test("returning it, or unpacking it from a kit, is not a registration", () => {
+    const returned = "return {\n  reg,\n  registerWriteTool,\n};\n";
+    const unpacked = "const {\n  registerWriteTool,\n} = kit;\n";
+    expect(registersWriteTool(returned)).toBe(false);
+    expect(registersWriteTool(unpacked)).toBe(false);
+  });
+
+  test("handing it to a kit, or calling it beside those shapes, still is", () => {
+    expect(registersWriteTool("registerImapTools({\n  reg,\n  registerWriteTool,\n});\n")).toBe(
+      true,
+    );
+    expect(
+      registersWriteTool('const { a } = kit;\nregisterWriteTool("x_create", cfg);\nreturn { a };\n'),
+    ).toBe(true);
   });
 });

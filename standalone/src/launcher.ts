@@ -5,11 +5,15 @@ import { fileURLToPath } from "node:url";
 /** Connector ids are directory names: lowercase letters, digits and hyphens only. */
 const ID_RE = /^[a-z0-9-]+$/;
 
+/** A flat object that is returned or unpacked: `return { … }` or `const { … }`. */
+const CARRIED_OBJECT = /\b(?:return|const)\s*\{[^{}]*\}/g;
+
 /**
  * Does this source register a write tool?
  *
  * A registration CALL, or the registrar handed to a shared kit — not a bare substring, which the
- * registrar's own `const registerWriteTool = ...` would satisfy even with nothing registered.
+ * registrar's own `const registerWriteTool = ...` would satisfy even with nothing registered. Nor
+ * the name alone on a line of a returned or unpacked object, which only carries the registrar on.
  *
  * The ONE copy. `audit:connector-consent` (scripts/check-connector-consent.ts) imports it rather
  * than keeping a twin, so the launcher's runtime verdict and the audit's static one cannot drift.
@@ -29,7 +33,7 @@ const ID_RE = /^[a-z0-9-]+$/;
  * unchanged — including the trailing-comma form, which still requires the comma to end the line.
  */
 export function registersWriteTool(src: string): boolean {
-  for (const line of src.split("\n")) {
+  for (const line of src.replace(CARRIED_OBJECT, "").split("\n")) {
     // trim(), not trimStart(): the equality below is exact, and a CRLF checkout leaves a trailing
     // carriage return that breaks it. Observed in the consent audit on the first run of this repo
     // on its own, before .gitattributes existed: it reported imap and protonmail as declaring
