@@ -7,7 +7,7 @@ name: Registry publish
 # no-op, decided in `preflight` without the keys, so it never asks for an approval. The procedure
 # and the owner's one-time setup are in docs/publishing.md.
 #
-# The protections here are pinned by scripts/publish-registry.test.ts, which parses this file.
+# The protections here are pinned by scripts/publish-registry-workflow.test.ts, which parses this file.
 
 on:
   workflow_dispatch:
