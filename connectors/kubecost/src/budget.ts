@@ -107,16 +107,37 @@ export function kubecostBudget(raw: unknown): KubecostBudget | null {
 const SNIPPET_MAX = 400;
 
 /**
- * Throws `<label> <code>: <message>` when a `{ code, data }` reply carries a number `code` other
- * than 200, which Kubecost may send on an HTTP 200. The message is scrubbed and bounded.
+ * The `code` and scrubbed, bounded message of a `{ code, data }` reply whose number `code` is not
+ * 200 (Kubecost may send one on an HTTP 200), else undefined.
  */
-export function throwOnFailingCode(root: unknown, prefix: string): void {
+function failingCode(root: unknown): { code: number; message: string } | undefined {
   const rec = asRecord(root);
   const code = rec?.["code"];
-  if (typeof code !== "number" || code === 200) return;
+  if (typeof code !== "number" || code === 200) return undefined;
   const message = rec?.["message"];
   const text = typeof message === "string" ? message : JSON.stringify(root);
-  throw new Error(`${prefix} ${String(code)}: ${scrubSecrets(text.slice(0, SNIPPET_MAX))}`);
+  return { code, message: scrubSecrets(text.slice(0, SNIPPET_MAX)) };
+}
+
+/**
+ * Throws `Kubecost refused the budget <what> (code <code>): <message>` on a failing `code`: the
+ * body says the write was not applied.
+ */
+export function throwOnRefusedWrite(root: unknown, what: "write" | "delete"): void {
+  const failed = failingCode(root);
+  if (failed !== undefined) {
+    throw new Error(
+      `Kubecost refused the budget ${what} (code ${String(failed.code)}): ${failed.message}`,
+    );
+  }
+}
+
+/** Throws `<prefix> <code>: <message>` on a failing `code` (see {@link failingCode}). */
+export function throwOnFailingCode(root: unknown, prefix: string): void {
+  const failed = failingCode(root);
+  if (failed !== undefined) {
+    throw new Error(`${prefix} ${String(failed.code)}: ${failed.message}`);
+  }
 }
 
 /**
@@ -130,4 +151,117 @@ export function budgetData(root: unknown, label: string): readonly unknown[] {
   if (data === null) return [];
   if (!Array.isArray(data)) throw new Error(`${label} returned no budget list`);
   return data;
+}
+
+export type BudgetInterval = "weekly" | "monthly";
+
+/** The arguments a budget write takes (the create's are all set; the update's are optional). */
+export interface BudgetWriteArgs {
+  readonly budgetId?: string | undefined;
+  readonly name?: string | undefined;
+  readonly budgetType?: string | undefined;
+  readonly values?: Readonly<Record<string, readonly string[]>> | undefined;
+  readonly interval?: BudgetInterval | undefined;
+  readonly intervalDay?: number | undefined;
+  readonly spendLimit?: number | undefined;
+}
+
+/** Why `day` cannot be the reset day of an `interval` budget, else undefined. */
+export function intervalDayRefusal(
+  interval: string | null | undefined,
+  day: number | undefined,
+): string | undefined {
+  if (day === undefined) return undefined;
+  if (interval === "weekly" && (day < 0 || day > 6)) {
+    return "a weekly budget's intervalDay is 0 (Sunday) to 6 (Saturday)";
+  }
+  if (interval === "monthly" && (day < 1 || day > 31)) {
+    return "a monthly budget's intervalDay is a day of the month, 1 to 31";
+  }
+  return undefined;
+}
+
+/**
+ * A refusal no consent can lift, else undefined. Called before the prompt and again by the
+ * handler, since gateway mode never runs the first. An update's day given without a new interval
+ * is judged by the handler once it has read the budget's own interval.
+ */
+export function budgetRefusal(
+  args: BudgetWriteArgs,
+  kind: "create" | "update",
+): string | undefined {
+  if (kind === "create" && args.interval === "monthly" && args.intervalDay === undefined) {
+    return "a monthly budget needs intervalDay (the day of the month it resets)";
+  }
+  if (kind === "update") {
+    const changes = [args.name, args.values, args.interval, args.intervalDay, args.spendLimit];
+    if (changes.every((c) => c === undefined)) {
+      return "give at least one of name, values, interval, intervalDay or spendLimit to change";
+    }
+    if (args.interval !== undefined && args.intervalDay === undefined) {
+      return "give intervalDay with a new interval";
+    }
+  }
+  return args.interval === undefined
+    ? undefined
+    : intervalDayRefusal(args.interval, args.intervalDay);
+}
+
+/**
+ * The create's body. Both type fields are sent: IBM's current 2.x docs name it `budgetType`, the
+ * older docs `type`, and a Go decoder ignores the one it does not know. `kind: "soft"` is what
+ * every doc example sends. No `id` (Kubecost issues one) and no `actions` (never set here).
+ */
+export function createBody(args: BudgetWriteArgs): Record<string, unknown> {
+  return {
+    name: args.name,
+    type: args.budgetType,
+    budgetType: args.budgetType,
+    values: args.values,
+    kind: "soft",
+    interval: args.interval,
+    ...(args.intervalDay === undefined ? {} : { intervalDay: args.intervalDay }),
+    spendLimit: args.spendLimit,
+  };
+}
+
+/**
+ * The update's body: the budget as read, so every field this connector does not set (`actions`
+ * above all, with its recipients) goes back exactly as Kubecost holds it, minus the computed
+ * `window` and `currentSpend`, with the given fields replaced and both type fields set to the
+ * budget's own type.
+ */
+export function updateBody(
+  read: Readonly<Record<string, unknown>>,
+  args: BudgetWriteArgs,
+): Record<string, unknown> {
+  const { window: _window, currentSpend: _spend, ...kept } = read;
+  const type = textOrNull(read["budgetType"]) ?? textOrNull(read["type"]);
+  return {
+    ...kept,
+    ...(type === null ? {} : { type, budgetType: type }),
+    ...(args.name === undefined ? {} : { name: args.name }),
+    ...(args.values === undefined ? {} : { values: args.values }),
+    ...(args.interval === undefined ? {} : { interval: args.interval }),
+    ...(args.intervalDay === undefined ? {} : { intervalDay: args.intervalDay }),
+    ...(args.spendLimit === undefined ? {} : { spendLimit: args.spendLimit }),
+  };
+}
+
+/**
+ * The budget a write's reply describes: `data` itself when it is an object, else its only entry,
+ * else the last entry matching `match` (the new name on a create, the id on an update), else null.
+ * A failing `code` throws: the body says the write was not applied.
+ */
+export function writtenBudget(
+  root: unknown,
+  match: (b: KubecostBudget) => boolean,
+): KubecostBudget | null {
+  throwOnRefusedWrite(root, "write");
+  const data = asRecord(root)?.["data"];
+  if (asRecord(data) !== undefined) return kubecostBudget(data);
+  if (!Array.isArray(data)) return null;
+  if (data.length === 1) return kubecostBudget(data[0]);
+  const mapped = data.map(kubecostBudget).filter((b): b is KubecostBudget => b !== null);
+  return mapped.findLast(match) ?? null;
 }

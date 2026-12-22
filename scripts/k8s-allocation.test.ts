@@ -323,11 +323,12 @@ for (const c of CASES) {
       expect(schema.safeParse({ aggregate: "label:team" }).success).toBe(true);
     });
 
-    it("is read-only: no HITL action, no static host, no consent kit", () => {
+    it("declares its own HITL actions, no static host, and the shared reader has no consent kit", () => {
       const manifest = JSON.parse(
         readFileSync(join(ROOT, "connectors", c.id, "nimbus.extension.json"), "utf8"),
       ) as { permissions: { network: string[] }; hitlRequired: string[] };
-      expect(manifest.hitlRequired).toEqual([]);
+      // OpenCost has no write API; Kubecost's budget writes are its own, not the shared reader's.
+      expect(manifest.hitlRequired).toEqual(c.id === "kubecost" ? ["write", "delete"] : []);
       expect(manifest.permissions.network).toEqual([]);
       const source = readFileSync(join(ROOT, "shared", "k8s-allocation.ts"), "utf8");
       expect(source).not.toContain("createWriteToolRegistrar");

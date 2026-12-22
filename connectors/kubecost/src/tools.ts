@@ -1,8 +1,13 @@
 import { z } from "zod";
-import type { ConsentServer } from "../../../shared/consent-kit.ts";
-import { createJsonGetter, type JsonFetch } from "../../../shared/env-json-api.ts";
+import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
+import {
+  createJsonGetter,
+  createJsonSender,
+  type JsonFetch,
+} from "../../../shared/env-json-api.ts";
 import {
   type AllocationApi,
+  allocationHost,
   allocationJsonConfig,
   registerAllocationTools,
 } from "../../../shared/k8s-allocation.ts";
@@ -13,7 +18,19 @@ import {
 } from "../../../shared/mcp-tool-kit.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
 import { alertStatusEntries, kubecostAlertConfig, kubecostAlertStatus } from "./alert.ts";
-import { budgetData, kubecostBudget, scrubSecrets, throwOnFailingCode } from "./budget.ts";
+import {
+  type BudgetWriteArgs,
+  budgetData,
+  budgetRefusal,
+  createBody,
+  intervalDayRefusal,
+  kubecostBudget,
+  scrubSecrets,
+  throwOnFailingCode,
+  throwOnRefusedWrite,
+  updateBody,
+  writtenBudget,
+} from "./budget.ts";
 
 /**
  * Kubecost (https://www.kubecost.com), reached at the owner's own cost-analyzer service
@@ -38,6 +55,9 @@ export const KUBECOST_TOOL_NAMES = [
   "kubecost_budget_get",
   "kubecost_alert_list",
   "kubecost_alert_status_list",
+  "kubecost_budget_create",
+  "kubecost_budget_update",
+  "kubecost_budget_delete",
 ] as const;
 
 /** A budget id as Kubecost issues it; it reaches a query string and a body. */
@@ -47,7 +67,43 @@ const budgetIdArg = z
   .string()
   .regex(BUDGET_ID, "a Kubecost budget id: letters, digits, '_' and '-' only, 1 to 128 characters");
 
+/** A workload category: `namespace`, `cluster`, `label:<name>` and the like. */
+const CATEGORY = /^[A-Za-z][A-Za-z0-9_.:/-]{0,252}$/;
+/** Whether `s` holds a C0 control character or DEL. */
+function hasControlChar(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x20 || c === 0x7f) return true;
+  }
+  return false;
+}
+
+const valuesArg = z
+  .record(
+    z.string().regex(CATEGORY, "a workload category such as namespace, cluster or label:<name>"),
+    z
+      .array(
+        z
+          .string()
+          .min(1)
+          .max(253)
+          .refine((s) => !hasControlChar(s), "a name with no control characters"),
+      )
+      .min(1)
+      .max(50),
+  )
+  .refine((r) => {
+    const n = Object.keys(r).length;
+    return n >= 1 && n <= 20;
+  }, "values takes 1 to 20 categories");
+
+const budgetNameArg = z.string().trim().min(1).max(255);
+const intervalArg = z.enum(["weekly", "monthly"]);
+const intervalDayArg = z.number().int().min(0).max(31);
+const spendLimitArg = z.number().int().positive().max(1e12);
+
 const BUDGETS_PATH = "/model/budgets";
+const BUDGET_PATH = "/model/budget";
 const BUDGET_PAGE_DEFAULT = 200;
 const BUDGET_PAGE_MAX = 1000;
 const PAGE_CURSOR = /^[1-9]\d{0,6}$/;
@@ -86,8 +142,14 @@ export function registerKubecostToolsWith(server: KubecostServer, deps: Kubecost
   const reg = createZodToolRegistrar(createRegisterSimpleTool(server));
   registerAllocationTools(reg, KUBECOST_API);
 
+  const registerWriteTool = createWriteToolRegistrar(server, {
+    connector: "kubecost",
+    scopeEnv: "NIMBUS_MCP_KUBECOST_WRITE_SCOPE",
+    scopeKinds: ["budget", "instance"],
+  });
   const config = allocationJsonConfig(KUBECOST_API, deps.fetch);
   const kubecostGet = createJsonGetter(config);
+  const kubecostSend = createJsonSender(config);
 
   /** Every budget record the service holds, as raw records. */
   const readBudgets = (): Promise<readonly unknown[]> =>
@@ -186,5 +248,102 @@ export function registerKubecostToolsWith(server: KubecostServer, deps: Kubecost
         }
         return jsonResult({ items, skipped });
       }),
+  );
+
+  /** The budget as this connector shows it, for the audit log: no recipient is in it. */
+  const budgetPreState = async (p: { budgetId: string }): Promise<Record<string, unknown>> => {
+    const budget = kubecostBudget(await readBudget(p.budgetId));
+    return budget === null ? {} : { ...budget };
+  };
+
+  const createRefusal = (p: BudgetWriteArgs) => budgetRefusal(p, "create");
+  const updateRefusal = (p: BudgetWriteArgs) => budgetRefusal(p, "update");
+
+  registerWriteTool(
+    "kubecost_budget_create",
+    {
+      mutates: "kubecost.budget.create",
+      // A delete of the new budget undoes it.
+      recoverable: true,
+      scopeTargetOf: () => ({ kind: "instance", value: allocationHost(KUBECOST_API.urlEnv) }),
+      refuseBefore: createRefusal,
+    },
+    'Create a Kubecost budget (`POST /model/budget`): a recurring spend limit on workloads. `values` names what it covers, as workload categories and their names (e.g. `{ namespace: ["payments"] }` or `{ cluster: ["prod"] }`). `budgetType` is allocations (Kubernetes workloads), asset, cloud or collections. `interval` is weekly or monthly, and `intervalDay` the day it resets: weekly 0 (Sunday) to 6, monthly 1 to 31 (required for a monthly budget). `spendLimit` is a whole number in the currency the cluster\'s pricing is configured for. Alert actions (emails, Slack or Teams webhooks) are not set here; add them in the Kubecost UI. Returns `{ ok, budget }`, the new budget shaped as in `kubecost_budget_get` (`budget` is null if Kubecost\'s reply could not be read; the budget was still created).',
+    z.object({
+      name: budgetNameArg,
+      budgetType: z.enum(["allocations", "asset", "cloud", "collections"]),
+      values: valuesArg,
+      interval: intervalArg,
+      intervalDay: intervalDayArg.optional(),
+      spendLimit: spendLimitArg,
+    }),
+    async (p) => {
+      const refusal = createRefusal(p);
+      if (refusal !== undefined) throw new Error(refusal);
+      return scrubbed(async () => {
+        const root = await kubecostSend("POST", BUDGET_PATH, createBody(p));
+        return jsonResult({ ok: true, budget: writtenBudget(root, (b) => b.name === p.name) });
+      });
+    },
+  );
+
+  registerWriteTool(
+    "kubecost_budget_update",
+    {
+      mutates: "kubecost.budget.update",
+      // The budget is recorded before the write, as this connector shows it (no recipient).
+      recoverable: false,
+      capturePreState: budgetPreState,
+      scopeTargetOf: (p) => ({ kind: "budget", value: p.budgetId }),
+      refuseBefore: updateRefusal,
+    },
+    "Change a Kubecost budget by its `budgetId`: its `name`, `values`, `interval` (with `intervalDay`), `intervalDay` or `spendLimit`, shaped as in `kubecost_budget_create`. Give at least one; a field not given is left as it is. The budget is read first (`GET /model/budgets`) and written back whole (`POST /model/budget` with its id), so its alert actions and recipients stay exactly as they are; its type cannot be changed. Returns `{ ok, budget }`, the budget after the change (`budget` is null if Kubecost's reply could not be read; the change was still made).",
+    z.object({
+      budgetId: budgetIdArg,
+      name: budgetNameArg.optional(),
+      values: valuesArg.optional(),
+      interval: intervalArg.optional(),
+      intervalDay: intervalDayArg.optional(),
+      spendLimit: spendLimitArg.optional(),
+    }),
+    async (p) => {
+      const refusal = updateRefusal(p);
+      if (refusal !== undefined) throw new Error(refusal);
+      const read = await readBudget(p.budgetId);
+      const dayRefusal = intervalDayRefusal(
+        p.interval ?? (typeof read["interval"] === "string" ? read["interval"] : null),
+        p.intervalDay,
+      );
+      if (dayRefusal !== undefined) throw new Error(dayRefusal);
+      return scrubbed(async () => {
+        const root = await kubecostSend("POST", BUDGET_PATH, updateBody(read, p));
+        return jsonResult({ ok: true, budget: writtenBudget(root, (b) => b.id === p.budgetId) });
+      });
+    },
+  );
+
+  registerWriteTool(
+    "kubecost_budget_delete",
+    {
+      mutates: "kubecost.budget.delete",
+      // A deleted budget can be made again, but under a new id, with its actions lost.
+      recoverable: false,
+      capturePreState: budgetPreState,
+      scopeTargetOf: (p) => ({ kind: "budget", value: p.budgetId }),
+    },
+    "Delete a Kubecost budget by its `budgetId` (`DELETE /model/budget?id=`). The budget is read first, so an unknown id is refused rather than reported deleted. Its alert actions go with it. Returns `{ ok, budgetId }`.",
+    z.object({ budgetId: budgetIdArg }),
+    async (p) => {
+      await readBudget(p.budgetId);
+      return scrubbed(async () => {
+        const root = await kubecostSend(
+          "DELETE",
+          `${BUDGET_PATH}?id=${encodeURIComponent(p.budgetId)}`,
+          undefined,
+        );
+        throwOnRefusedWrite(root, "delete");
+        return jsonResult({ ok: true, budgetId: p.budgetId });
+      });
+    },
   );
 }
