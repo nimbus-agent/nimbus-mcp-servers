@@ -183,3 +183,47 @@ export function costWindow(
   }
   return { startMs, endMs };
 }
+
+export interface LargestGroups {
+  readonly items: CostRow[];
+  readonly groupsLeftOut: number;
+  /** What the left-out groups add up to, credits subtracted. */
+  readonly amountLeftOut: number;
+}
+
+/** The rows of the `limit` largest groups by absolute total, and what the others add up to. */
+export function largestGroups(
+  groups: readonly (readonly CostRow[])[],
+  limit: number,
+): LargestGroups {
+  const ranked = groups
+    .filter((rows) => rows.length > 0)
+    .map((rows) => ({ rows, total: rows.reduce((sum, row) => sum + row.amount, 0) }))
+    .sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
+  const leftOut = ranked.slice(limit);
+  return {
+    items: ranked.slice(0, limit).flatMap((group) => group.rows),
+    groupsLeftOut: leftOut.length,
+    amountLeftOut: leftOut.reduce((sum, group) => sum + group.total, 0),
+  };
+}
+
+/** What the budget entries of `month` add up to, or null when there are none or one is unreadable. */
+export function monthTotal(
+  entries: readonly { readonly month: string; readonly amount: number | null }[],
+  month: string,
+): number | null {
+  const amounts = entries.filter((e) => e.month === month).map((e) => e.amount);
+  if (amounts.length === 0) return null;
+  let sum = 0;
+  for (const amount of amounts) {
+    if (amount === null) return null;
+    sum += amount;
+  }
+  return sum;
+}
+
+/** The last day of `YYYY-MM`, as `YYYY-MM-DD`. */
+export function lastDayOfMonth(month: string): string {
+  return cliDay(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0));
+}

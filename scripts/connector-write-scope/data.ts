@@ -1,6 +1,7 @@
 /** Data, feature-flag, ML and cost-reporting connectors. */
 
 import { registerBigeyeTools } from "../../connectors/bigeye/src/server.ts";
+import { registerCloudhealthTools } from "../../connectors/cloudhealth/src/tools.ts";
 import { registerCloudzeroTools } from "../../connectors/cloudzero/src/tools.ts";
 import { registerDatadogTools } from "../../connectors/datadog/src/tools.ts";
 import { registerFlagsmithTools } from "../../connectors/flagsmith/src/tools.ts";
@@ -26,12 +27,50 @@ const SPLIT_FLAG = { workspaceId: "ws-x", environment: "env-y", splitName: "flag
 
 const SPLIT_TARGET = "flag:ws-x/env-y/flag_z";
 
+const CH_BUDGET = "crn:1:budget/00000000-0000-4000-8000-000000000001";
+
 export const DATA_WRITES: ConnectorWrites = {
   bigeye: {
     register: registerBigeyeTools,
     cases: [
       ["bigeye_issue_acknowledge", "bigeye.issue.acknowledge", { issueId: "41" }, "issue:41"],
       ["bigeye_issue_resolve", "bigeye.issue.resolve", { issueId: "41" }, "issue:41"],
+    ],
+  },
+  cloudhealth: {
+    register: registerCloudhealthTools,
+    cases: [
+      [
+        "cloudhealth_budget_create",
+        "cloudhealth.budget.create",
+        {
+          cloud: "GCP",
+          fiscalStart: "2027-01",
+          entries: Array.from({ length: 12 }, (_, i) => ({
+            month: `2027-${String(i + 1).padStart(2, "0")}`,
+            amount: 1,
+          })),
+        },
+        "cloud:GCP",
+      ],
+      [
+        "cloudhealth_budget_update",
+        "cloudhealth.budget.update",
+        { budgetId: CH_BUDGET, name: "contract" },
+        `budget:${CH_BUDGET}`,
+      ],
+      [
+        "cloudhealth_budget_delete",
+        "cloudhealth.budget.delete",
+        { budgetId: CH_BUDGET },
+        `budget:${CH_BUDGET}`,
+      ],
+      [
+        "cloudhealth_cost_anomaly_feedback_update",
+        "cloudhealth.anomaly.update",
+        { anomalyId: "crn:7:cost-anomaly/customer=1|service=x" },
+        "tenant:7",
+      ],
     ],
   },
   cloudzero: {

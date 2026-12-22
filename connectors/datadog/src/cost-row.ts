@@ -3,6 +3,8 @@ import {
   type CostRow,
   cliDay,
   finiteNumber,
+  type LargestGroups,
+  largestGroups,
   textOrNull,
 } from "../../../shared/cost-kit.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
@@ -19,13 +21,9 @@ export interface CostRowOptions {
   readonly endMs: number;
 }
 
-export interface CostRows {
-  readonly items: CostRow[];
+export interface CostRows extends LargestGroups {
   /** Points that were neither a number nor "no data". */
   readonly skipped: number;
-  readonly groupsLeftOut: number;
-  /** What the left-out groups add up to, credits subtracted. */
-  readonly amountLeftOut: number;
 }
 
 /**
@@ -96,14 +94,13 @@ export function costRows(root: unknown, options: CostRowOptions): CostRows {
   const days = pointDays(times, options.startMs, options.endMs);
 
   let skipped = 0;
-  const groups: { total: number; rows: CostRow[] }[] = [];
+  const groups: CostRow[][] = [];
   series.forEach((entry, i) => {
     const points = values[i];
     if (!Array.isArray(points) || points.length !== days.length) throw misaligned();
     const named = groupsOf(entry, options.groupBy);
     const unit = unitOf(entry);
     const rows: CostRow[] = [];
-    let total = 0;
     days.forEach((day, j) => {
       // Datadog may count the window's end in; that day was not asked for.
       if (day >= options.endMs) return;
@@ -114,7 +111,6 @@ export function costRows(root: unknown, options: CostRowOptions): CostRows {
         skipped++;
         return;
       }
-      total += amount;
       rows.push({
         date: cliDay(day),
         amount,
@@ -123,17 +119,10 @@ export function costRows(root: unknown, options: CostRowOptions): CostRows {
         ...(unit === null ? {} : { attributes: { unit } }),
       });
     });
-    if (rows.length > 0) groups.push({ total, rows });
+    groups.push(rows);
   });
 
-  groups.sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
-  const leftOut = groups.slice(options.groupLimit);
-  return {
-    items: groups.slice(0, options.groupLimit).flatMap((g) => g.rows),
-    skipped,
-    groupsLeftOut: leftOut.length,
-    amountLeftOut: leftOut.reduce((sum, g) => sum + g.total, 0),
-  };
+  return { ...largestGroups(groups, options.groupLimit), skipped };
 }
 
 function misaligned(): Error {

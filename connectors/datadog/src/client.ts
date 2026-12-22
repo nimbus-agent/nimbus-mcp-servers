@@ -6,8 +6,11 @@ import {
   type JsonFetch,
   optionalEnv,
 } from "../../../shared/env-json-api.ts";
+import { at } from "../../../shared/json-reply.ts";
 import { fetchWithTimeout } from "../../../shared/mcp-tool-kit.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
+
+export { at, mapList, strings } from "../../../shared/json-reply.ts";
 
 const LABEL = "Datadog";
 
@@ -95,13 +98,6 @@ export async function orNotFound<T>(fn: () => Promise<T>, missing: string): Prom
   }
 }
 
-/** The value at `path` in `root`, or undefined when any step is missing. */
-export function at(root: unknown, path: readonly string[]): unknown {
-  let value: unknown = root;
-  for (const key of path) value = asRecord(value)?.[key];
-  return value;
-}
-
 /**
  * The object at `path`, or an error naming the endpoint when a 200 reply lacks it. The body is
  * never quoted: it can name the people who made an object.
@@ -129,26 +125,6 @@ export function requiredList(
     throw new Error(`Datadog's reply to ${endpoint} has no ${path.join(".")} list`);
   }
   return value;
-}
-
-/** Maps every item of a list, counting the ones `map` cannot read. */
-export function mapList<T>(
-  raws: readonly unknown[],
-  map: (raw: unknown) => T | null,
-): { items: T[]; skipped: number } {
-  const items: T[] = [];
-  let skipped = 0;
-  for (const raw of raws) {
-    const item = map(raw);
-    if (item === null) skipped++;
-    else items.push(item);
-  }
-  return { items, skipped };
-}
-
-/** The strings of a list; anything else in it is left out. */
-export function strings(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 }
 
 /** `path` with `params` appended, each value encoded exactly once. */

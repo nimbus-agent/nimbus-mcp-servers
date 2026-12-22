@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { createTurns } from "../../../../shared/in-turn.ts";
 import { mcpJsonResult as jsonResult } from "../../../../shared/mcp-tool-kit.ts";
 import {
   BUDGET_PATH,
@@ -69,20 +70,8 @@ export function registerBudgetWrites({
     }
     return budget;
   };
-  const updating = new Map<string, Promise<unknown>>();
-  /**
-   * Runs `update` once the earlier updates of budget `id` are done. Each sends the whole budget it
-   * read, so two at once would undo each other's change and both report success.
-   */
-  const inTurn = <T>(id: string, update: () => Promise<T>): Promise<T> => {
-    const turn = (updating.get(id) ?? Promise.resolve()).then(update, update);
-    updating.set(id, turn);
-    const done = () => {
-      if (updating.get(id) === turn) updating.delete(id);
-    };
-    turn.then(done, done);
-    return turn;
-  };
+  // Each update sends the whole budget it read, so two at once would undo each other's change.
+  const inTurn = createTurns();
   const preState = async (p: { budgetId: string }) =>
     budgetPreState((await readBudget(client, p.budgetId)).raw);
 
