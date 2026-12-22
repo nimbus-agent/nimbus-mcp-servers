@@ -36,7 +36,7 @@ export async function readBudget(
     `no Flexera budget ${id}`,
   );
   const budget = asRecord(data);
-  if (budget === undefined || budget["id"] !== id) {
+  if (budget?.["id"] !== id) {
     throw new Error(`Flexera's reply is not budget ${id}`);
   }
   return budget;

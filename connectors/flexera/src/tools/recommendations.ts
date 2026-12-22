@@ -23,7 +23,7 @@ const DEFAULT_LIMIT = 50;
 function nextCursor(data: unknown): string | null {
   const next = at(data, ["nextPage"]);
   if (next === undefined || next === null || next === "") return null;
-  const query = String(next).split("?")[1] ?? "";
+  const query = typeof next === "string" ? (next.split("?")[1] ?? "") : "";
   const token = textOrNull(new URLSearchParams(query).get("skipToken"));
   if (token === null) throw new Error("Flexera's reply does not say how to get the next page");
   return token;

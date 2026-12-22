@@ -32,12 +32,13 @@ export interface RecommendationFilter {
   readonly minSaving?: number | undefined;
 }
 
-const listed = (values: readonly string[]) => `[${values.map((v) => `'${v}'`).join(",")}]`;
+const quoted = (value: string) => `'${value}'`;
+const listed = (values: readonly string[]) => `[${values.map(quoted).join(",")}]`;
 
 /** Every value is from an enum or a {@link filterTextArg}, so quoting it is safe. */
 export function recommendationFilter(f: RecommendationFilter): string {
   const equal = (key: string, value: string | undefined) =>
-    value === undefined ? [] : [`${key} eq '${value}'`];
+    value === undefined ? [] : [`${key} eq ${quoted(value)}`];
   return [
     `status in ${listed(f.status ?? ["active"])}`,
     ...equal("vendor", f.vendor),

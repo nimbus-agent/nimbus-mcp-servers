@@ -193,6 +193,14 @@ describe("a read", () => {
     expect(failed).not.toContain(UNSURE);
   });
 
+  it("never repeats the access token a failed reply echoes", async () => {
+    serve({ status: 400, body: `${"x".repeat(380)} Bearer ${TOKEN} and ${TOKEN}` });
+    const failed = await messageOf(configured(() => read(at())));
+    expect(failed).toContain("Flexera 400");
+    expect(failed).toContain("[redact");
+    expect(failed).not.toContain(TOKEN.slice(0, 3));
+  });
+
   it("is an error when the reply is not JSON", async () => {
     serve("<p>hello</p>");
     await configured(() => expect(read(at())).rejects.toThrow("Flexera's reply is not JSON"));

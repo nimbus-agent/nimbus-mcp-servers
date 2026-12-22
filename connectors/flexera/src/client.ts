@@ -262,7 +262,8 @@ export function flexeraClient({ fetch: injected, now }: FlexeraClientDeps): Flex
     }
     if (status === 401) forget();
     if (status < 200 || status >= 300) {
-      const refused = new FlexeraHttpError(status, text);
+      // A reply can echo the request it refused, and nothing downstream knows this token.
+      const refused = new FlexeraHttpError(status, text.replaceAll(token, "[redacted]"));
       throw init.isWrite && status >= 500 ? unsure(refused) : refused;
     }
     return { status, text };
