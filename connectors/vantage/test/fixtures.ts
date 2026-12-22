@@ -197,5 +197,31 @@ export const BUDGETS_LAST_PAGE = {
   budgets: [],
 } as const;
 
+/**
+ * GET /anomaly_alerts/{token}: the AnomalyAlert schema's fields (OpenAPI file, read 2026-12-21),
+ * every value a string. `status` values are not enumerated there (UNVERIFIED).
+ */
+export const ANOMALY_ALERT = {
+  token: "anmly_alrt_example",
+  created_at: "2026-12-10T08:00:00Z",
+  alerted_at: "2026-12-10T09:00:00Z",
+  category: "Compute",
+  service: "Amazon EC2",
+  provider: "aws",
+  amount: "512.40",
+  previous_amount: "120.00",
+  seven_day_average: "131.75",
+  status: "active",
+  feedback: null,
+  resources: ["i-0abc", "i-0def"],
+  cost_report_token: "rprt_example",
+} as const;
+
+/** GET /anomaly_alerts page 1, with a `next` link and one alert without a token. */
+export const ANOMALY_ALERTS_PAGE_ONE = {
+  links: { next: "https://api.vantage.sh/v2/anomaly_alerts?page=2" },
+  anomaly_alerts: [ANOMALY_ALERT, { service: "No token" }],
+} as const;
+
 /** A token-shaped string for tests. Not a real credential. */
 export const TEST_TOKEN = "vantage-test-token-not-real";
