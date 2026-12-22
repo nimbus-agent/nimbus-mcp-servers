@@ -1,9 +1,6 @@
-/** What the monitor and subscription writes share: reading one record by ARN, and checking a reply. */
-import { awsCliArg, isRecord } from "../../../../shared/cli-json-kit.ts";
+/** What the monitor and subscription writes share: reading one record by ARN, and checking a change. */
+import { isRecord } from "../../../../shared/cli-json-kit.ts";
 import { type AwsCostToolDeps, COST_REGION } from "./cli.ts";
-
-/** A monitor's or subscription's name (the documented 0 to 1024 characters). */
-export const anomalyName = awsCliArg.max(1024);
 
 /** The message of a document builder's refusal, for `refuseBefore`. */
 export function refusalOf(build: () => unknown): string | undefined {

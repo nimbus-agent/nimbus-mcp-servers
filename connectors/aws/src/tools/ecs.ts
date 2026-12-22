@@ -1,8 +1,10 @@
 /** Amazon ECS: listing a cluster's services, and reading one service's state. */
 import { z } from "zod";
 import { awsCliArg, isRecord } from "../../../../shared/cli-json-kit.ts";
-import type { createZodToolRegistrar } from "../../../../shared/mcp-tool-kit.ts";
-import { mcpJsonResult as jsonResult } from "../../../../shared/mcp-tool-kit.ts";
+import {
+  type createZodToolRegistrar,
+  mcpJsonResult as jsonResult,
+} from "../../../../shared/mcp-tool-kit.ts";
 import { awsJson } from "./cli.ts";
 
 /**

@@ -4,7 +4,7 @@ import { mcpJsonResult as jsonResult } from "../../../../shared/mcp-tool-kit.ts"
 import { ADVISOR_API_VERSION, recommendationPage, toRecommendation } from "../advisor.ts";
 import { encodedPath, recommendationArmId, subscriptionId } from "../arm-paths.ts";
 import { type AzureCostContext, armOrExplain, armOrNotFound, cursor } from "./calls.ts";
-import { recommendationPath } from "./recommendation-records.ts";
+import { recommendationPath } from "./recommendation-path.ts";
 
 export function registerRecommendationReads({ reg, arm }: AzureCostContext): void {
   reg(

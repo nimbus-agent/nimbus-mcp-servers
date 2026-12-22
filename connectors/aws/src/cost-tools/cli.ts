@@ -60,7 +60,6 @@ export const epochMs = z.number().int().nonnegative().max(MAX_EPOCH_MS);
 /** How many records one list call returns at most (the service's MaxResults). */
 export const limit = z.number().int().min(1).max(100).default(50);
 
-/** The CLI's own pagination for an auto-paginated list: one page of `max`, from `cursor`. */
 /**
  * How one service family pages: the flag that takes its page token and the reply key that holds
  * the next one. These are the service's own parameters, not the CLI's --starting-token, because

@@ -8,8 +8,8 @@ import {
   subscriptionDocument,
   thresholdExpression,
 } from "../cost-explorer.ts";
-import { monitorArn, subscriptionArn } from "./anomaly-args.ts";
-import { anomalyName, arnFrom, readSubscription, refusalOf } from "./anomaly-records.ts";
+import { anomalyName, monitorArn, subscriptionArn } from "./anomaly-args.ts";
+import { arnFrom, readSubscription, refusalOf } from "./anomaly-records.ts";
 import { type AwsCostToolDeps, COST_REGION, email, withScratchJson } from "./cli.ts";
 
 /** An SNS topic ARN, as an IMMEDIATE anomaly alert is sent to. */

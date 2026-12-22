@@ -3,8 +3,8 @@ import { z } from "zod";
 import { awsCliArg } from "../../../../shared/cli-json-kit.ts";
 import { mcpJsonResult as jsonResult } from "../../../../shared/mcp-tool-kit.ts";
 import { MONITOR_DIMENSIONS, monitorDocument } from "../cost-explorer.ts";
-import { monitorArn } from "./anomaly-args.ts";
-import { anomalyName, arnFrom, readMonitor, refusalOf } from "./anomaly-records.ts";
+import { anomalyName, monitorArn } from "./anomaly-args.ts";
+import { arnFrom, readMonitor, refusalOf } from "./anomaly-records.ts";
 import { type AwsCostToolDeps, accountIdArg, COST_REGION, withScratchJson } from "./cli.ts";
 
 export function registerAnomalyMonitorWrites(deps: AwsCostToolDeps): void {

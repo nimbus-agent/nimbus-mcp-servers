@@ -1,8 +1,10 @@
 /** Amazon EC2: the instance id a tool takes, and the read of one instance's state. */
 import { z } from "zod";
 import { awsCliArg, isRecord } from "../../../../shared/cli-json-kit.ts";
-import type { createZodToolRegistrar } from "../../../../shared/mcp-tool-kit.ts";
-import { mcpJsonResult as jsonResult } from "../../../../shared/mcp-tool-kit.ts";
+import {
+  type createZodToolRegistrar,
+  mcpJsonResult as jsonResult,
+} from "../../../../shared/mcp-tool-kit.ts";
 import { awsJson } from "./cli.ts";
 
 /** One EC2 instance id: `i-` and 8 to 17 lowercase hex digits (the long and the legacy short form). */

@@ -10,7 +10,7 @@ import {
   recommendationArmId,
 } from "../arm-paths.ts";
 import { type AzureCostContext, armOrExplain, armOrNotFound } from "./calls.ts";
-import { recommendationPath } from "./recommendation-records.ts";
+import { recommendationPath } from "./recommendation-path.ts";
 
 /** The most pages of a subscription's suppressions a reactivate reads. */
 const SUPPRESSION_PAGES = 10;
