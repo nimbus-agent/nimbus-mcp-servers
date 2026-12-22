@@ -1,4 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import {
+  bootOverStubbedStdio,
+  connectOverStubbedStdio,
+} from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import type { McpListResult, ZodObjectSchema } from "../../../shared/mcp-tool-kit.ts";
 import { registerTableauTools, startConnector } from "../src/server.ts";
@@ -331,15 +335,18 @@ describe("tableau server", () => {
 
   describe("startConnector", () => {
     it("starts a read-only server with tableau tools", async () => {
-      const mockRun = mock((_name: string, _reg: unknown) => Promise.resolve());
-      mock.module("../../../shared/run-read-only-mcp-connector.ts", () => ({
-        runReadOnlyMcpConnector: mockRun,
-      }));
-
-      await startConnector();
-      expect(mockRun).toHaveBeenCalledTimes(1);
-      expect(mockRun.mock.calls[0]?.[0]).toBe("nimbus-tableau");
-      expect(mockRun.mock.calls[0]?.[1]).toBe(registerTableauTools);
+      // Booted over in-memory streams rather than by replacing the module that starts it: a
+      // module mock is process-wide in bun and outlives the file that made it.
+      const stdio = await bootOverStubbedStdio(startConnector);
+      const client = await connectOverStubbedStdio(stdio);
+      try {
+        expect(client.getServerVersion()?.name).toBe("nimbus-tableau");
+        expect((await client.listTools()).tools.map((t) => t.name)).toEqual([
+          ...captureTools().keys(),
+        ]);
+      } finally {
+        await client.close();
+      }
     });
   });
 });

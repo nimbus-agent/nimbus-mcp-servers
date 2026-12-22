@@ -33,10 +33,12 @@ import {
   stubSpawn,
   withEnv,
 } from "./connector-tool-harness.ts";
+import { connectorVariables } from "./test-environment.ts";
 import { fixtureFor, type ParsableSchema } from "./tool-arg-fixture.ts";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 const CONNECTORS = join(ROOT, "connectors");
+const NAMED_VARIABLES = connectorVariables(ROOT);
 
 /**
  * Connectors excluded from the HTTP properties, each with the reason. Not a
@@ -706,6 +708,9 @@ describe("connector tool surfaces", () => {
               await satisfyEnv(() => tools.call(name, args), assigned);
             }
             const credentials = [...assigned].filter((v) => process.env[v] === CREDENTIAL_VALUE);
+            // Every variable a tool asks for has to be one the test preload removes, or a developer
+            // who has it set would answer for the connector.
+            expect([...assigned].filter((v) => !NAMED_VARIABLES.has(v))).toEqual([]);
             const keyless = KEYLESS.get(surface.id);
             expect({
               connector: surface.id,
@@ -781,6 +786,9 @@ describe("connector tool surfaces", () => {
             try {
               await satisfyEnv(() => tools.call(name, args), assigned);
               const credentials = [...assigned].filter((v) => process.env[v] === CREDENTIAL_VALUE);
+              // Every variable a tool asks for has to be one the test preload removes, or a developer
+              // who has it set would answer for the connector.
+              expect([...assigned].filter((v) => !NAMED_VARIABLES.has(v))).toEqual([]);
               // A connector with no credential variable at all is keyless by
               // design (self-hosted Prefect Server is the one in the tree);
               // there is nothing to carry, so there is nothing to assert.

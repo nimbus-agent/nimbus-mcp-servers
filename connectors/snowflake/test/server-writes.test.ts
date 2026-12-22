@@ -62,6 +62,8 @@ describe("snowflake write tools", () => {
   });
   afterEach(() => {
     globalThis.fetch = origFetch;
+    delete process.env["SNOWFLAKE_ACCOUNT"];
+    delete process.env["SNOWFLAKE_TOKEN"];
   });
 
   it("snowflake_tag_set issues ALTER ... SET TAG with escaped literal", async () => {
