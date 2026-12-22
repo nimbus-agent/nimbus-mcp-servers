@@ -1,0 +1,37 @@
+[
+  {
+    "name": "kubecost_allocation_list",
+    "description": "List Kubecost cost allocations (`GET /model/allocation`), one row per allocation per UTC day. `sinceMs` / `untilMs` (epoch milliseconds; the start is moved back to UTC midnight; `untilMs` defaults to now, `sinceMs` to 7 days before it; at most 62 days) bound the window. `aggregate` is one of cluster, node, namespace (default), controllerKind, controller, service, pod, container, or label:<name> / annotation:<name>. Idle cost is left out unless `includeIdle` is true. Rows are ordered by date then key and paged: returns `{ items, nextCursor, skipped }`, where `nextCursor` (it carries the window, so every page reads the same one) goes back as `cursor` for the next page (null on the last; each page asks the service again) and `limit` (default 5000) is the page size. Each item is the shared cost row `{ date, amount, currency, groups, breakdown?, usage?, attributes? }`: `amount` is the allocation's totalCost; `currency` is null (the API does not report it; costs are in the currency the cluster's pricing is configured for); `groups` is `[{ name: <aggregate>, value: <key> }]`; `breakdown` holds the finite component costs (cpuCost, ramCost, gpuCost, pvCost, networkCost, loadBalancerCost, sharedCost, externalCost); `usage` holds `minutes`; `attributes` holds the cluster, namespace, controller, controllerKind, node, pod and container properties, the allocation's start and end, and its name when it differs from the key. `skipped` counts allocations whose day or totalCost could not be read; such a row is never returned as a zero. The first day and the last are partial when the window does not start or end at midnight.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "sinceMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 253402300799999
+        },
+        "untilMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 253402300799999
+        },
+        "aggregate": {
+          "type": "string",
+          "pattern": "^(?:cluster|node|namespace|controllerKind|controller|service|pod|container|(?:label|annotation):[A-Za-z0-9_./-]{1,253})$"
+        },
+        "includeIdle": {
+          "type": "boolean"
+        },
+        "cursor": {
+          "type": ["string", "null"]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20000
+        }
+      }
+    }
+  }
+]

@@ -210,6 +210,12 @@ const ARG_OVERRIDES = new Map<string, Record<string, unknown>>([
   ["semgrep", { findingId: 102 }],
   // GitGuardian: a resolve needs secret_revoked and an ignore needs ignore_reason; the fixture's first status is RESOLVED.
   ["gitguardian", { status: "RESOLVED", secret_revoked: true }],
+  // Kubecost's budget create needs a workload record (which no generic value fills) and a reset
+  // day that fits its interval (the fixture's first interval is weekly, so 0..6).
+  [
+    "kubecost",
+    { values: { namespace: ["contract"] }, interval: "weekly", intervalDay: 1, spendLimit: 1 },
+  ],
   // Vantage's budget create needs a workspace, or it refuses before any request and the HTTP
   // assertions below would have nothing to check; its periods are days that must exist.
   [

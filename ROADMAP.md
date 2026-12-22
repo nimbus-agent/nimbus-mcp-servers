@@ -58,7 +58,10 @@ them, which [`NOTICE`](./NOTICE) states exactly. Nothing below changes that spli
     anomaly alerts as four reads; budget create, update and delete (three writes, the connector's
     first), behind consent. The anomaly alert status write waits for a live check of its values,
     and cost report writes were dropped (owner, 2026-12-21).
-  - [ ] Step 5: Kubecost writes (budgets, alerts).
+  - [x] **Step 5, Kubecost (on `kubecost`).** *Built; ships in the next release.* Budgets, alert
+    configs and alert status as four reads; budget create, update and delete (three writes, the
+    connector's first), behind consent. Alerts stay read only and budget actions are kept but never
+    written; recipients are counted, never shown (owner, 2026-12-22).
   - [ ] Steps 6 to 9: CloudHealth, Flexera One, CloudZero (new connectors) and Datadog Cloud Cost
     (on `datadog`), reads and writes.
   - [ ] Step 10: Cloud Carbon Footprint, Climatiq and Watershed, read-only.
