@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { stubSpawn } from "../../../scripts/connector-tool-harness.ts";
 import { ARM_BASE, ArmError, type ArmFetch, armClient, skipTokenOf } from "../src/arm.ts";
 
 const TENANT = "11111111-1111-1111-1111-111111111111";
@@ -311,5 +312,49 @@ describe("skipTokenOf", () => {
     expect(skipTokenOf(null)).toBeNull();
     expect(skipTokenOf("not a url")).toBeNull();
     expect(skipTokenOf(`${ARM_BASE}/x?a=1`)).toBeNull();
+  });
+});
+
+describe("sign-in replies and settings it cannot use", () => {
+  test("a tenant id that is not one never reaches the network", async () => {
+    const f = fakeFetch([]);
+    const arm = armClient({
+      fetch: f.fetch,
+      env: () => ({ ...SP_ENV, AZURE_TENANT_ID: "a/b" }),
+    });
+    expect((await caught(arm("GET", "/subscriptions/x", {}))).message).toBe(
+      "AZURE_TENANT_ID is not a tenant id or domain",
+    );
+    expect(f.calls).toEqual([]);
+  });
+
+  test("a 200 that is not JSON has no access token", async () => {
+    const f = fakeFetch([new Response("<html>", { status: 200 })]);
+    const arm = armClient({ fetch: f.fetch, env: () => SP_ENV });
+    expect((await caught(arm("GET", "/subscriptions/x", {}))).message).toBe(
+      "Azure sign-in returned no access token",
+    );
+  });
+
+  test("with nothing injected for az, the az CLI is asked for an ARM token", async () => {
+    const spawn = stubSpawn({ stdout: JSON.stringify({ accessToken: "from-az" }) });
+    try {
+      const f = fakeFetch([json({})]);
+      await armClient({ fetch: f.fetch, env: () => ({}) })("GET", "/subscriptions/x", {});
+      expect(spawn.calls.map((c) => c.command)).toEqual([
+        [
+          "az",
+          "account",
+          "get-access-token",
+          "--resource",
+          "https://management.azure.com/",
+          "-o",
+          "json",
+        ],
+      ]);
+      expect(new Headers(f.calls[0]?.init.headers).get("authorization")).toBe("Bearer from-az");
+    } finally {
+      spawn.restore();
+    }
   });
 });

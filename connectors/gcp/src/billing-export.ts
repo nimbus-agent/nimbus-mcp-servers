@@ -72,8 +72,7 @@ export function partitionOf(meta: unknown): Partition {
   if (Object.keys(tp).length === 0) return { kind: "none" };
   const field = tp["field"];
   if (field === undefined) return { kind: "ingestion" };
-  if (typeof field !== "string" || !/^[A-Za-z_][A-Za-z0-9_]{0,299}$/.test(field))
-    return { kind: "none" };
+  if (typeof field !== "string" || !/^[A-Za-z_]\w{0,299}$/.test(field)) return { kind: "none" };
   const fields = record(record(meta)["schema"])["fields"];
   const col = Array.isArray(fields)
     ? fields.map(record).find((f) => f["name"] === field)

@@ -57,9 +57,9 @@ describe("cohRecommendation", () => {
   });
 
   it("a saving that is not a JSON number is null, never guessed", () => {
-    expect(cohRecommendation({ ...ITEM, estimatedMonthlySavings: "42.5" })?.saving.amount).toBe(
-      null,
-    );
+    expect(
+      cohRecommendation({ ...ITEM, estimatedMonthlySavings: "42.5" })?.saving.amount,
+    ).toBeNull();
   });
 
   it("an item without an id is not read", () => {
