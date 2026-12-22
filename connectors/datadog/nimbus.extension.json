@@ -9,7 +9,7 @@
   "permissions": {
     "network": ["api.datadoghq.com"]
   },
-  "hitlRequired": [],
+  "hitlRequired": ["write", "delete"],
   "syncInterval": 300,
   "minNimbusVersion": "0.2.0"
 }

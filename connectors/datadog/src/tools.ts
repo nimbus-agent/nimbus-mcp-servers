@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ConsentServer } from "../../../shared/consent-kit.ts";
+import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
 import type { JsonFetch } from "../../../shared/env-json-api.ts";
 import {
   createRegisterSimpleTool,
@@ -8,6 +8,7 @@ import {
 } from "../../../shared/mcp-tool-kit.ts";
 import { datadogClient } from "./client.ts";
 import { registerAnomalyTools } from "./tools/anomalies.ts";
+import { registerBudgetWrites } from "./tools/budget-writes.ts";
 import { registerBudgetReads } from "./tools/budgets.ts";
 import { registerCostTools } from "./tools/costs.ts";
 import { registerMetadataTools } from "./tools/metadata.ts";
@@ -25,6 +26,9 @@ export const DATADOG_TOOL_NAMES = [
   "datadog_cost_recommendation_list",
   "datadog_budget_list",
   "datadog_budget_get",
+  "datadog_budget_create",
+  "datadog_budget_update",
+  "datadog_budget_delete",
 ] as const;
 
 /** The server the tools register on: the consent kit's shape plus the read registrar's. */
@@ -65,4 +69,13 @@ export function registerDatadogToolsWith(server: DatadogServer, deps: DatadogDep
   registerAnomalyTools(reg, client);
   registerRecommendationTools(reg, client);
   registerBudgetReads(reg, client, now);
+
+  const registerWriteTool = createWriteToolRegistrar(server, {
+    connector: "datadog",
+    scopeEnv: "NIMBUS_MCP_DATADOG_WRITE_SCOPE",
+    scopeKinds: ["site", "budget"],
+  });
+  // The registrar travels inside an object: the gateway's write scan follows that shape, not a
+  // positional argument (scripts/write-registration-shape.test.ts).
+  registerBudgetWrites({ registerWriteTool, client, now });
 }
