@@ -183,3 +183,27 @@ export function costWindow(
   }
   return { startMs, endMs };
 }
+
+export interface LargestGroups {
+  readonly items: CostRow[];
+  readonly groupsLeftOut: number;
+  /** What the left-out groups add up to, credits subtracted. */
+  readonly amountLeftOut: number;
+}
+
+/** The rows of the `limit` largest groups by absolute total, and what the others add up to. */
+export function largestGroups(
+  groups: readonly (readonly CostRow[])[],
+  limit: number,
+): LargestGroups {
+  const ranked = groups
+    .filter((rows) => rows.length > 0)
+    .map((rows) => ({ rows, total: rows.reduce((sum, row) => sum + row.amount, 0) }))
+    .sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
+  const leftOut = ranked.slice(limit);
+  return {
+    items: ranked.slice(0, limit).flatMap((group) => group.rows),
+    groupsLeftOut: leftOut.length,
+    amountLeftOut: leftOut.reduce((sum, group) => sum + group.total, 0),
+  };
+}

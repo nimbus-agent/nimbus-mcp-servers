@@ -2,10 +2,13 @@ import type { ConsentServer } from "../../../shared/consent-kit.ts";
 import type { JsonFetch } from "../../../shared/env-json-api.ts";
 import { createRegisterSimpleTool, createZodToolRegistrar } from "../../../shared/mcp-tool-kit.ts";
 import { cloudhealthClient } from "./client.ts";
+import { registerCostTools } from "./tools/costs.ts";
 import { registerPerspectiveTools } from "./tools/perspectives.ts";
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
 export const CLOUDHEALTH_TOOL_NAMES = [
+  "cloudhealth_cost_list",
+  "cloudhealth_cost_dimension_list",
   "cloudhealth_perspective_list",
   "cloudhealth_perspective_get",
 ] as const;
@@ -32,5 +35,6 @@ export function registerCloudhealthToolsWith(
   const now = deps.now ?? Date.now;
   const client = cloudhealthClient({ fetch: deps.fetch, now });
 
+  registerCostTools(reg, client, now);
   registerPerspectiveTools(reg, client);
 }

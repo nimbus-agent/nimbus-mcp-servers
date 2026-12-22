@@ -63,3 +63,19 @@ export function stubGraphql(
     isLogin(req) ? login : JSON.stringify({ data: answer(graphqlOf(req)) }),
   );
 }
+
+/** A member of a report's dimension. */
+export const member = (name: string, label: string) => ({ label, name });
+
+/** The member CloudHealth leads each dimension with: its cells sum the others. */
+export const TOTAL = member("total", "Total");
+
+/** A cost report's reply. */
+export const report = (dimensions: readonly Record<string, unknown>[], data: unknown) => ({
+  report: "Cost History",
+  dimensions,
+  measures: [{ name: "cost", label: "Cost ($)" }],
+  data,
+  updated_at: "2026-12-22T03:08:40+00:00",
+  status: "ok",
+});

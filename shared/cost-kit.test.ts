@@ -1,10 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import {
+  type CostRow,
   cliDay,
   cliEndDay,
   costWindow,
   currencyOrNull,
   finiteNumber,
+  largestGroups,
   strictNumber,
   textOrNull,
   utcDay,
@@ -135,5 +137,31 @@ describe("cliDay and cliEndDay", () => {
     expect(cliEndDay(Date.UTC(2026, 11, 21))).toBe("2026-12-21");
     expect(cliEndDay(Date.UTC(2026, 11, 21, 0, 0, 0, 1))).toBe("2026-12-22");
     expect(cliEndDay(Date.UTC(2026, 11, 31, 23))).toBe("2027-01-01");
+  });
+});
+
+describe("largestGroups", () => {
+  const rows = (...amounts: number[]): CostRow[] =>
+    amounts.map((amount) => ({ date: "2026-12-01", amount, currency: null, groups: [] }));
+
+  it("keeps the largest by absolute total, and says what the rest add up to", () => {
+    const small = rows(1, 2);
+    const credit = rows(-50);
+    const big = rows(20, 20);
+    expect(largestGroups([small, [], credit, big], 2)).toEqual({
+      items: [...credit, ...big],
+      groupsLeftOut: 1,
+      amountLeftOut: 3,
+    });
+    expect(largestGroups([small, credit], 1).amountLeftOut).toBe(3);
+    expect(largestGroups([big, rows(-5)], 1).amountLeftOut).toBe(-5);
+  });
+
+  it("leaves nothing out below the limit, and does not count a group without rows", () => {
+    expect(largestGroups([rows(1), []], 1)).toEqual({
+      items: rows(1),
+      groupsLeftOut: 0,
+      amountLeftOut: 0,
+    });
   });
 });
