@@ -87,6 +87,7 @@ describe("findToolNamesDrift", () => {
       {
         connector: "acme",
         file: join(root, "connectors", "acme", "src", "tools.ts"),
+        constant: "ACME_TOOL_NAMES",
         declared: ["acme_list"],
         registered: ["acme_list", "acme_get"],
       },
@@ -195,6 +196,33 @@ describe("a list declared in another module under src/", () => {
     expect((await findToolNamesDrift(root)).map((d) => d.file)).toEqual([names]);
     expect(await syncToolNames(root)).toEqual(["acme"]);
     expect(readFileSync(names, "utf8")).toContain('  "acme_list",\n] as const;');
+  });
+
+  test("is the one the registrar exports, not another list a module keeps for itself", async () => {
+    const { root, names } = split(["acme_get"]);
+    // Beside the exported list and in a module that sorts before it: neither is the registrar's.
+    const aside = 'export const AUX_TOOL_NAMES = [\n  "acme_aux",\n] as const;\n';
+    const helper = join(root, "connectors", "acme", "src", "tools", "a-helper.ts");
+    writeFileSync(helper, aside, "utf8");
+    writeFileSync(names, aside + readFileSync(names, "utf8"), "utf8");
+
+    expect((await findToolNamesDrift(root)).map((d) => [d.file, d.constant, d.declared])).toEqual([
+      [names, "ACME_TOOL_NAMES", ["acme_get"]],
+    ]);
+    expect(await syncToolNames(root)).toEqual(["acme"]);
+    expect(readFileSync(helper, "utf8")).toBe(aside);
+    expect(readFileSync(names, "utf8")).toBe(
+      `${aside}export const ACME_TOOL_NAMES = [\n  "acme_list",\n] as const;\n`,
+    );
+  });
+
+  test("is left alone when the registrar does not export it", async () => {
+    const { root, names } = split(["acme_get"]);
+    const tools = join(root, "connectors", "acme", "src", "tools.ts");
+    writeFileSync(tools, readFileSync(tools, "utf8").replace(/^export \{.*\n/, ""), "utf8");
+    const before = readFileSync(names, "utf8");
+    expect(await syncToolNames(root)).toEqual([]);
+    expect(readFileSync(names, "utf8")).toBe(before);
   });
 });
 
