@@ -1,10 +1,12 @@
-import type { ConsentServer } from "../../../shared/consent-kit.ts";
+import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
 import type { JsonFetch } from "../../../shared/env-json-api.ts";
 import { createRegisterSimpleTool, createZodToolRegistrar } from "../../../shared/mcp-tool-kit.ts";
 import { cloudhealthClient } from "./client.ts";
 import { registerAnomalyTools } from "./tools/anomalies.ts";
+import { registerBudgetWrites } from "./tools/budget-writes.ts";
 import { registerBudgetReads } from "./tools/budgets.ts";
 import { registerCostTools } from "./tools/costs.ts";
+import { registerFeedbackWrite } from "./tools/feedback.ts";
 import { registerPerspectiveTools } from "./tools/perspectives.ts";
 import { registerRecommendationTools } from "./tools/recommendations.ts";
 
@@ -19,6 +21,10 @@ export const CLOUDHEALTH_TOOL_NAMES = [
   "cloudhealth_recommendation_list",
   "cloudhealth_budget_list",
   "cloudhealth_budget_get",
+  "cloudhealth_budget_create",
+  "cloudhealth_budget_update",
+  "cloudhealth_budget_delete",
+  "cloudhealth_cost_anomaly_feedback_update",
 ] as const;
 
 /** The server the tools register on: the consent kit's shape plus the read registrar's. */
@@ -48,4 +54,14 @@ export function registerCloudhealthToolsWith(
   registerAnomalyTools(reg, client);
   registerRecommendationTools(reg, client);
   registerBudgetReads(reg, client, now);
+
+  const registerWriteTool = createWriteToolRegistrar(server, {
+    connector: "cloudhealth",
+    scopeEnv: "NIMBUS_MCP_CLOUDHEALTH_WRITE_SCOPE",
+    scopeKinds: ["cloud", "budget", "tenant"],
+  });
+  // The registrar travels inside an object: the gateway's write scan follows that shape, not a
+  // positional argument (scripts/write-registration-shape.test.ts).
+  registerBudgetWrites({ registerWriteTool, client, now });
+  registerFeedbackWrite({ registerWriteTool, client });
 }

@@ -12,6 +12,11 @@ export const anomalyIdArg = z
   )
   .refine((id) => !hasControlChar(id), { message: "a CRN has no control characters" });
 
+/** The customer number a CRN starts with. */
+export function tenantOf(crn: string): string {
+  return crn.split(":")[1] ?? "";
+}
+
 /** Feedback without its `id` and `createdBy`, which name the person who gave it. */
 export const ANOMALY_FIELDS =
   "accountId accountName cloud startDate endDate duration cost costImpact costImpactPercentage status dimensions { name value } costAnomalyFeedback { feedback createdAt }";

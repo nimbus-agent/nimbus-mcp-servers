@@ -10,7 +10,7 @@
     "network": ["chapi.cloudhealthtech.com", "apps.cloudhealthtech.com"],
     "filesystem": { "read": [], "write": [] }
   },
-  "hitlRequired": [],
+  "hitlRequired": ["write", "delete"],
   "syncInterval": 21600,
   "minNimbusVersion": "0.2.0"
 }
