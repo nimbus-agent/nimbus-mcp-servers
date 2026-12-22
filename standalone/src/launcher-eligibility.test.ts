@@ -42,7 +42,9 @@ describe("a registrar that is only carried around registers nothing", () => {
       true,
     );
     expect(
-      registersWriteTool('const { a } = kit;\nregisterWriteTool("x_create", cfg);\nreturn { a };\n'),
+      registersWriteTool(
+        'const { a } = kit;\nregisterWriteTool("x_create", cfg);\nreturn { a };\n',
+      ),
     ).toBe(true);
   });
 });
