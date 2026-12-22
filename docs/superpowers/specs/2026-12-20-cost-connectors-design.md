@@ -222,8 +222,8 @@ check of each step confirms or trims them.
 | 4 | Vantage | `vantage` | (reads done in step 0) budgets, anomalies | budget create / update / delete. Owner rulings 2026-12-21: the anomaly alert status write waits for a live check of its values (Vantage's spec does not list them); cost report create / update are dropped, since a cost report is a saved view, not a cost object |
 | 5 | Kubecost | `kubecost` | budgets and alerts | budget create / update / delete. Owner rulings 2026-12-22: alerts are read only (`/model/alerts/configs`, `/model/alerts/status`; Kubecost documents no alert write API, and Helm overwrites UI-made alerts); budget actions are kept but never written, and reads count recipients without showing them; the writes target IBM's current 2.x Budget API (`POST /model/budget` sending both `type` and `budgetType`, `DELETE /model/budget?id=`), UNVERIFIED until a live sandbox run |
 | 6 | CloudHealth | new connector | cost (perspective-grouped), recommendations | perspective and budget writes, per the docs check |
-| 7 | Flexera One | new connector | cost, recommendations | budget writes, per the docs check |
-| 8 | CloudZero | new connector | cost, budgets | budget writes, per the docs check |
+| 7 | Flexera One | new connector | cost, recommendations | budget writes, per the docs check. Owner ruling 2026-12-22: reads only (cost, dimensions, billing centers, the anomalies report, recommendations, budgets); writes are deferred, since Flexera documents no budget write API that the docs check could read |
+| 8 | CloudZero | new connector | cost, budgets | budget writes, per the docs check. Owner ruling 2026-12-22: budget create / update / delete, plus insight status and recommendation status (one recommendation per call, though the API is bulk) |
 | 9 | Datadog Cloud Cost | existing `datadog` connector | cloud cost | budget writes, per the docs check |
 | 10 | Sustainability | new connectors: Cloud Carbon Footprint, Climatiq, Watershed | emissions estimates and reports | none (read-only by nature) |
 
@@ -237,7 +237,9 @@ tools. The new tools reach the gateway's agents the way every connector tool doe
 gateway's clients are read for each vendor's API and auth, and the connector follows the env-only,
 no-Vault pattern.
 
-Order within steps 6–10 is the builder's call, by documentation quality and API access. OpenCost
+Order within steps 6–10 is the builder's call, by documentation quality and API access. After the
+docs check of all four FinOps platforms the owner set it (2026-12-22): CloudZero (step 8), then
+Datadog (step 9), then CloudHealth (step 6), then Flexera One (step 7). OpenCost
 stays read-only: it has no write API. For CloudHealth, Flexera One, Cloud Carbon Footprint and
 Climatiq the gateway's client code (`../Nimbus/packages/gateway/src/connectors/`) is the first place to
 read for the vendor's API and auth; Watershed is researched from its own documentation.
