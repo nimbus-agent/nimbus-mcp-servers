@@ -6,9 +6,14 @@ import {
   type JsonFetch,
   optionalEnv,
 } from "../../../shared/env-json-api.ts";
+import { fetchWithTimeout } from "../../../shared/mcp-tool-kit.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
 
 const LABEL = "Datadog";
+
+const GET_TIMEOUT_MS = 15_000;
+/** A cost query over months of data can take longer than a plain read. */
+const QUERY_TIMEOUT_MS = 60_000;
 
 /** Both keys or neither: one alone authenticates nothing, so the refusal names the pair. */
 function headers(): Record<string, string> {
@@ -37,8 +42,8 @@ export interface DatadogClient {
 }
 
 /**
- * The client. `fetch` stays undefined unless a test injects one, so the shared kit reads the
- * global `fetch` per request and a stubbed one sees every call.
+ * The client. A read is cut off when Datadog stops answering; a write is not, since cutting it off
+ * would hide whether it was applied. The global `fetch` is read per request, so a stub sees each.
  */
 export function datadogClient(fetch?: JsonFetch): DatadogClient {
   const config: JsonApiConfig = {
@@ -47,10 +52,15 @@ export function datadogClient(fetch?: JsonFetch): DatadogClient {
     headers,
     ...(fetch === undefined ? {} : { fetch }),
   };
+  const within = (ms: number): JsonApiConfig => ({
+    ...config,
+    fetch: fetch ?? ((url, init) => fetchWithTimeout(url, init, ms)),
+  });
+  const query = createJsonSender(within(QUERY_TIMEOUT_MS));
   const send = createJsonSender(config);
   return {
-    get: createJsonGetter(config),
-    post: (path, body) => send("POST", path, body),
+    get: createJsonGetter(within(GET_TIMEOUT_MS)),
+    post: (path, body) => query("POST", path, body),
     send: (method, path, body) => send(method, path, body),
   };
 }
