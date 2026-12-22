@@ -135,6 +135,7 @@ describe("datadog_cost_anomaly_list", () => {
 
   it.each([
     ["more remain", { offset: 2 }, [RAW, RAW], 9, 4],
+    ["the offset is past a million", { offset: 1_000_001 }, [RAW, RAW], 1_000_004, 1_000_003],
     ["the total is reached", { offset: 7 }, [RAW, RAW], 9, null],
     ["the page is empty", { offset: 4 }, [], 9, null],
     ["an unreadable total and a full page", { limit: 2 }, [RAW, RAW], "?", 2],

@@ -240,6 +240,43 @@ describe("datadog_budget_update", () => {
     expect(putAttributes(stub)).toMatchObject({ entries, total_amount: 10.25 });
   });
 
+  it("keeps both changes when two updates of one budget run at once", async () => {
+    let stored: unknown = BUDGET;
+    http = stubFetch((req: RecordedRequest) => {
+      if (req.url.endsWith("/validate")) return VALID;
+      if (req.method === "PUT") stored = (bodyOf(req) as { data: unknown }).data;
+      return wrap(stored);
+    });
+    await configured(async () => {
+      const tools = toolsAt();
+      const set = (month: string, amount: number) =>
+        tools.callJson("datadog_budget_update", {
+          budgetId: "b_1",
+          entries: [{ month, amount, tags: { service: "ec2" } }],
+        });
+      await Promise.all([set("2026-12", 501), set("2027-01", 301)]);
+    });
+    expect(stored).toMatchObject({
+      attributes: { entries: [{ amount: 501 }, { amount: 200 }, { amount: 301 }] },
+    });
+  });
+
+  it("is not held up by an earlier update that failed", async () => {
+    http = stubFetch((req: RecordedRequest) => {
+      if (req.url.endsWith("/validate")) {
+        return JSON.stringify(bodyOf(req)).includes("Bad") ? "{}" : VALID;
+      }
+      return wrap(BUDGET);
+    });
+    const [bad, good] = await configured(() => {
+      const tools = toolsAt();
+      const rename = (name: string) =>
+        tools.callJson("datadog_budget_update", { budgetId: "b_1", name });
+      return Promise.allSettled([rename("Bad"), rename("Good")]);
+    });
+    expect([bad.status, good.status]).toEqual(["rejected", "fulfilled"]);
+  });
+
   it("renames a budget without losing an entry or a month", async () => {
     const stub = serve({ read: wrap(budgetWith({ start_month: 202611 })) });
     await call("datadog_budget_update", { budgetId: "b_1", name: "Renamed" });

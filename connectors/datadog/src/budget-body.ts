@@ -41,15 +41,21 @@ interface BodyEntry {
   readonly tag_filters?: readonly { readonly tag_key: string; readonly tag_value: string }[];
 }
 
+/** Not `localeCompare`, which can call two different keys equal and leave them in either order. */
+function byCodeUnit(a: string, b: string): number {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+}
+
 /** A tag set's keys, whatever their order. */
 function keysOf(tags: Readonly<Record<string, string>>): string {
-  return JSON.stringify(Object.keys(tags).sort());
+  return JSON.stringify(Object.keys(tags).sort(byCodeUnit));
 }
 
 /** What makes an entry the same one: its month and its tags, whatever their order. */
 function identity(month: string, tags: Readonly<Record<string, string>>): string {
   const sorted = Object.keys(tags)
-    .sort()
+    .sort(byCodeUnit)
     .map((key) => [key, tags[key]]);
   return JSON.stringify([month, sorted]);
 }
@@ -76,7 +82,7 @@ export function entriesRefusal(
 ): string | undefined {
   const seen = new Set<string>();
   for (const { month, tags = {} } of entries) {
-    if (groupBy !== undefined && keysOf(tags) !== JSON.stringify([...groupBy].sort())) {
+    if (groupBy !== undefined && keysOf(tags) !== JSON.stringify([...groupBy].sort(byCodeUnit))) {
       const keys = groupBy.length === 0 ? "none" : groupBy.join(", ");
       return `each entry's tags must have exactly the groupBy keys: ${keys}`;
     }

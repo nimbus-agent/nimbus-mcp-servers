@@ -69,6 +69,20 @@ export function registerBudgetWrites({
     }
     return budget;
   };
+  const updating = new Map<string, Promise<unknown>>();
+  /**
+   * Runs `update` once the earlier updates of budget `id` are done. Each sends the whole budget it
+   * read, so two at once would undo each other's change and both report success.
+   */
+  const inTurn = <T>(id: string, update: () => Promise<T>): Promise<T> => {
+    const turn = (updating.get(id) ?? Promise.resolve()).then(update, update);
+    updating.set(id, turn);
+    const done = () => {
+      if (updating.get(id) === turn) updating.delete(id);
+    };
+    turn.then(done, done);
+    return turn;
+  };
   const preState = async (p: { budgetId: string }) =>
     budgetPreState((await readBudget(client, p.budgetId)).raw);
 
@@ -115,8 +129,11 @@ export function registerBudgetWrites({
     async (p) => {
       const refusal = updateRefusal(p);
       if (refusal !== undefined) throw new Error(refusal);
-      const { raw } = await readBudget(client, p.budgetId);
-      return jsonResult({ ok: true, budget: await put(updateBody(raw, p)) });
+      const budget = await inTurn(p.budgetId, async () => {
+        const { raw } = await readBudget(client, p.budgetId);
+        return put(updateBody(raw, p));
+      });
+      return jsonResult({ ok: true, budget });
     },
   );
 

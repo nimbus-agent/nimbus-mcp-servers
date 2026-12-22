@@ -69,7 +69,8 @@ host's http to https upgrade, at most 3 hops; a write, and a read sent as a POST
   they add up to (`amountLeftOut`), so a cut list is never taken for the whole bill.
 - **Only daily points are accepted.** Datadog may answer with a longer interval than the day asked
   for. That is an error here, not a week's cost under one date. If Datadog leaves out days without
-  cost, a sparse cost looks the same and gets the same error; ask for one day at a time.
+  cost, a cost with no two days in a row looks the same and gets the same error; ask for one day at
+  a time.
 - **Metrics overlap.** Amortized, net and on-demand metrics are views of the same spend: do not add
   them together.
 - The latest days are incomplete until the cloud provider's bill reaches Datadog.
@@ -93,7 +94,7 @@ of that rule:
 - a stored budget with an entry that cannot be read, or two entries for one month and tag set, is
   refused rather than written back with a gap;
 - Datadog offers no version check, so a change someone else makes between the read and the write is
-  overwritten.
+  overwritten. Updates of one budget through the same running connector take turns.
 
 A create or update is checked by Datadog first (`POST /api/v2/cost/budget/validate`); nothing is
 written when it finds a fault.

@@ -44,7 +44,7 @@ export function registerAnomalyTools(reg: ReadRegistrar, client: DatadogClient):
       state: z.enum(["unresolved", "resolved"]).optional(),
       providers: z.array(providerArg).max(10).optional(),
       limit: z.number().int().min(1).max(200).optional(),
-      offset: z.number().int().min(0).max(1_000_000).optional(),
+      offset: z.number().int().min(0).optional(),
     }),
     async (p) => {
       const params = new URLSearchParams();
