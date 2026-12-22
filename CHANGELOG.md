@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.31.0...connectors-v0.32.0) (2026-12-22)
+
+
+### Features
+
+* **kubecost:** budgets and alerts, with budget writes behind consent ([#171](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/171)) ([9f8c806](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/9f8c8067ca88f61eb6aef0845e61ebf573821b61))
+
 ## [0.31.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.30.1...connectors-v0.31.0) (2026-12-22)
 
 
