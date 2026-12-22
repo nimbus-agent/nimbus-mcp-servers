@@ -117,7 +117,9 @@ describe("cloudzero_insight_list", () => {
 
   it("refuses a status CloudZero does not have for insights", async () => {
     serve(JSON.stringify(insights(INSIGHT)));
-    await expect(call("cloudzero_insight_list", { status: ["not_started"] })).rejects.toThrow();
+    await expect(call("cloudzero_insight_list", { status: ["not_started"] })).rejects.toThrow(
+      /"status"/,
+    );
     expect(http?.calls).toHaveLength(0);
   });
 
@@ -180,7 +182,7 @@ describe("cloudzero_recommendation_list", () => {
 
   it("refuses a limit over 1000", async () => {
     serve(JSON.stringify(recommendations()));
-    await expect(call("cloudzero_recommendation_list", { limit: 1001 })).rejects.toThrow();
+    await expect(call("cloudzero_recommendation_list", { limit: 1001 })).rejects.toThrow(/"limit"/);
   });
 
   it("never sends the test key: Optimize documents no test mode", async () => {

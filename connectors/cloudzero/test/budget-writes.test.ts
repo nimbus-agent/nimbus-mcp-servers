@@ -203,7 +203,7 @@ describe("cloudzero_budget_create", () => {
     ]) {
       await expect(
         configured(() => tools.call("cloudzero_budget_create", { ...CREATE, ...bad })),
-      ).rejects.toThrow();
+      ).rejects.toThrow(/"monthlyLimits"|"name"/);
     }
     expect(http?.calls).toHaveLength(0);
   });

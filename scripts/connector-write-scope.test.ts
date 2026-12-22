@@ -848,6 +848,13 @@ const WRITES: Readonly<
         "budget:b_z",
       ],
       ["cloudzero_budget_delete", "cloudzero.budget.delete", { budgetId: "b_z" }, "budget:b_z"],
+      ["cloudzero_insight_update", "cloudzero.insight.update", { insightId: "i_z" }, "insight:i_z"],
+      [
+        "cloudzero_recommendation_update",
+        "cloudzero.recommendation.update",
+        { recommendationId: "rec_z" },
+        "recommendation:rec_z",
+      ],
     ],
   },
   kubecost: {

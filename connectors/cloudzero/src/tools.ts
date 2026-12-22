@@ -29,11 +29,13 @@ import {
   DEFAULT_LIMIT,
   filtersArg,
   groupDimensionArg,
+  hasControlChar,
   idArg,
   limitArg,
   orNotFound,
   required,
   requiredList,
+  testMode,
   withQuery,
   withTestMode,
 } from "./client.ts";
@@ -57,6 +59,8 @@ export const CLOUDZERO_TOOL_NAMES = [
   "cloudzero_budget_create",
   "cloudzero_budget_update",
   "cloudzero_budget_delete",
+  "cloudzero_insight_update",
+  "cloudzero_recommendation_update",
 ] as const;
 
 /** The server the tools register on: the consent kit's shape plus the read registrar's. */
@@ -191,7 +195,7 @@ export function registerCloudzeroToolsWith(server: CloudzeroServer, deps: Cloudz
   );
 
   registerObjectReads(reg, clients, now);
-  registerBudgetWrites(server, clients, now);
+  registerWrites(server, clients, now);
 }
 
 /** A fresh `cloudzero-idempotency-key`: CloudZero asks for one on every write. */
@@ -227,17 +231,129 @@ const budgetNameArg = z.string().trim().min(1).max(255);
 const ALERT_NOTE =
   "An enabled alert emails and messages the view's alert recipients (see `cloudzero_view_get`) when the month's spend reaches that percent of its limit.";
 
-function registerBudgetWrites(
+type WriteRegistrar = ReturnType<typeof createWriteToolRegistrar>;
+
+function registerWrites(
   server: CloudzeroServer,
   clients: CloudzeroClients,
   now: () => number,
 ): void {
-  const { testable } = clients;
   const registerWriteTool = createWriteToolRegistrar(server, {
     connector: "cloudzero",
     scopeEnv: "NIMBUS_MCP_CLOUDZERO_WRITE_SCOPE",
     scopeKinds: ["view", "budget", "insight", "recommendation"],
   });
+  registerBudgetWrites(registerWriteTool, clients, now);
+  registerStatusWrites(registerWriteTool, clients);
+}
+
+export const RECOMMENDATION_TEST_MODE_REFUSAL =
+  "CloudZero documents no test mode for recommendations; unset CLOUDZERO_TEST_KEY to change a live recommendation";
+
+/** Refuses a recommendation change while CLOUDZERO_TEST_KEY is set: it would reach live data. */
+function recommendationRefusal(): string | undefined {
+  return testMode() ? RECOMMENDATION_TEST_MODE_REFUSAL : undefined;
+}
+
+const reasonArg = z
+  .string()
+  .max(256)
+  .refine((s) => !hasControlChar(s), "a reason with no control characters");
+
+function registerStatusWrites(registerWriteTool: WriteRegistrar, clients: CloudzeroClients): void {
+  const { testable, plain } = clients;
+
+  /** The raw insight with `id`, or "no CloudZero insight <id>". */
+  const readInsight = async (id: string): Promise<unknown> => {
+    const root = await orNotFound(
+      () => testable.get(`/v2/insights/${encodeURIComponent(id)}`),
+      `no CloudZero insight ${id}`,
+    );
+    return required(root, "insight", "/v2/insights/{insightId}");
+  };
+
+  /** The raw recommendation with `id`, or "no CloudZero recommendation <id>" (on a 404 or 422). */
+  const readRecommendation = async (id: string): Promise<unknown> => {
+    const root = await orNotFound(
+      () => plain.get(`/v2/optimize/recommendations/${encodeURIComponent(id)}`),
+      `no CloudZero recommendation ${id}`,
+      [404, 422],
+    );
+    return required(root, "recommendation", "/v2/optimize/recommendations/{recommendationId}");
+  };
+
+  registerWriteTool(
+    "cloudzero_insight_update",
+    {
+      mutates: "cloudzero.insight.update",
+      // The insight is recorded before the write; its earlier status can be set again.
+      recoverable: false,
+      capturePreState: async (p) => ({ ...cloudzeroInsight(await readInsight(p.insightId)) }),
+      scopeTargetOf: (p) => ({ kind: "insight", value: p.insightId }),
+    },
+    `Set the status of a CloudZero Insight by its \`insightId\` (\`PATCH /v2/insights/{insightId}\`, sending the status alone): new, in_progress, on_hold, addressed or ignored. The status is the organization's, seen by everyone in CloudZero. The insight is read first, so an unknown id is refused. From 2027-01-01 CloudZero reports anomalies as incidents rather than insights. Needs the key scopes \`insights:read_insight\` and \`insights:update_insight\`. Returns \`{ ok, insight }\`, the insight after the change (null if CloudZero's reply could not be read; the change was still made).${TEST_MODE_NOTE}`,
+    z.object({ insightId: idArg, status: z.enum(INSIGHT_STATUSES) }),
+    async (p) => {
+      await readInsight(p.insightId);
+      const root = await testable.send(
+        "PATCH",
+        `/v2/insights/${encodeURIComponent(p.insightId)}`,
+        { status: p.status },
+        idempotency(),
+      );
+      return jsonResult(
+        withTestMode({ ok: true, insight: cloudzeroInsight(asRecord(root)?.["insight"]) }),
+      );
+    },
+  );
+
+  registerWriteTool(
+    "cloudzero_recommendation_update",
+    {
+      mutates: "cloudzero.recommendation.update",
+      // The recommendation is recorded before the write; its earlier status can be set again.
+      recoverable: false,
+      capturePreState: async (p) => ({
+        ...cloudzeroRecommendation(await readRecommendation(p.recommendationId)),
+      }),
+      scopeTargetOf: (p) => ({ kind: "recommendation", value: p.recommendationId }),
+      refuseBefore: recommendationRefusal,
+    },
+    "Set the status of one CloudZero Optimize recommendation by its `recommendationId`: not_started, in_progress, addressed or ignored, with an optional `reason` (up to 256 characters) that CloudZero records in its activity log. Sent as CloudZero's bulk update (`PATCH /v2/optimize/recommendations`) naming this one recommendation. The status is the organization's, seen by everyone in CloudZero. The recommendation is read first, so an unknown id is refused. CloudZero documents no test mode for recommendations, so this is refused while CLOUDZERO_TEST_KEY is set. Needs the key scopes `optimize:get_recommendation` and `optimize:update_recommendations`. Returns `{ ok, recommendationId, status }`.",
+    z.object({
+      recommendationId: idArg,
+      status: z.enum(RECOMMENDATION_STATUSES),
+      reason: reasonArg.optional(),
+    }),
+    async (p) => {
+      const refusal = recommendationRefusal();
+      if (refusal !== undefined) throw new Error(refusal);
+      await readRecommendation(p.recommendationId);
+      const root = await plain.send(
+        "PATCH",
+        "/v2/optimize/recommendations",
+        {
+          recommendation_ids: [p.recommendationId],
+          updates: { status: p.status },
+          ...(p.reason === undefined ? {} : { reason: p.reason }),
+        },
+        idempotency(),
+      );
+      const ids = asRecord(root)?.["recommendation_ids"];
+      if (!Array.isArray(ids) || ids.length !== 1 || ids[0] !== p.recommendationId) {
+        throw unconfirmed(`recommendation ${p.recommendationId}`);
+      }
+      return jsonResult({ ok: true, recommendationId: p.recommendationId, status: p.status });
+    },
+  );
+}
+
+function registerBudgetWrites(
+  registerWriteTool: WriteRegistrar,
+  clients: CloudzeroClients,
+  now: () => number,
+): void {
+  const { testable } = clients;
 
   /** The raw budget with `id`, or "no CloudZero budget <id>". */
   const readRawBudget = async (id: string): Promise<unknown> => {

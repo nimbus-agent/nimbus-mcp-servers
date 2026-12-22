@@ -153,12 +153,12 @@ describe("cloudzero_cost_list", () => {
 
   it("refuses a negated group, a control character in a filter, and a hostile dimension", async () => {
     const stub = serve();
-    await expect(call({ groupBy: ["!Region"] })).rejects.toThrow();
+    await expect(call({ groupBy: ["!Region"] })).rejects.toThrow(/"groupBy"/);
     await expect(call({ filters: { Region: ["a\nb"] } })).rejects.toThrow(
       "a filter value with no control characters",
     );
-    await expect(call({ groupBy: ["Region&x=1"] })).rejects.toThrow();
-    await expect(call({ filters: { "Re gion\n": ["a"] } })).rejects.toThrow();
+    await expect(call({ groupBy: ["Region&x=1"] })).rejects.toThrow(/"groupBy"/);
+    await expect(call({ filters: { "Re gion\n": ["a"] } })).rejects.toThrow(/"filters"/);
     expect(stub.calls).toHaveLength(0);
   });
 
