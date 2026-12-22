@@ -224,7 +224,7 @@ check of each step confirms or trims them.
 | 6 | CloudHealth | new connector | cost (perspective-grouped), recommendations | perspective and budget writes, per the docs check |
 | 7 | Flexera One | new connector | cost, recommendations | budget writes, per the docs check. Owner ruling 2026-12-22: reads only (cost, dimensions, billing centers, the anomalies report, recommendations, budgets); writes are deferred, since Flexera documents no budget write API that the docs check could read |
 | 8 | CloudZero | new connector | cost, budgets | budget writes, per the docs check. Owner ruling 2026-12-22: budget create / update / delete, plus insight status and recommendation status (one recommendation per call, though the API is bulk). **Built** (`cloudzero`, ships in the next release): ten reads, five writes |
-| 9 | Datadog Cloud Cost | existing `datadog` connector | cloud cost | budget writes, per the docs check |
+| 9 | Datadog Cloud Cost | existing `datadog` connector | cloud cost, anomalies, recommendations, budgets | budget create / update / delete. Docs check 2026-12-22: no public API sets a recommendation's status or dismisses an anomaly. Savings are stated per day, so the kit's saving period gains `day`. **Built** (ships in the next release): eight reads, three writes |
 | 10 | Sustainability | new connectors: Cloud Carbon Footprint, Climatiq, Watershed | emissions estimates and reports | none (read-only by nature) |
 
 **The gateway's side of steps 1–10.** The gateway already reads AWS Cost Explorer, Azure Cost

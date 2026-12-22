@@ -67,8 +67,12 @@ them, which [`NOTICE`](./NOTICE) states exactly. Nothing below changes that spli
     create, update and delete, insight status and recommendation status (five writes), behind
     consent. View recipients are counted, never shown; an optional test key runs the requests
     that support it in CloudZero's test mode (owner, 2026-12-22).
-  - [ ] Steps 6, 7 and 9: CloudHealth and Flexera One (new connectors; Flexera reads only, owner
-    2026-12-22) and Datadog Cloud Cost (on `datadog`), in the order Datadog, CloudHealth, Flexera.
+  - [x] **Step 9, Datadog Cloud Cost (on `datadog`).** *Built; ships in the next release.* Cost,
+    metrics, tag keys, anomalies, recommendations and budgets as eight reads; budget create, update
+    and delete (three writes, the connector's first), behind consent. Datadog has no public API to
+    set a recommendation's status or dismiss an anomaly, so both stay read only.
+  - [ ] Steps 6 and 7: CloudHealth and Flexera One (new connectors; Flexera reads only, owner
+    2026-12-22), in that order.
   - [ ] Step 10: Cloud Carbon Footprint, Climatiq and Watershed, read-only.
 - [x] **Per-connector READMEs.** *Done in 0.23.2 (#123, #124, #131).* Every one of the 100 READMEs now
   names every tool its connector registers, every environment variable it reads, and, for each

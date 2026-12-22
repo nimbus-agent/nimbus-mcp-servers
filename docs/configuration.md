@@ -103,7 +103,9 @@ unless it is the scheme's default, e.g. `instance:kubecost.svc:9090`) and `budge
 budget update or delete. `cloudzero` accepts `view:<viewId>` for a budget create (the view it is
 built on), `budget:<budgetId>` for a budget update or delete (an update that moves the budget to
 another view needs that `view:<viewId>` too), `insight:<insightId>` for an insight status change
-and `recommendation:<recommendationId>` for a recommendation status change. `google-calendar` accepts `calendar:<calendarId>`, with `calendar:primary` for a write that names no
+and `recommendation:<recommendationId>` for a recommendation status change. `datadog` accepts `site:<DD_SITE>` for
+a budget create (`site:datadoghq.com` when `DD_SITE` is unset) and `budget:<budgetId>` for a budget
+update or delete. `google-calendar` accepts `calendar:<calendarId>`, with `calendar:primary` for a write that names no
 calendar; its writes also register only for a token whose `GOOGLE_OAUTH_SCOPES` holds a calendar write
 scope (see its README). `jira` also accepts `alert:<alertId>` for its Operations alerts, by exact alert id only. `iac`
 accepts `dir:<workingDirectory>` (Terraform) and `stack:<stackName>` (CloudFormation), and
@@ -115,7 +117,7 @@ Do not derive it from a connector's tool names or action types — `monte-carlo`
 `montecarlo_*` and `montecarlo.*`. A variable under any other name is ignored, not rejected.
 
 **Redirects.** A credential header is never sent to another origin. The `gitlab` connector, the flag
-connectors (`launchdarkly`, `flagsmith`, `unleash`, `split`), the JSM Operations tools, `bitbucket`, `google-calendar`, `jira`, `linear` and the deploy and mobile-release connectors (`vercel`, `netlify`, `bitrise`, `codemagic`, `testflight`, `firebase`) refuse any redirect on a write. A read follows at most 3
+connectors (`launchdarkly`, `flagsmith`, `unleash`, `split`), the JSM Operations tools, `bitbucket`, `datadog`, `google-calendar`, `jira`, `linear` and the deploy and mobile-release connectors (`vercel`, `netlify`, `bitrise`, `codemagic`, `testflight`, `firebase`) refuse any redirect on a write. A read follows at most 3
 redirects, only to the same origin or the same host's http -> https upgrade (never https -> http).
 A plain-http `GITLAB_API_BASE_URL` is accepted for a self-hosted server; the token is then sent in
 clear.
