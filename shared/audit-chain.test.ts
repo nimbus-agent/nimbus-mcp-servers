@@ -1,24 +1,13 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import {
-  DEFAULTS,
   entry,
   leftovers,
-  plantLock,
-  REAL_FS,
-  WRITER_SOURCE,
+  removeTempDirs,
+  tempLog,
+  writeConcurrently,
 } from "../scripts/audit-chain-fixtures.ts";
-import { type AuditEntry, appendAuditEntry, type LockFs, verifyAuditChain } from "./audit-chain.ts";
-
-const tempDirs: string[] = [];
-
-async function tempLog(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "nimbus-audit-"));
-  tempDirs.push(dir);
-  return join(dir, "audit.jsonl");
-}
+import { type AuditEntry, appendAuditEntry, verifyAuditChain } from "./audit-chain.ts";
 
 /** The parsed lines of a log, in file order. */
 async function chainedLines(p: string): Promise<{ seq: number; entry: AuditEntry }[]> {
@@ -33,90 +22,7 @@ function oneTo(n: number): number[] {
   return Array.from({ length: n }, (_, i) => i + 1);
 }
 
-/**
- * Run `n` writer processes on one log, `count` entries each, as `w0`…`w<n-1>`, all queued behind a
- * lock this test holds: one naming this live process, and fresh, so it is waited for and never
- * taken over. Once every writer has begun its first append, `then` is handed the lock to release
- * or age; the writers are then awaited, and every one must exit cleanly. `launch(k)` is put in
- * front of writer `k`'s command. Resolves to the PID namespace each writer reported, on Linux.
- *
- * Holding the lock is what makes the writers overlap by construction: each began before `then`,
- * and none can finish an append until after it. Without it one writer could finish before the next
- * had started, and a test of the lock would pass with no lock at all.
- */
-async function writeConcurrently(
-  log: string,
-  n: number,
-  count: number,
-  then: (lockPath: string) => Promise<void>,
-  launch: (k: number) => readonly string[] = () => [],
-): Promise<string[]> {
-  const lockPath = await plantLock(log, await lockBody(process.pid));
-  const dir = await mkdtemp(join(tmpdir(), "nimbus-audit-writers-"));
-  tempDirs.push(dir);
-  const script = join(dir, "writer.ts");
-  await writeFile(script, WRITER_SOURCE);
-  const procs = Array.from({ length: n }, (_, k) =>
-    Bun.spawn([...launch(k), process.execPath, script, log, `w${k}`, String(count), dir], {
-      stdout: "pipe",
-      stderr: "pipe",
-      windowsHide: true,
-    }),
-  );
-  try {
-    const deadline = Date.now() + 60_000;
-    while ((await readdir(dir)).filter((f) => f.startsWith("started-")).length < n) {
-      if (Date.now() > deadline) throw new Error("the writer processes never started");
-      await Bun.sleep(5);
-    }
-    const namespaces = await Promise.all(
-      Array.from({ length: n }, (_, k) => readFile(join(dir, `started-w${k}`), "utf8")),
-    );
-    await then(lockPath);
-    const codes = await Promise.all(procs.map((p) => p.exited));
-    const stderr = await Promise.all(procs.map((p) => new Response(p.stderr).text()));
-    expect({ codes, stderr }).toEqual({
-      codes: Array.from({ length: n }, () => 0),
-      stderr: Array.from({ length: n }, () => ""),
-    });
-    return namespaces;
-  } finally {
-    for (const p of procs) p.kill();
-  }
-}
-
-let ownLockFields: Record<string, unknown> | undefined;
-
-/**
- * The fields this process writes into a lock, read back from a real append's own lock at its check
- * before writing: a lock planted from them is one this process could have left, on this host and
- * in its pid space.
- */
-async function ownLock(): Promise<Record<string, unknown>> {
-  if (ownLockFields !== undefined) return ownLockFields;
-  let body: string | undefined;
-  const fs: LockFs = {
-    ...REAL_FS,
-    readFile: async (path, encoding) => {
-      const text = await readFile(path, encoding);
-      if (path.endsWith(".lock")) body = text;
-      return text;
-    },
-  };
-  await appendAuditEntry(await tempLog(), entry("probe", "executed"), { ...DEFAULTS, fs });
-  if (body === undefined) throw new Error("the append never read its own lock back");
-  ownLockFields = JSON.parse(body) as Record<string, unknown>;
-  return ownLockFields;
-}
-
-/** A lock body naming `pid`, and otherwise this process's own, with `fields` overriding either. */
-async function lockBody(pid: number, fields: Record<string, unknown> = {}): Promise<string> {
-  return JSON.stringify({ ...(await ownLock()), pid, nonce: "planted", ...fields });
-}
-
-afterAll(async () => {
-  await Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true })));
-});
+afterAll(removeTempDirs);
 
 describe("audit chain", () => {
   test("an empty/absent log verifies as an empty chain", async () => {

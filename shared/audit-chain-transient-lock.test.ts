@@ -1,9 +1,7 @@
 /** A lock the filesystem loses sight of for a moment. */
 
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtemp, open, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { open, readFile, realpath, rename, writeFile } from "node:fs/promises";
 import {
   capturingStderr,
   DEFAULTS,
@@ -11,48 +9,14 @@ import {
   fsError,
   HOUR_MS,
   leftovers,
+  lockBody,
   plantLock,
   QUICK_TIMEOUT,
   REAL_FS,
+  removeTempDirs,
+  tempLog,
 } from "../scripts/audit-chain-fixtures.ts";
 import { appendAuditEntry, type LockFs, verifyAuditChain } from "./audit-chain.ts";
-
-const tempDirs: string[] = [];
-
-async function tempLog(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "nimbus-audit-"));
-  tempDirs.push(dir);
-  return join(dir, "audit.jsonl");
-}
-
-let ownLockFields: Record<string, unknown> | undefined;
-
-/**
- * The fields this process writes into a lock, read back from a real append's own lock at its check
- * before writing: a lock planted from them is one this process could have left, on this host and
- * in its pid space.
- */
-async function ownLock(): Promise<Record<string, unknown>> {
-  if (ownLockFields !== undefined) return ownLockFields;
-  let body: string | undefined;
-  const fs: LockFs = {
-    ...REAL_FS,
-    readFile: async (path, encoding) => {
-      const text = await readFile(path, encoding);
-      if (path.endsWith(".lock")) body = text;
-      return text;
-    },
-  };
-  await appendAuditEntry(await tempLog(), entry("probe", "executed"), { ...DEFAULTS, fs });
-  if (body === undefined) throw new Error("the append never read its own lock back");
-  ownLockFields = JSON.parse(body) as Record<string, unknown>;
-  return ownLockFields;
-}
-
-/** A lock body naming `pid`, and otherwise this process's own, with `fields` overriding either. */
-async function lockBody(pid: number, fields: Record<string, unknown> = {}): Promise<string> {
-  return JSON.stringify({ ...(await ownLock()), pid, nonce: "planted", ...fields });
-}
 
 /** A lock that a release or a takeover has renamed aside: `<log>.lock.` and 12 hex digits. */
 const ASIDE = /\.lock\.[0-9a-f]{12}$/;
@@ -70,9 +34,7 @@ function firstTimes(n: number): { readonly next: () => boolean; readonly fired: 
   };
 }
 
-afterAll(async () => {
-  await Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true })));
-});
+afterAll(removeTempDirs);
 
 describe("a lock the filesystem loses sight of for a moment", () => {
   // WSL's /mnt drives report a lock that another process is renaming, or that was renamed a moment
