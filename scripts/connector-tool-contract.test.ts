@@ -210,6 +210,15 @@ const ARG_OVERRIDES = new Map<string, Record<string, unknown>>([
   ["semgrep", { findingId: 102 }],
   // GitGuardian: a resolve needs secret_revoked and an ignore needs ignore_reason; the fixture's first status is RESOLVED.
   ["gitguardian", { status: "RESOLVED", secret_revoked: true }],
+  // Vantage's budget create needs a workspace, or it refuses before any request and the HTTP
+  // assertions below would have nothing to check; its periods are days that must exist.
+  [
+    "vantage",
+    {
+      workspaceToken: "wrkspc_contract",
+      periods: [{ startDate: "2027-01-01", endDate: "2027-01-31", amount: 1 }],
+    },
+  ],
   // Discord channel ids are snowflakes (17-20 digits).
   ["discord", { channelId: "123456789012345678" }],
   // LaunchDarkly rollout weights are a list of objects that must total exactly 100 percent.
