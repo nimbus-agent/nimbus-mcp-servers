@@ -79,3 +79,34 @@ export const report = (dimensions: readonly Record<string, unknown>[], data: unk
   updated_at: "2026-12-22T03:08:40+00:00",
   status: "ok",
 });
+
+export const ANOMALY_ID =
+  "crn:1:cost-anomaly/customer=1|cloudRegion=us-east-1|service=AWSCertificateManager|usageAccountId=123456|start=2021-11-01T00:00:00Z";
+
+/** A cost anomaly as the documentation shows it, with the people it names. */
+export const RAW_ANOMALY = {
+  __typename: "CostAnomaly",
+  id: ANOMALY_ID,
+  accountId: "crn:1:aws-account/123456",
+  accountName: "Production",
+  cloud: "aws",
+  startDate: "2021-11-01T00:00:00Z",
+  endDate: null,
+  duration: -1,
+  cost: 400,
+  costImpact: 371.82,
+  costImpactPercentage: 86.14,
+  status: "active",
+  costAnomalyFeedback: [
+    {
+      feedback: "YES",
+      id: `crn:1:cost-anomaly-feedback/customer=1|service=AWSCertificateManager|${USER}`,
+      createdBy: USER,
+      createdAt: "2021-12-20T15:08:59Z",
+    },
+  ],
+  dimensions: [
+    { name: "service", value: "AWSCertificateManager" },
+    { name: "cloudRegion", value: "us-east-1" },
+  ],
+};
