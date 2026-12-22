@@ -32,8 +32,8 @@ function refusal(status: number, text: string): string {
   const parts = [body?.["errorCode"], body?.["errorSummary"]].filter(
     (p): p is string => typeof p === "string",
   );
-  const reason = parts.join(" ").slice(0, MAX_SUMMARY);
-  return `${LABEL} ${String(status)}${reason === "" ? "" : `: ${reason}`}`;
+  const head = `${LABEL} ${String(status)}`;
+  return parts.length === 0 ? head : `${head}: ${parts.join(" ").slice(0, MAX_SUMMARY)}`;
 }
 
 /** The base is resolved before the headers, so a connector missing both names the URL first. */
