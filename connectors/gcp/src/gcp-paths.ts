@@ -135,7 +135,7 @@ export const recommenderParent = z
 export const exportTable = z
   .string()
   .regex(
-    anchored(`${PROJECT}\\.[A-Za-z0-9_]{1,1024}\\.[A-Za-z0-9_]{1,1024}`),
+    anchored(String.raw`${PROJECT}\.[A-Za-z0-9_]{1,1024}\.[A-Za-z0-9_]{1,1024}`),
     "not an export table (project.dataset.table)",
   );
 

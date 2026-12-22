@@ -101,42 +101,54 @@ export function ceCostRows(
   }
   const items: CostRow[] = [];
   let skipped = 0;
-  for (const p of reply["ResultsByTime"]) {
-    const time = isRecord(p) && isRecord(p["TimePeriod"]) ? p["TimePeriod"] : undefined;
-    const date = utcDay(time?.["Start"]);
-    if (!isRecord(p) || date === null) {
-      skipped += 1;
-      continue;
-    }
-    const attributes: Record<string, string> = { estimated: String(p["Estimated"] === true) };
-    const end = textOrNull(time?.["End"]);
-    if (end !== null) attributes["end"] = end;
-    if (groupBy.length === 0) {
-      const value = metricOf(p["Total"], metric);
-      if (value === null) skipped += 1;
-      else items.push(rowOf(date, attributes, value, []));
-      continue;
-    }
-    for (const g of Array.isArray(p["Groups"]) ? p["Groups"] : []) {
-      const keys = isRecord(g) ? g["Keys"] : undefined;
-      const value = isRecord(g) ? metricOf(g["Metrics"], metric) : null;
-      if (
-        !Array.isArray(keys) ||
-        keys.length !== groupBy.length ||
-        !keys.every((k) => typeof k === "string") ||
-        value === null
-      ) {
-        skipped += 1;
-        continue;
-      }
-      const groups = groupBy.map((gb, i) => ({
-        name: ceGroupName(gb),
-        value: groupValue(gb, keys[i] as string),
-      }));
-      items.push(rowOf(date, attributes, value, groups));
+  for (const period of reply["ResultsByTime"]) {
+    for (const row of periodRows(period, metric, groupBy)) {
+      if (row === null) skipped += 1;
+      else items.push(row);
     }
   }
   return { items, nextCursor: textOrNull(reply["NextPageToken"]), skipped };
+}
+
+/** The rows of one period, in order, with null for each entry that cannot be read. */
+function periodRows(p: unknown, metric: string, groupBy: readonly CeGroupBy[]): (CostRow | null)[] {
+  const time = isRecord(p) && isRecord(p["TimePeriod"]) ? p["TimePeriod"] : undefined;
+  const date = utcDay(time?.["Start"]);
+  if (!isRecord(p) || date === null) return [null];
+  const attributes: Record<string, string> = { estimated: String(p["Estimated"] === true) };
+  const end = textOrNull(time?.["End"]);
+  if (end !== null) attributes["end"] = end;
+  if (groupBy.length === 0) {
+    const value = metricOf(p["Total"], metric);
+    return [value === null ? null : rowOf(date, attributes, value, [])];
+  }
+  const groups = Array.isArray(p["Groups"]) ? p["Groups"] : [];
+  return groups.map((g: unknown) => groupRow(g, date, attributes, metric, groupBy));
+}
+
+/** One group of a period, or null when its keys do not match the grouping or it has no amount. */
+function groupRow(
+  g: unknown,
+  date: string,
+  attributes: Record<string, string>,
+  metric: string,
+  groupBy: readonly CeGroupBy[],
+): CostRow | null {
+  const keys = isRecord(g) ? g["Keys"] : undefined;
+  const value = isRecord(g) ? metricOf(g["Metrics"], metric) : null;
+  if (
+    !Array.isArray(keys) ||
+    keys.length !== groupBy.length ||
+    !keys.every((k) => typeof k === "string") ||
+    value === null
+  ) {
+    return null;
+  }
+  const groups = groupBy.map((gb, i) => ({
+    name: ceGroupName(gb),
+    value: groupValue(gb, keys[i] as string),
+  }));
+  return rowOf(date, attributes, value, groups);
 }
 
 /** One cost anomaly (`get-anomalies`), its numbers read strictly: one that is not a number is null. */

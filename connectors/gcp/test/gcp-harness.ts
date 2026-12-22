@@ -71,7 +71,7 @@ async function writeKeyFile(): Promise<void> {
     ["sign", "verify"],
   )) as CryptoKeyPair;
   const der = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
-  const lines = btoa(String.fromCharCode(...der)).match(/.{1,64}/g) ?? [];
+  const lines = btoa(String.fromCodePoint(...der)).match(/.{1,64}/g) ?? [];
   keyDir = mkdtempSync(join(tmpdir(), "nimbus-gcp-key-"));
   keyPath = join(keyDir, "key.json");
   writeFileSync(

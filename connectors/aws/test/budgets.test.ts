@@ -48,9 +48,9 @@ describe("awsBudget", () => {
   });
 
   it("a limit that is not a number is null, never 0, and the budget is still read", () => {
-    expect(awsBudget({ ...COST_BUDGET, BudgetLimit: { Amount: "lots", Unit: "USD" } })?.limit).toBe(
-      null,
-    );
+    expect(
+      awsBudget({ ...COST_BUDGET, BudgetLimit: { Amount: "lots", Unit: "USD" } })?.limit,
+    ).toBeNull();
   });
 
   it("a budget without a name is not read", () => {

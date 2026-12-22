@@ -99,8 +99,9 @@ function defaultAzToken(): Promise<unknown> {
 
 /** A positive finite number, from a number or a plain numeric string. */
 function positiveNumber(v: unknown): number | null {
-  const n =
-    typeof v === "number" ? v : typeof v === "string" && /^\d+$/.test(v) ? Number(v) : Number.NaN;
+  let n = Number.NaN;
+  if (typeof v === "number") n = v;
+  else if (typeof v === "string" && /^\d+$/.test(v)) n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 

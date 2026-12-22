@@ -46,7 +46,7 @@ describe("vantageRecommendation", () => {
   it("refuses a non-finite resources count", () => {
     expect(
       vantageRecommendation({ ...RAW, resources_affected_count: "3" })?.resourcesAffected,
-    ).toBe(null);
+    ).toBeNull();
   });
 
   it("carries the status when the reply has one", () => {
