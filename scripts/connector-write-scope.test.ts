@@ -94,8 +94,12 @@ const REGISTRATION_ENV = {
 /**
  * Read at CALL time by a tool's `refuseBefore`: Firebase refuses an app outside FIREBASE_APP_IDS
  * before scope, so the census configures the app it calls (otherwise every row reads that refusal).
+ * Kubecost's create is scoped to the host of KUBECOST_URL, which its `scopeTargetOf` reads.
  */
-const CALL_ENV = { FIREBASE_APP_IDS: "1:123:android:zz" };
+const CALL_ENV = {
+  FIREBASE_APP_IDS: "1:123:android:zz",
+  KUBECOST_URL: "http://kubecost.test:9090",
+};
 
 /** Register `id` in standalone mode under `scope`, for a client that does or does not elicit. */
 async function standalone(

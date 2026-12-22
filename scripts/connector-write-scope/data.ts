@@ -2,6 +2,7 @@
 
 import { registerBigeyeTools } from "../../connectors/bigeye/src/server.ts";
 import { registerFlagsmithTools } from "../../connectors/flagsmith/src/tools.ts";
+import { registerKubecostTools } from "../../connectors/kubecost/src/tools.ts";
 import { registerLaunchdarklyTools } from "../../connectors/launchdarkly/src/tools.ts";
 import { registerLookerTools } from "../../connectors/looker/src/server.ts";
 import { registerMlflowTools } from "../../connectors/mlflow/src/server.ts";
@@ -135,6 +136,31 @@ export const DATA_WRITES: ConnectorWrites = {
     cases: [
       ["split_kill", "split.flag.kill", SPLIT_FLAG, SPLIT_TARGET],
       ["split_restore", "split.flag.restore", SPLIT_FLAG, SPLIT_TARGET],
+    ],
+  },
+  kubecost: {
+    register: registerKubecostTools,
+    cases: [
+      [
+        "kubecost_budget_create",
+        "kubecost.budget.create",
+        {
+          name: "contract",
+          budgetType: "allocations",
+          values: { namespace: ["contract"] },
+          interval: "monthly",
+          intervalDay: 1,
+          spendLimit: 1,
+        },
+        "instance:kubecost.test:9090",
+      ],
+      [
+        "kubecost_budget_update",
+        "kubecost.budget.update",
+        { budgetId: "bdg_z", name: "contract" },
+        "budget:bdg_z",
+      ],
+      ["kubecost_budget_delete", "kubecost.budget.delete", { budgetId: "bdg_z" }, "budget:bdg_z"],
     ],
   },
   vantage: {

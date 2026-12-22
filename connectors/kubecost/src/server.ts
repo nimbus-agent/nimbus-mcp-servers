@@ -1,6 +1,8 @@
-import { runReadOnlyMcpConnector } from "../../../shared/run-read-only-mcp-connector.ts";
+import { createConnectorServer } from "../../../shared/connector-server.ts";
 import { registerKubecostTools } from "./tools.ts";
 
-await runReadOnlyMcpConnector("nimbus-kubecost", (reg) => {
-  registerKubecostTools(reg);
-});
+const { server, start } = createConnectorServer({ name: "nimbus-kubecost", version: "0.1.0" });
+
+registerKubecostTools(server);
+
+await start();
