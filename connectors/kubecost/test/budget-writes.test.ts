@@ -167,6 +167,23 @@ describe("the budget writes (gateway mode)", () => {
     expectNoSecret(answer);
   });
 
+  it("update refuses a budget whose recipients read back masked, before any write", async () => {
+    const masked = {
+      ...BUDGET,
+      actions: [{ ...ACTION, slackWebhooks: ["https://hooks.slack.com/services/T000/****"] }],
+    };
+    const blank = { ...BUDGET, actions: [{ ...ACTION, emails: [""] }] };
+    for (const budget of [masked, blank]) {
+      const stub = serveWith(budgets(budget), "{}");
+      await expect(
+        configured(() => tools.call("kubecost_budget_update", { budgetId: "bdg_1", name: "x" })),
+      ).rejects.toThrow(
+        "Kubecost returned this budget's alert recipients masked or malformed, so writing it back could break its alerts; change it in the Kubecost UI",
+      );
+      expect(stub.calls.map((c) => c.method)).toEqual(["GET"]);
+    }
+  });
+
   it("update sets both type fields from an older budget's `type`", async () => {
     const stub = serveWith(budgets(WEEKLY_BUDGET), JSON.stringify(budgets(WEEKLY_BUDGET)));
     await configured(() =>

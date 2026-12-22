@@ -126,4 +126,12 @@ describe("scrubSecrets", () => {
     expect(out).toBe('{"msTeamsWebhooks":["<url>"]}');
     expect(out).not.toContain("sigsecret");
   });
+
+  it("replaces an address the snippet cut mid-domain, and one with no dot-TLD", () => {
+    // The shared sender cuts an error body at 400 characters before it reaches the scrubber.
+    expect(scrubSecrets('{"emails":["alice.secret@exam')).toBe('{"emails":["<email>');
+    expect(scrubSecrets('"alice.secret@example.c"')).toBe('"<email>"');
+    expect(scrubSecrets("to ops@corp, and")).toBe("to <email>, and");
+    expect(scrubSecrets("a trailing @")).toBe("a trailing <email>");
+  });
 });

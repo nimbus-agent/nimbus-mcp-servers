@@ -29,11 +29,16 @@ export type KubecostBudget = Budget & {
 };
 
 const URL_RUN = /https?:\/\/[^\s"'<>]+/g;
-const EMAIL_ADDRESS = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+/**
+ * Any run holding an `@`, not only a well-formed address: an error snippet is cut before it is
+ * scrubbed, so an address may end mid-domain (`alice@exam`), and an internal one may have no
+ * dot-TLD (`ops@corp`).
+ */
+const EMAIL_ADDRESS = /[^\s"'<>,;:=&|()[\]{}]*@[^\s"'<>,;:=&|()[\]{}]*/g;
 
 /**
- * `text` with every URL replaced by `<url>` and then every email address by `<email>`. URLs go
- * first, so a Teams webhook (whose path holds an `@`) goes whole; a URL runs to a quote,
+ * `text` with every URL replaced by `<url>` and then every run holding an `@` by `<email>`. URLs
+ * go first, so a Teams webhook (whose path holds an `@`) goes whole; a URL runs to a quote,
  * whitespace, `<`, `>` or the end, so a query whose `&` Go escaped as `\u0026` goes with it. A Go
  * HTTP client error quotes the URL it failed on, and an SMTP error its recipient, so every error,
  * `lastError` and `filter` this connector shows passes through here.
@@ -223,6 +228,44 @@ export function createBody(args: BudgetWriteArgs): Record<string, unknown> {
     ...(args.intervalDay === undefined ? {} : { intervalDay: args.intervalDay }),
     spendLimit: args.spendLimit,
   };
+}
+
+const WELL_FORMED_EMAIL = /^[^\s@*]+@[^\s@*]+$/;
+
+function wellFormedWebhook(value: string): boolean {
+  if (value.includes("*")) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether a raw budget's actions hold a recipient that is not a plain email or webhook URL: a
+ * masked one (`****`), an empty one, or one that is not a string. An update writes the actions
+ * back as read, so writing a masked value would replace the real recipient and stop the alert.
+ * Whether Kubecost masks recipients on read is UNVERIFIED; this refuses rather than guesses.
+ */
+export function hasMaskedRecipient(raw: unknown): boolean {
+  const actions = asRecord(raw)?.["actions"];
+  if (!Array.isArray(actions)) return false;
+  return actions.some((action) => {
+    const record = asRecord(action);
+    if (record === undefined) return false;
+    const lists: [string, (v: string) => boolean][] = [
+      ["emails", (v) => WELL_FORMED_EMAIL.test(v)],
+      ["slackWebhooks", wellFormedWebhook],
+      ["msTeamsWebhooks", wellFormedWebhook],
+    ];
+    return lists.some(([key, ok]) => {
+      const list = record[key];
+      if (list === undefined || list === null) return false;
+      if (!Array.isArray(list)) return true;
+      return list.some((v) => typeof v !== "string" || !ok(v));
+    });
+  });
 }
 
 /**

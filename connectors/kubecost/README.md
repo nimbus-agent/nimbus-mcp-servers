@@ -136,6 +136,11 @@ Kubecost, and the live sandbox test logs what a running one answers:
   `budget: null` when it cannot find the budget in the reply; the write was still made.
 - The alert status nesting: an entry's alert fields are read from its `alert` object when it has
   one, else from the entry itself.
+- Whether `/model/budgets` returns recipients in full. An update writes the actions back as read, so
+  a masked webhook URL written back would replace the real one and stop the alert. An update is
+  refused when any recipient reads back as other than a plain email or `http(s)` URL (a `*`, an
+  empty string, a non-string), and the live read test logs, as booleans only, whether each one is
+  well formed.
 - Whether `/model/budgets` answers `data: null` when there are no budgets; it is read as an empty
   list.
 

@@ -16,7 +16,12 @@ import {
 } from "../../../shared/connector-mode.ts";
 import { createJsonGetter } from "../../../shared/env-json-api.ts";
 import { allocationHost, allocationJsonConfig } from "../../../shared/k8s-allocation.ts";
-import { budgetData, type KubecostBudget, kubecostBudget } from "../src/budget.ts";
+import {
+  budgetData,
+  hasMaskedRecipient,
+  type KubecostBudget,
+  kubecostBudget,
+} from "../src/budget.ts";
 import { KUBECOST_API, registerKubecostTools } from "../src/tools.ts";
 
 const manifestPath = resolve(fileURLToPath(import.meta.url), "../../nimbus.extension.json");
@@ -96,6 +101,10 @@ describe.skipIf(!reads.enabled)(reads.title, () => {
           items: expect.any(Array),
         });
         const raw = createJsonGetter(allocationJsonConfig(KUBECOST_API));
+        const rawBudgets = budgetData(await raw("/model/budgets"), "Kubecost");
+        console.error(
+          `[live sandbox] kubecost: budgets with a masked or malformed recipient: ${rawBudgets.filter(hasMaskedRecipient).length} of ${rawBudgets.length}`,
+        );
         for (const path of ["/model/budgets", "/model/alerts/configs", "/model/alerts/status"]) {
           const root = await raw(path);
           console.error(

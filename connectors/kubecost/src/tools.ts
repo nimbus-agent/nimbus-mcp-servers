@@ -23,6 +23,7 @@ import {
   budgetData,
   budgetRefusal,
   createBody,
+  hasMaskedRecipient,
   intervalDayRefusal,
   kubecostBudget,
   scrubSecrets,
@@ -297,7 +298,7 @@ export function registerKubecostToolsWith(server: KubecostServer, deps: Kubecost
       scopeTargetOf: (p) => ({ kind: "budget", value: p.budgetId }),
       refuseBefore: updateRefusal,
     },
-    "Change a Kubecost budget by its `budgetId`: its `name`, `values`, `interval` (with `intervalDay`), `intervalDay` or `spendLimit`, shaped as in `kubecost_budget_create`. Give at least one; a field not given is left as it is. The budget is read first (`GET /model/budgets`) and written back whole (`POST /model/budget` with its id), so its alert actions and recipients stay exactly as they are; its type cannot be changed. Returns `{ ok, budget }`, the budget after the change (`budget` is null if Kubecost's reply could not be read; the change was still made).",
+    "Change a Kubecost budget by its `budgetId`: its `name`, `values`, `interval` (with `intervalDay`), `intervalDay` or `spendLimit`, shaped as in `kubecost_budget_create`. Give at least one; a field not given is left as it is. The budget is read first (`GET /model/budgets`) and written back whole (`POST /model/budget` with its id), so its alert actions and recipients stay exactly as they are; its type cannot be changed. A budget whose recipients Kubecost returns masked or malformed is refused, since writing them back would break its alerts. Returns `{ ok, budget }`, the budget after the change (`budget` is null if Kubecost's reply could not be read; the change was still made).",
     z.object({
       budgetId: budgetIdArg,
       name: budgetNameArg.optional(),
@@ -310,6 +311,11 @@ export function registerKubecostToolsWith(server: KubecostServer, deps: Kubecost
       const refusal = updateRefusal(p);
       if (refusal !== undefined) throw new Error(refusal);
       const read = await readBudget(p.budgetId);
+      if (hasMaskedRecipient(read)) {
+        throw new Error(
+          "Kubecost returned this budget's alert recipients masked or malformed, so writing it back could break its alerts; change it in the Kubecost UI",
+        );
+      }
       const dayRefusal = intervalDayRefusal(
         p.interval ?? (typeof read["interval"] === "string" ? read["interval"] : null),
         p.intervalDay,
