@@ -118,6 +118,47 @@ export function checkedNextCursor(root: unknown): string | null {
   return typeof cursor === "string" && isCursor(cursor) ? cursor : null;
 }
 
+/**
+ * A dimension id to group by (`Service`, `Tag:Name`, `CZ:Defined:ServiceDetail`,
+ * `User:Defined:AccountName`, `Tag:cost=center`). It reaches the URL only as a query value, so it
+ * is encoded there; the shape still keeps out anything a dimension id is not.
+ */
+export const GROUP_DIMENSION = /^[A-Za-z][A-Za-z0-9_.:/ +=@-]{0,127}$/;
+/** A `filters` key: a {@link GROUP_DIMENSION}, or one negated with a leading `!`. */
+export const FILTER_DIMENSION = /^!?[A-Za-z][A-Za-z0-9_.:/ +=@-]{0,127}$/;
+
+export const groupDimensionArg = z
+  .string()
+  .regex(GROUP_DIMENSION, "a CloudZero dimension id such as Service, Region or Tag:Name");
+
+/** Whether `s` holds a C0 control character or DEL. */
+export function hasControlChar(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x20 || c === 0x7f) return true;
+  }
+  return false;
+}
+
+/** Dimension id to the values to keep (or, for a `!` key, to leave out): 0 to 10 keys. */
+export const filtersArg = z
+  .record(
+    z
+      .string()
+      .regex(FILTER_DIMENSION, "a CloudZero dimension id, optionally negated with a leading '!'"),
+    z
+      .array(
+        z
+          .string()
+          .min(1)
+          .max(256)
+          .refine((s) => !hasControlChar(s), "a filter value with no control characters"),
+      )
+      .min(1)
+      .max(50),
+  )
+  .refine((r) => Object.keys(r).length <= 10, "filters takes at most 10 dimensions");
+
 /** A list page's `limit`: 1 to 500, default 100. */
 export const limitArg = z.number().int().min(1).max(500).optional();
 export const DEFAULT_LIMIT = 100;
