@@ -187,22 +187,30 @@ describe("registersWriteTool, the one scan the launcher and audit:connector-cons
 });
 
 describe("a registrar that is only carried around registers nothing", () => {
-  test("returning it, or unpacking it from a kit, is not a registration", () => {
-    const returned = "return {\n  reg,\n  registerWriteTool,\n};\n";
-    const unpacked = "const {\n  registerWriteTool,\n} = kit;\n";
-    expect(registersWriteTool(returned)).toBe(false);
-    expect(registersWriteTool(unpacked)).toBe(false);
-  });
+  const CARRIED: readonly (readonly [label: string, src: string])[] = [
+    ["imported", 'import {\n  registerWriteTool,\n} from "../../../shared/consent-kit.ts";\n'],
+    ["re-exported", 'export {\n  registerWriteTool,\n} from "./registrars.ts";\n'],
+    ["returned", "return {\n  reg,\n  registerWriteTool,\n};\n"],
+    ["unpacked", "const {\n  registerWriteTool,\n} = kit;\n"],
+    [
+      "a parameter",
+      "export function registerStatusWrites({\n  registerWriteTool,\n  clients,\n}: Kit): void {}\n",
+    ],
+  ];
+  for (const [label, src] of CARRIED) {
+    test(`${label}, it is no registration`, () => {
+      expect(registersWriteTool(src)).toBe(false);
+      expect(registersWriteTool(src.replaceAll("\n", "\r\n"))).toBe(false);
+    });
+  }
 
-  test("handing it to a kit, or calling it beside those shapes, still is", () => {
-    expect(registersWriteTool("registerImapTools({\n  reg,\n  registerWriteTool,\n});\n")).toBe(
-      true,
-    );
-    expect(
-      registersWriteTool(
-        'const { a } = kit;\nregisterWriteTool("x_create", cfg);\nreturn { a };\n',
-      ),
-    ).toBe(true);
+  test("handed to a call it is one, whatever stands around it", () => {
+    const HANDED = [
+      "registerCalendarTools(server, {\n  now,\n  registerWriteTool,\n});\n",
+      "const registerRest = makeRegistrar({\n  registerWriteTool,\n  ...rest,\n});\n",
+      "registerMail({\n  descriptions: {\n    list: LIST,\n  },\n  registerWriteTool,\n});\n",
+    ];
+    for (const src of HANDED) expect(registersWriteTool(src), src).toBe(true);
   });
 });
 
@@ -232,6 +240,15 @@ describe("eligibility reads every source file of a connector", () => {
     }
     return root;
   }
+
+  test("a helper that only imports the registrar does not make an ungated connector eligible", () => {
+    const root = fixture({
+      "server.ts": 'reg("x_delete", handler);\n',
+      "tools/helper.ts":
+        'import {\n  registerWriteTool,\n} from "../../../../shared/consent-kit.ts";\n',
+    });
+    expect(standaloneEligibility("c", root).eligible).toBe(false);
+  });
 
   test("a write registered in a module below src/ is found, and losing it refuses again", () => {
     const entry = "registerTools(server);\n";
