@@ -279,6 +279,13 @@ describe("cloudzero_budget_delete", () => {
     expect(answer).toEqual({ ok: true, budgetId: "b_1" });
   });
 
+  it("takes a reply whose budget is null as done", async () => {
+    serveWith(JSON.stringify({ budget: BUDGET }), JSON.stringify({ budget: null }));
+    expect(
+      await configured(() => tools.callJson("cloudzero_budget_delete", { budgetId: "b_1" })),
+    ).toEqual({ ok: true, budgetId: "b_1" });
+  });
+
   it("takes a reply with no budget as done", async () => {
     serveWith(JSON.stringify({ budget: BUDGET }), "{}");
     expect(

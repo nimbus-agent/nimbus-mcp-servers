@@ -140,7 +140,7 @@ connector does not read incidents yet.
   day).
 - `CLOUDZERO_TEST_KEY` and `CLOUDZERO_SANDBOX_VIEW_ID` as well: in test mode, creates one throwaway
   budget on that view for a month in 2099, adds a month, reads the union back, and deletes it. If
-  CloudZero refuses the create with a 400 or 404 (a live view not visible in test mode), the test
+  CloudZero answers the create with a 404 (a live view not visible in test mode), the test
   logs that and ends there. The scope is set by the test.
 
 ## License

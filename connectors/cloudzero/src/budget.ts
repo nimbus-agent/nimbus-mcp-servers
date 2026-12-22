@@ -135,6 +135,9 @@ export function budgetPreState(raw: unknown): Record<string, unknown> {
   for (const key of PRE_STATE_KEYS) {
     if (record[key] !== undefined) out[key] = record[key];
   }
+  // The view by its id alone: a view holds alert recipients, and an audit record must not.
+  if (record["view"] !== undefined)
+    out["view"] = { id: textOrNull(asRecord(record["view"])?.["id"]) };
   return out;
 }
 

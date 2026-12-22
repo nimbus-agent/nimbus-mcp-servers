@@ -461,7 +461,7 @@ function registerBudgetWrites({
         idempotency(),
       );
       const reply = asRecord(root)?.["budget"];
-      if (reply !== undefined && asRecord(reply)?.["id"] !== p.budgetId) {
+      if (reply !== undefined && reply !== null && asRecord(reply)?.["id"] !== p.budgetId) {
         throw unconfirmed(`budget ${p.budgetId}`);
       }
       return jsonResult(withTestMode({ ok: true, budgetId: p.budgetId }));

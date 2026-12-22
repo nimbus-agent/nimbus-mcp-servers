@@ -81,6 +81,14 @@ describe("cloudzeroBudget", () => {
 });
 
 describe("budgetPreState", () => {
+  it("records the view by its id alone, whatever else CloudZero puts beside it", () => {
+    const raw = {
+      ...BUDGET,
+      view: { id: "v_1", connections: { email: { addresses: ["a@b.example"] } } },
+    };
+    expect(budgetPreState(raw)["view"]).toEqual({ id: "v_1" });
+  });
+
   it("keeps the allow-listed fields as CloudZero wrote them, and nothing else", () => {
     expect(budgetPreState({ ...BUDGET, extra: "dropped" })).toEqual({
       id: "b_1",

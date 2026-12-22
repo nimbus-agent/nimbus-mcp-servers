@@ -99,6 +99,18 @@ describe("cloudzero_view_list", () => {
     expect(answer).toMatchObject({ nextCursor: null });
   });
 
+  it("is an error, not a last page, when a next page exists but its cursor cannot be used", async () => {
+    serve(
+      JSON.stringify({
+        ...views(VIEW),
+        pagination: { cursor: { next_cursor: "bad cursor", has_next: true } },
+      }),
+    );
+    await expect(configured(() => tools.call("cloudzero_view_list", {}))).rejects.toThrow(
+      "CloudZero returned a next page this connector cannot page to",
+    );
+  });
+
   it("carries the test key, and says it is in test mode", async () => {
     const stub = serve(JSON.stringify(views(VIEW)));
     const answer = await configured(() => tools.callJson("cloudzero_view_list", {}), {

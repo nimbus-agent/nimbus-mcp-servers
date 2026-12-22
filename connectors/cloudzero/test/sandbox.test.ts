@@ -101,7 +101,7 @@ describe.skipIf(!reads.enabled)(reads.title, () => {
  * it, reads it back, and deletes it, each through the real consent flow, in CloudZero's TEST MODE
  * (CLOUDZERO_TEST_KEY), whose data is isolated and kept about an hour. The months are far in the
  * future. Whether a live view is visible to a test-mode create is UNVERIFIED: if CloudZero answers
- * the create with a 400 or 404, the run says so and ends there, rather than failing.
+ * the create with a 404, the run says so and ends there; a 400 (a body CloudZero refuses) fails it.
  */
 const writes = liveSandboxGate("cloudzero live writes (test mode): budget create, update, delete", [
   "CLOUDZERO_API_KEY",
@@ -127,7 +127,7 @@ describe.skipIf(!writes.enabled)(writes.title, () => {
           );
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
-          if (/^CloudZero POST \/v2\/budgets (400|404):/.test(message)) {
+          if (/^CloudZero POST \/v2\/budgets 404:/.test(message)) {
             console.error(
               `[live sandbox] cloudzero: SKIPPED, a test-mode create could not use view ${viewId}: ${message}`,
             );

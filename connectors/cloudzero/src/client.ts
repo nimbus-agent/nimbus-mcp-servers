@@ -111,11 +111,19 @@ export const cursorArg = z.string().refine(isCursor, CURSOR_MESSAGE);
 
 /**
  * The `pagination.cursor.next_cursor` of a reply, or null on the last page. A cursor this
- * connector could not take back is never handed to the model: it ends the listing instead.
+ * connector could not take back is never handed to the model: when CloudZero says a next page
+ * exists, that is an error; otherwise the listing ends.
  */
 export function checkedNextCursor(root: unknown): string | null {
-  const cursor = asRecord(asRecord(asRecord(root)?.["pagination"])?.["cursor"])?.["next_cursor"];
-  return typeof cursor === "string" && isCursor(cursor) ? cursor : null;
+  const page = asRecord(asRecord(asRecord(root)?.["pagination"])?.["cursor"]);
+  const cursor = page?.["next_cursor"];
+  if (typeof cursor === "string" && isCursor(cursor)) return cursor;
+  // A next page this connector cannot page to must not read as the last page: a total built from
+  // the items so far would be short, and say nothing.
+  if (page?.["has_next"] === true) {
+    throw new Error("CloudZero returned a next page this connector cannot page to");
+  }
+  return null;
 }
 
 /**
