@@ -167,8 +167,11 @@ describe("a change whose outcome is unknown", () => {
   });
 
   it("does not say so when nothing was sent or CloudHealth refused it", async () => {
-    serve(undefined, { status: 503, body: "" });
-    expect(await mutate()).not.toContain(UNSURE);
+    const stub = serve(undefined, { status: 503, body: "" });
+    const failed = await mutate();
+    expect(failed).toContain("login failed (HTTP 503)");
+    expect(failed).not.toContain(UNSURE);
+    expect(calls(stub)).toHaveLength(0);
     serve({ status: 400, body: "bad" });
     const refused = await mutate();
     expect(refused).toContain("400");
