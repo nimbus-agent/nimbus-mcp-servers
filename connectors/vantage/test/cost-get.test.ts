@@ -7,8 +7,20 @@ import {
   stubFetch,
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
+import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerVantageToolsWith } from "../src/tools.ts";
 import { COST_REPORT, TEST_TOKEN } from "./fixtures.ts";
+
+// The budget writes register through the consent kit, which builds them only once the mode is
+// set: gateway mode, as the gateway spawns the connector.
+beforeEach(() => {
+  resetConnectorModeForTests();
+  setConnectorMode("gateway");
+});
+
+afterEach(() => {
+  resetConnectorModeForTests();
+});
 
 let tools: CapturedTools;
 let http: FetchStub | undefined;

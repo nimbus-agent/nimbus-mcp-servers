@@ -7,8 +7,20 @@ import {
   stubFetch,
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
+import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerVantageToolsWith } from "../src/tools.ts";
 import { COSTS_LAST_PAGE, COSTS_NO_LINKS, COSTS_PAGE_ONE, TEST_TOKEN } from "./fixtures.ts";
+
+// The budget writes register through the consent kit, which builds them only once the mode is
+// set: gateway mode, as the gateway spawns the connector.
+beforeEach(() => {
+  resetConnectorModeForTests();
+  setConnectorMode("gateway");
+});
+
+afterEach(() => {
+  resetConnectorModeForTests();
+});
 
 const SINCE = Date.UTC(2026, 9, 1, 13, 45); // 2026-10-01
 const UNTIL = Date.UTC(2026, 10, 12, 23, 59); // 2026-11-12

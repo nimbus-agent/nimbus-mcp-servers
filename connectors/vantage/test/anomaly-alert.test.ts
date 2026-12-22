@@ -7,9 +7,21 @@ import {
   stubFetch,
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
+import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { vantageAnomalyAlert } from "../src/anomaly-alert.ts";
 import { registerVantageToolsWith } from "../src/tools.ts";
 import { ANOMALY_ALERT, ANOMALY_ALERTS_PAGE_ONE, TEST_TOKEN } from "./fixtures.ts";
+
+// The budget writes register through the consent kit, which builds them only once the mode is
+// set: gateway mode, as the gateway spawns the connector.
+beforeEach(() => {
+  resetConnectorModeForTests();
+  setConnectorMode("gateway");
+});
+
+afterEach(() => {
+  resetConnectorModeForTests();
+});
 
 const LIST = "https://api.vantage.sh/v2/anomaly_alerts";
 

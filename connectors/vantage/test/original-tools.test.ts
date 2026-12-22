@@ -1,10 +1,22 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { captureTools } from "../../../scripts/connector-tool-harness.ts";
+import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerVantageToolsWith } from "../src/tools.ts";
+
+// The budget writes register through the consent kit, which builds them only once the mode is
+// set: gateway mode, as the gateway spawns the connector.
+beforeEach(() => {
+  resetConnectorModeForTests();
+  setConnectorMode("gateway");
+});
+
+afterEach(() => {
+  resetConnectorModeForTests();
+});
 
 /**
  * The four tools Vantage shipped before its budget tools, as they were on origin/main at 983e499

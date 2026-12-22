@@ -97,6 +97,109 @@ function actualSpendIn(performance: unknown, period: VantagePeriod | null): numb
   return best;
 }
 
+/** One period a write sends: `YYYY-MM-DD` days (no end means open-ended) and a positive amount. */
+export interface PeriodArg {
+  readonly startDate: string;
+  readonly endDate?: string | undefined;
+  readonly amount: number;
+}
+
+/** The fields a create or an update may carry, as the tool schemas give them. */
+export interface BudgetWriteArgs {
+  readonly name?: string | undefined;
+  readonly costReportToken?: string | undefined;
+  readonly type?: "cost" | "usage" | undefined;
+  readonly unit?: string | undefined;
+  readonly periods?: readonly PeriodArg[] | undefined;
+  readonly cadence?:
+    | {
+        readonly startsAt: string;
+        readonly intervalCount: number;
+        readonly intervalUnit: "day" | "week" | "month" | "year";
+      }
+    | undefined;
+}
+
+/** The most periods one write may carry. */
+export const MAX_PERIODS = 60;
+
+/**
+ * Why a write must be refused before any request, or undefined. Checked by the consent kit's
+ * `refuseBefore` AND by the handler, since gateway mode runs no `refuseBefore`. `workspace` is the
+ * create's resolved workspace (argument, else `VANTAGE_WORKSPACE_TOKEN`). Days are `YYYY-MM-DD`,
+ * so they compare as strings; ends are inclusive, so two periods sharing a day overlap.
+ */
+export function budgetRefusal(
+  args: BudgetWriteArgs,
+  kind: "create" | "update",
+  workspace = "",
+): string | undefined {
+  if (kind === "create" && workspace === "") {
+    return "workspaceToken or VANTAGE_WORKSPACE_TOKEN must be set";
+  }
+  if (
+    kind === "update" &&
+    args.name === undefined &&
+    args.costReportToken === undefined &&
+    args.periods === undefined
+  ) {
+    return "give at least one of name, costReportToken or periods to change";
+  }
+  if (kind === "create" && args.unit !== undefined && args.type !== "usage") {
+    return 'unit is only for a usage budget (type: "usage")';
+  }
+  const periods = args.periods;
+  if (periods === undefined) return undefined;
+  if (periods.length === 0) return "periods must hold at least one period";
+  if (periods.length > MAX_PERIODS) return `at most ${String(MAX_PERIODS)} periods`;
+  for (const p of periods) {
+    if (p.endDate !== undefined && p.endDate < p.startDate) {
+      return `a period ends (${p.endDate}) before it starts (${p.startDate})`;
+    }
+  }
+  const sorted = [...periods].sort((a, b) => a.startDate.localeCompare(b.startDate));
+  for (let i = 1; i < sorted.length; i++) {
+    const prev = sorted[i - 1];
+    const next = sorted[i];
+    if (
+      prev !== undefined &&
+      next !== undefined &&
+      (prev.endDate === undefined || prev.endDate >= next.startDate)
+    ) {
+      return `periods starting ${prev.startDate} and ${next.startDate} overlap`;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The request body of a create or an update, in Vantage's names. A field not given is absent, so
+ * an update leaves it as it is. `workspace` is sent as `workspace_token` when given (create only).
+ */
+export function budgetBody(args: BudgetWriteArgs, workspace?: string): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
+  if (args.name !== undefined) body["name"] = args.name;
+  if (workspace !== undefined) body["workspace_token"] = workspace;
+  if (args.costReportToken !== undefined) body["cost_report_token"] = args.costReportToken;
+  if (args.type !== undefined) body["type"] = args.type;
+  if (args.unit !== undefined) body["unit"] = args.unit;
+  if (args.periods !== undefined) {
+    body["periods"] = args.periods.map((p) => ({
+      start_at: p.startDate,
+      ...(p.endDate === undefined ? {} : { end_at: p.endDate }),
+      amount: p.amount,
+    }));
+  }
+  if (args.cadence !== undefined) {
+    body["period_cadence"] = {
+      starts_at: args.cadence.startsAt,
+      interval_count: args.cadence.intervalCount,
+      interval_unit: args.cadence.intervalUnit,
+    };
+  }
+  return body;
+}
+
 /**
  * One Vantage budget, or null when it has no token or no name. `todayIso` is the UTC day
  * (`YYYY-MM-DD`) the current period is judged against. Vantage budgets carry no currency, and

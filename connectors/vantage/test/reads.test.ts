@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,7 @@ import {
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { fixtureFor, type ParsableSchema } from "../../../scripts/tool-arg-fixture.ts";
+import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerVantageToolsWith, VANTAGE_TOOL_NAMES } from "../src/tools.ts";
 import {
   BUDGET,
@@ -18,6 +19,17 @@ import {
   RECOMMENDATIONS_LAST_PAGE,
   TEST_TOKEN,
 } from "./fixtures.ts";
+
+// The budget writes register through the consent kit, which builds them only once the mode is
+// set: gateway mode, as the gateway spawns the connector.
+beforeEach(() => {
+  resetConnectorModeForTests();
+  setConnectorMode("gateway");
+});
+
+afterEach(() => {
+  resetConnectorModeForTests();
+});
 
 const HERE = resolve(fileURLToPath(import.meta.url), "..");
 const MANIFEST = JSON.parse(readFileSync(resolve(HERE, "../nimbus.extension.json"), "utf8")) as {
@@ -31,6 +43,14 @@ afterEach(() => {
   http?.restore();
   http = undefined;
 });
+
+/** The budget writes; every other tool is a read. */
+const WRITES = new Set(["vantage_budget_create", "vantage_budget_update", "vantage_budget_delete"]);
+
+/** The read tools, sorted. */
+function reads(tools: { names(): string[] }): string[] {
+  return tools.names().filter((n) => !WRITES.has(n));
+}
 
 function surface() {
   return captureTools((server: never) =>
@@ -47,7 +67,7 @@ function replyByPath(req: { url: string }): string {
   return JSON.stringify(COST_REPORT);
 }
 
-describe("the Vantage surface is read-only", () => {
+describe("the Vantage reads", () => {
   it("registers exactly VANTAGE_TOOL_NAMES, in order, the four original tools first", () => {
     expect(surface().registrationOrder()).toEqual([...VANTAGE_TOOL_NAMES]);
     expect(VANTAGE_TOOL_NAMES.slice(0, 4)).toEqual([
@@ -58,18 +78,22 @@ describe("the Vantage surface is read-only", () => {
     ]);
   });
 
-  it("sends only GET requests, to api.vantage.sh/v2, each carrying the Bearer token", async () => {
+  it("are every tool but the three budget writes", () => {
+    expect(reads(surface())).toHaveLength(VANTAGE_TOOL_NAMES.length - WRITES.size);
+  });
+
+  it("send only GET requests, to api.vantage.sh/v2, each carrying the Bearer token", async () => {
     const tools = surface();
     const stub = stubFetch(replyByPath);
     http = stub;
     await withEnv({ VANTAGE_API_TOKEN: TEST_TOKEN }, async () => {
-      for (const name of tools.names()) {
+      for (const name of reads(tools)) {
         const args = fixtureFor(tools.get(name).schema as ParsableSchema);
         expect(args).toBeDefined();
         await tools.call(name, args);
       }
     });
-    expect(stub.calls.length).toBeGreaterThanOrEqual(VANTAGE_TOOL_NAMES.length);
+    expect(stub.calls.length).toBeGreaterThanOrEqual(VANTAGE_TOOL_NAMES.length - WRITES.size);
     for (const req of stub.calls) {
       expect(req.method).toBe("GET");
       expect(req.body).toBeUndefined();
@@ -92,7 +116,7 @@ describe("the Vantage surface is read-only", () => {
     });
     expect(stub.calls).toHaveLength(1);
     await withEnv({ ...optional, VANTAGE_API_TOKEN: undefined }, async () => {
-      for (const name of tools.names()) {
+      for (const name of reads(tools)) {
         const args = fixtureFor(tools.get(name).schema as ParsableSchema);
         await expect(tools.call(name, args)).rejects.toThrow("VANTAGE_API_TOKEN is not set");
       }
@@ -102,8 +126,8 @@ describe("the Vantage surface is read-only", () => {
 });
 
 describe("the manifest", () => {
-  it("declares no HITL action and exactly one network host, without a wildcard", () => {
-    expect(MANIFEST.hitlRequired).toEqual([]);
+  it("declares write and delete as HITL actions, and exactly one network host, without a wildcard", () => {
+    expect(MANIFEST.hitlRequired).toEqual(["write", "delete"]);
     expect(MANIFEST.permissions.network).toEqual(["api.vantage.sh"]);
   });
 });
@@ -113,7 +137,7 @@ describe("the token never leaves in an error", () => {
     const tools = surface();
     http = stubFetch({ status: 401, body: '{"errors":["Unauthorized"]}' });
     await withEnv({ VANTAGE_API_TOKEN: TEST_TOKEN }, async () => {
-      for (const name of tools.names()) {
+      for (const name of reads(tools)) {
         const args = fixtureFor(tools.get(name).schema as ParsableSchema);
         const error = await tools.call(name, args).then(
           () => undefined,
@@ -137,12 +161,5 @@ describe("the token never leaves in an error", () => {
       // The getter truncates the snippet; it does not scrub it. The token here sits past the cut.
       expect(error?.message.length).toBeLessThanOrEqual("Vantage 500: ".length + 400);
     });
-  });
-});
-
-describe("the source", () => {
-  it("does not build the write registrar", () => {
-    const source = readFileSync(resolve(HERE, "../src/tools.ts"), "utf8");
-    expect(source).not.toContain("createWriteToolRegistrar");
   });
 });
