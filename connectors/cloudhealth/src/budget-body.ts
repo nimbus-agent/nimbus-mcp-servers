@@ -137,58 +137,75 @@ export function createInput(args: BudgetCreateArgs): Input {
 
 type StoredEntry = CloudhealthBudgetEntry & { readonly amount: number };
 
-/**
- * Every stored entry with the given ones laid over. CloudHealth does not say whether an update
- * merges or replaces the entries, so all of them go back: either way the budget ends up the same.
- */
-function mergedData(raw: Record<string, unknown>, args: BudgetUpdateArgs): Input[] {
-  const unsendable = (why: string) =>
-    new Error(
-      `CloudHealth budget ${args.budgetId} ${why}, so its amounts cannot be updated here; change them in CloudHealth`,
-    );
+interface StoredBudget {
+  /** The budget's year, first and last month. */
+  readonly first: string;
+  readonly last: string;
+  /** The perspective the budget is split by, or null. */
+  readonly perspective: string | null;
+  readonly entries: ReadonlyMap<string, StoredEntry>;
+}
+
+/** A stored budget whose amounts cannot be sent back whole, so must not be sent back at all. */
+function unsendable(id: string, why: string): Error {
+  return new Error(
+    `CloudHealth budget ${id} ${why}, so its amounts cannot be updated here; change them in CloudHealth`,
+  );
+}
+
+/** The stored budget's entries, or an error when one of them would be lost on the way back. */
+function storedBudget(raw: Record<string, unknown>, id: string): StoredBudget {
   const first = monthOrNull(raw["fiscalStart"]);
   const last = monthOrNull(raw["fiscalEnd"]);
   const list = raw["data"];
   if (first === null || last === null || !Array.isArray(list) || list.length === 0) {
-    throw unsendable("came back without its year or its entries");
+    throw unsendable(id, "came back without its year or its entries");
   }
-  const merged = new Map<string, Grouped & { readonly month: string; readonly amount: number }>();
+  const entries = new Map<string, StoredEntry>();
   const perspectives = new Set<string | null>();
   for (const item of list) {
     const entry = budgetEntry(item);
     if (entry === null || !hasAmount(entry) || isHalfGrouped(entry) || !groupReadable(item)) {
-      throw unsendable("has an entry that could not be read");
+      throw unsendable(id, "has an entry that could not be read");
     }
-    if (merged.has(identity(entry))) throw unsendable(`has two entries for ${entry.month}`);
-    merged.set(identity(entry), entry);
+    if (entries.has(identity(entry))) throw unsendable(id, `has two entries for ${entry.month}`);
+    entries.set(identity(entry), entry);
     perspectives.add(entry.perspectiveId);
   }
+  if (perspectives.size > 1) throw unsendable(id, "mixes entries of more than one kind");
   const [perspective = null] = perspectives;
-  if (perspectives.size > 1) throw unsendable("mixes entries of more than one kind");
+  return { first, last, perspective, entries };
+}
 
-  const given = args.entries ?? [];
-  const refusal = outsideYear(given, first, last);
-  if (refusal !== undefined) throw new Error(refusal);
-  const stored = new Set([...merged.values()].map(groupOf));
-  for (const entry of given) {
-    if ((entry.perspectiveId ?? null) !== perspective) {
-      throw new Error(
-        perspective === null
-          ? "the budget is not split by a perspective: an entry takes no perspective group"
-          : `each entry needs a group of perspective ${perspective}, which the budget is split by`,
-      );
-    }
-    // A group is added whole: a lone month is more likely a mistyped group id.
-    const months = given.filter((e) => groupOf(e) === groupOf(entry)).length;
-    if (!stored.has(groupOf(entry)) && months !== 12) {
-      throw new Error(
-        `the budget has no entries for group ${String(entry.perspectiveGroupId)}: give all 12 months to add it`,
-      );
-    }
-    merged.set(identity(entry), entry);
+/** Why the given entries do not fit the stored budget, or undefined. */
+function misfit(stored: StoredBudget, given: readonly EntryArg[]): string | undefined {
+  if (given.some((e) => (e.perspectiveId ?? null) !== stored.perspective)) {
+    return stored.perspective === null
+      ? "the budget is not split by a perspective: an entry takes no perspective group"
+      : `each entry needs a group of perspective ${stored.perspective}, which the budget is split by`;
   }
+  // A group is added whole: a lone month is more likely a mistyped group id.
+  const known = new Set([...stored.entries.values()].map(groupOf));
+  const partial = given.find(
+    (e) => !known.has(groupOf(e)) && given.filter((g) => groupOf(g) === groupOf(e)).length !== 12,
+  );
+  return partial === undefined
+    ? undefined
+    : `the budget has no entries for group ${String(partial.perspectiveGroupId)}: give all 12 months to add it`;
+}
+
+/**
+ * Every stored entry with the given ones laid over. CloudHealth does not say whether an update
+ * merges or replaces the entries, so all of them go back: either way the budget ends up the same.
+ */
+function mergedData(raw: Record<string, unknown>, id: string, given: readonly EntryArg[]): Input[] {
+  const stored = storedBudget(raw, id);
+  const refusal = outsideYear(given, stored.first, stored.last) ?? misfit(stored, given);
+  if (refusal !== undefined) throw new Error(refusal);
+  const merged = new Map<string, StoredEntry | EntryArg>(stored.entries);
+  for (const entry of given) merged.set(identity(entry), entry);
   if (merged.size > MAX_ENTRIES) {
-    throw unsendable(`has more than ${String(MAX_ENTRIES)} entries`);
+    throw unsendable(id, `has more than ${String(MAX_ENTRIES)} entries`);
   }
   return [...merged.values()].map(dataOf);
 }
@@ -211,7 +228,7 @@ export function updateInput(raw: Record<string, unknown>, args: BudgetUpdateArgs
     name: args.name,
     useAmortization: args.useAmortization,
     useRollover: args.useRollover,
-    data: args.entries === undefined ? undefined : mergedData(raw, args),
+    data: args.entries === undefined ? undefined : mergedData(raw, args.budgetId, args.entries),
   };
 }
 

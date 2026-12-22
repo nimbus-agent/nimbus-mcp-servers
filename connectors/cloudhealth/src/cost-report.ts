@@ -1,4 +1,4 @@
-import { type CostRow, textOrNull, utcDay } from "../../../shared/cost-kit.ts";
+import { type CostRow, finiteNumber, textOrNull, utcDay } from "../../../shared/cost-kit.ts";
 import { at } from "../../../shared/json-reply.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
 
@@ -91,6 +91,26 @@ function* cells(value: unknown, axes: readonly Axis[], index: readonly number[])
   for (const [i, part] of value.entries()) yield* cells(part, axes, [...index, i]);
 }
 
+/** What a cell's row is grouped by. The member names go beside the labels, which can repeat. */
+function grouping(
+  members: readonly Member[],
+  groupBy: readonly string[],
+): Pick<CostRow, "groups" | "attributes"> {
+  const named = members.map((member, i) => ({ ...member, dimension: groupBy[i] ?? "" }));
+  const groups = named.map(({ dimension, label }) => ({ name: dimension, value: label }));
+  if (named.length === 0) return { groups };
+  return {
+    groups,
+    attributes: Object.fromEntries(named.map(({ dimension, name }) => [dimension, name])),
+  };
+}
+
+/** The sum of `totals`, or null unless there is one for every date with data. */
+function sumOf(totals: ReadonlyMap<string, number>, dates: ReadonlySet<string>): number | null {
+  if (totals.size === 0 || totals.size !== dates.size) return null;
+  return [...totals.values()].reduce((sum, amount) => sum + amount, 0);
+}
+
 /** A cost history reply as cost rows. A shape the documentation does not show is an error. */
 export function costReport(root: unknown, options: CostReportOptions): CostReport {
   const status = at(root, ["status"]);
@@ -99,56 +119,39 @@ export function costReport(root: unknown, options: CostReportOptions): CostRepor
       `CloudHealth could not run the report (status ${String(textOrNull(status)).slice(0, 80)})`,
     );
   }
-  const axes = axesOf(root, options.groupBy);
-  const times = (axes[0] ?? []).map((t) =>
-    t === null ? null : dateOf(t.label, options.granularity),
-  );
+  const [time = [], ...axes] = axesOf(root, options.groupBy);
+  const times = time.map((t) => (t === null ? null : dateOf(t.label, options.granularity)));
 
   const groups = new Map<string, CostRow[]>();
   const totals = new Map<string, number>();
   const withData = new Set<string>();
   let skipped = 0;
-  for (const cell of cells(at(root, ["data"]), axes, [])) {
-    const [t = 0, ...members] = cell.at;
+  for (const cell of cells(at(root, ["data"]), [time, ...axes], [])) {
+    const [t = 0, ...index] = cell.at;
     const date = times[t] ?? null;
     if (date === null || !options.keep(date)) continue;
-    const named = members.map((m, i) => axes[i + 1]?.[m] ?? null);
-    const isTotal = named.length > 0 && named.every((member) => member === null);
-    if (!isTotal && named.includes(null)) continue;
-    const amount = typeof cell.value === "number" ? cell.value : null;
+    const members = index.map((m, i) => axes[i]?.[m] ?? null).filter((m) => m !== null);
+    // No member at all is the date's own total; only some is the total of one dimension.
+    const isTotal = members.length === 0;
+    const isRow = members.length === axes.length;
+    if (!isTotal && !isRow) continue;
     withData.add(date);
+    const amount = finiteNumber(cell.value);
     if (amount === null) {
-      if (!isTotal) skipped++;
-    } else if (isTotal) {
-      totals.set(date, amount);
-    } else {
-      const key = members.join(",");
-      const rows = groups.get(key) ?? [];
-      groups.set(key, rows);
-      rows.push({
-        date,
-        amount,
-        currency: null,
-        groups: named.map((member, i) => ({
-          name: options.groupBy[i] ?? "",
-          value: member?.label ?? null,
-        })),
-        ...(named.length === 0
-          ? {}
-          : {
-              attributes: Object.fromEntries(
-                named.map((member, i) => [options.groupBy[i] ?? "", member?.name ?? ""]),
-              ),
-            }),
-      });
-      if (named.length === 0) totals.set(date, amount);
+      if (isRow) skipped++;
+      continue;
+    }
+    if (isTotal) totals.set(date, amount);
+    if (isRow) {
+      const key = index.join(",");
+      const row = { date, amount, currency: null, ...grouping(members, options.groupBy) };
+      groups.set(key, [...(groups.get(key) ?? []), row]);
     }
   }
-  const complete = totals.size > 0 && totals.size === withData.size;
   return {
     dates: times.filter((date) => date !== null),
     groups: [...groups.values()],
-    reportTotal: complete ? [...totals.values()].reduce((sum, amount) => sum + amount, 0) : null,
+    reportTotal: sumOf(totals, withData),
     skipped,
   };
 }

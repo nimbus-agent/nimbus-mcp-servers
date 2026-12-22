@@ -122,7 +122,7 @@ export function cloudhealthClient({ fetch, now }: CloudhealthClientDeps): Cloudh
   /** Sends one document and gives its `data`. */
   const run = async (document: string, variables: Variables, isWrite: boolean): Promise<Data> => {
     const key = requiredEnv(KEY_ENV);
-    if (session === undefined || session.key !== key || now() >= session.expiresAt) {
+    if (session?.key !== key || now() >= session.expiresAt) {
       session = { key, expiresAt: now() + TOKEN_LIFE_MS, token: login(key) };
     }
     const used = session;

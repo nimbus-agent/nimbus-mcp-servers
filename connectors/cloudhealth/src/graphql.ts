@@ -4,7 +4,7 @@
  * cannot end early.
  */
 
-const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const NAME = /^[A-Za-z_]\w*$/;
 
 class GqlEnum {
   constructor(readonly name: string) {}
@@ -32,7 +32,7 @@ function member([key, value]: [string, GqlValue | undefined]): string[] {
 export function gqlLiteral(value: GqlValue): string {
   if (value instanceof GqlEnum) return value.name;
   if (typeof value === "number" && !Number.isFinite(value)) {
-    throw new Error("not a GraphQL number");
+    throw new TypeError("not a GraphQL number");
   }
   if (typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(gqlLiteral).join(", ")}]`;

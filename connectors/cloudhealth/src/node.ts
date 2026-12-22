@@ -25,7 +25,7 @@ export async function readNode(
     { id },
   );
   const node = asRecord(data["node"]);
-  if (node === undefined || node["__typename"] !== kind.type || node["id"] !== id) {
+  if (node?.["__typename"] !== kind.type || node["id"] !== id) {
     throw new Error(`no CloudHealth ${kind.label} ${id}`);
   }
   return node;
