@@ -77,6 +77,22 @@ describe("vantageBudget", () => {
       expect(b?.limit).toBe(2);
     });
 
+    it("is the earliest upcoming period when none covers today, even with past ones", () => {
+      for (const past of [[], [{ start_at: "2026-10-01", end_at: "2026-10-31", amount: "9" }]]) {
+        const b = vantageBudget(
+          budget({
+            periods: [
+              ...past,
+              { start_at: "2027-12-01", end_at: "2027-12-31", amount: "3" },
+              { start_at: "2027-01-01", end_at: "2027-01-31", amount: "4" },
+            ],
+          }),
+          TODAY,
+        );
+        expect([b?.startDate, b?.endDate, b?.limit]).toEqual(["2027-01-01", "2027-01-31", 4]);
+      }
+    });
+
     it("is the latest period when every period is past", () => {
       const b = vantageBudget(
         budget({

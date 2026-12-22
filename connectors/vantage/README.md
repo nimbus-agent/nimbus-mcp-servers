@@ -62,13 +62,13 @@ Without a report token and without `VANTAGE_GROUP_BY`, costs are grouped by
 | `vantage_budget_get` | `GET /budgets/{budgetToken}?include_performance=true`: one budget, with `actualSpend` from the performance series. |
 | `vantage_anomaly_alert_list` | `GET /anomaly_alerts`. Inputs: `sinceMs`, `untilMs` (each sent as a UTC timestamp only when given), `provider`, `service`, `costReportToken`, `limit` (1 to 1000), `cursor`. Returns `{ items, nextCursor, skipped }`; each item is an alert (below). |
 | `vantage_anomaly_alert_get` | `GET /anomaly_alerts/{alertToken}`: one alert. |
-| `vantage_budget_create` | **Write.** `POST /budgets`. Inputs: `name`, `periods` (1 to 60 of `{ startDate, endDate?, amount }`, `YYYY-MM-DD` UTC days, ends inclusive, none overlapping, no end meaning open-ended), `workspaceToken` (else `VANTAGE_WORKSPACE_TOKEN`; one is required), `costReportToken`, `type` (`cost` or `usage`), `unit` (usage budgets only), `cadence` (`{ startsAt, intervalCount, intervalUnit: day\|week\|month\|year }`, fixed after creation). Returns `{ ok, budget }`. |
+| `vantage_budget_create` | **Write.** `POST /budgets`. Inputs: `name`, `periods` (1 to 60 of `{ startDate, endDate?, amount }`, `YYYY-MM-DD` UTC days, none overlapping (sharing only a boundary day is allowed), no end meaning open-ended), `workspaceToken` (else `VANTAGE_WORKSPACE_TOKEN`; one is required), `costReportToken`, `type` (`cost` or `usage`), `unit` (usage budgets only), `cadence` (`{ startsAt, intervalCount, intervalUnit: day\|week\|month\|year }`, fixed after creation). Returns `{ ok, budget }`. |
 | `vantage_budget_update` | **Write.** `PUT /budgets/{budgetToken}`. Inputs: `budgetToken` and at least one of `name`, `costReportToken`, `periods`; a field not given is left as it is. Send the complete period list (see below). Returns `{ ok, budget }`. The budget as it was is recorded first, standalone. |
 | `vantage_budget_delete` | **Write.** `DELETE /budgets/{budgetToken}`. Returns `{ ok, budgetToken }`. The budget as it was is recorded first, standalone. |
 
 A token a tool takes (`budgetToken`, `alertToken`, `workspaceToken`, `costReportToken`) is letters,
-digits, `_` and `-` only, so nothing else can reach a URL path. A write whose input Vantage would
-reject (overlapping or reversed periods, a day that does not exist, a create with no workspace, an
+digits, `_` and `-` only, so nothing else can reach a URL path. A write whose input cannot be right
+(overlapping or reversed periods, a day that does not exist, a create with no workspace, an
 update with nothing to change) is refused before any request. A write is never retried: Vantage has
 no idempotency key. A redirect on a write is refused, and the error says the write may or may not
 have been applied. When Vantage's reply to a successful write cannot be read, the result is
@@ -100,8 +100,8 @@ Costs and recommendations come back in the shapes every Nimbus cost connector us
   forecastedSpend, startDate, endDate }` plus Vantage's `token`, `costReportToken`,
   `workspaceToken`, every `periods` entry `{ startDate, endDate, amount }` and the `cadence`
   `{ startsAt, intervalCount, intervalUnit }`. `limit`, `startDate` and `endDate` describe the
-  current period: the one covering today (UTC), the latest-starting if several do, else the latest
-  one. `actualSpend` is the actual spend on the latest performance day inside that period. `period`
+  current period: the one covering today (UTC), the latest-starting if several do, else the next
+  one to start, else the latest past one. `actualSpend` is the actual spend on the latest performance day inside that period. `period`
   is the cadence as `<count> <unit>`. `currency` and `forecastedSpend` are always `null`: Vantage
   budgets carry neither. An amount Vantage sends as a string that does not spell a number is `null`.
 - An **anomaly alert** is `{ token, createdAt, alertedAt, category, provider, service, amount,
@@ -142,6 +142,8 @@ live account, and no request has been made to one. These facts are therefore unc
   2026-12-21); no write has been made against a live account.
 - Whether `vantage_budget_update`'s `periods` replaces the budget's period list or merges into it is
   not documented. Send the complete list. For this reason an update is not marked undoable.
+- Whether a period's `end_at` is inclusive or exclusive is not documented. The connector refuses
+  only periods that overlap by more than one boundary day, and leaves that day to Vantage.
 - The anomaly alert `status` values are not listed in the OpenAPI file, which is why there is no
   status write yet.
 - The body of a `DELETE /budgets/{token}` reply (documented as 204, no content) is not read.

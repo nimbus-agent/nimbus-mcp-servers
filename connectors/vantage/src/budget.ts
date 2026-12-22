@@ -61,7 +61,8 @@ function readCadence(value: unknown): VantageCadence | null {
 
 /**
  * The period the kit fields describe: one that covers `today` (started, and open or not yet
- * ended), the latest-starting if several do; else the latest-starting of all; else none.
+ * ended), the latest-starting if several do; else the next to start (earliest upcoming); else the
+ * latest-starting past one; else none.
  * Days are `YYYY-MM-DD`, so they compare as strings.
  */
 export function currentPeriod(
@@ -76,7 +77,13 @@ export function currentPeriod(
   const covering = periods.filter(
     (p) => p.startDate <= today && (p.endDate === null || p.endDate >= today),
   );
-  return latest(covering) ?? latest(periods);
+  const upcoming = periods
+    .filter((p) => p.startDate > today)
+    .reduce<VantagePeriod | null>(
+      (best, p) => (best === null || p.startDate < best.startDate ? p : best),
+      null,
+    );
+  return latest(covering) ?? upcoming ?? latest(periods);
 }
 
 /** The `actual` of the latest performance entry dated inside `period`, entries in any order. */
@@ -127,7 +134,9 @@ export const MAX_PERIODS = 60;
  * Why a write must be refused before any request, or undefined. Checked by the consent kit's
  * `refuseBefore` AND by the handler, since gateway mode runs no `refuseBefore`. `workspace` is the
  * create's resolved workspace (argument, else `VANTAGE_WORKSPACE_TOKEN`). Days are `YYYY-MM-DD`,
- * so they compare as strings; ends are inclusive, so two periods sharing a day overlap.
+ * so they compare as strings. Whether Vantage's ends are inclusive or exclusive is unverified, so
+ * only a strict overlap is refused: two periods that share just a boundary day pass, and Vantage
+ * judges them. An open-ended period followed by another always overlaps.
  */
 export function budgetRefusal(
   args: BudgetWriteArgs,
@@ -164,7 +173,7 @@ export function budgetRefusal(
     if (
       prev !== undefined &&
       next !== undefined &&
-      (prev.endDate === undefined || prev.endDate >= next.startDate)
+      (prev.endDate === undefined || prev.endDate > next.startDate)
     ) {
       return `periods starting ${prev.startDate} and ${next.startDate} overlap`;
     }

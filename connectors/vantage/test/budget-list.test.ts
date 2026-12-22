@@ -111,7 +111,9 @@ describe("vantage_budget_get", () => {
     const stub = serve(JSON.stringify(BUDGET));
     await configured(async () => {
       for (const bad of ["a/b", "..", "a?b", "a%2Fb", "a b", ""]) {
-        await expect(tools.call("vantage_budget_get", { budgetToken: bad })).rejects.toThrow();
+        await expect(tools.call("vantage_budget_get", { budgetToken: bad })).rejects.toThrow(
+          "a Vantage token",
+        );
       }
     });
     expect(stub.calls).toHaveLength(0);

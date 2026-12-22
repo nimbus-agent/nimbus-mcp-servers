@@ -212,12 +212,12 @@ describe("the budget writes (gateway mode)", () => {
         { ...CREATE, periods: [{ startDate: "2027-01-31", endDate: "2027-01-01", amount: 1 }] },
       ],
       [
-        "two periods that share a day, given unsorted",
-        "periods starting 2027-01-01 and 2027-01-31 overlap",
+        "two periods that overlap by more than a boundary day, given unsorted",
+        "periods starting 2027-01-01 and 2027-01-15 overlap",
         {
           ...CREATE,
           periods: [
-            { startDate: "2027-01-31", endDate: "2027-02-27", amount: 1 },
+            { startDate: "2027-01-15", endDate: "2027-02-27", amount: 1 },
             { startDate: "2027-01-01", endDate: "2027-01-31", amount: 1 },
           ],
         },
@@ -258,23 +258,45 @@ describe("the budget writes (gateway mode)", () => {
       });
     }
 
+    it("accepts two periods that share only a boundary day (Vantage's end convention is unverified)", async () => {
+      const stub = serve({ status: 201, body: JSON.stringify(BUDGET) });
+      await configured(async () => {
+        await tools.call("vantage_budget_create", {
+          ...CREATE,
+          periods: [
+            { startDate: "2027-02-01", endDate: "2027-03-01", amount: 1 },
+            { startDate: "2027-01-01", endDate: "2027-02-01", amount: 1 },
+          ],
+        });
+      });
+      expect(stub.only.method).toBe("POST");
+    });
+
     it("a calendar day that does not exist, and an empty period list, at the schema", async () => {
       const stub = serve({ status: 201, body: JSON.stringify(BUDGET) });
       await configured(async () => {
-        for (const day of ["2026-02-30", "2027-02-29", "2027-1-01", "2027-01-01T00:00:00Z"]) {
+        for (const day of ["2026-02-30", "2027-02-29"]) {
           await expect(
             tools.call("vantage_budget_create", {
               ...CREATE,
               periods: [{ startDate: day, amount: 1 }],
             }),
-          ).rejects.toThrow();
+          ).rejects.toThrow("a calendar day that exists");
+        }
+        for (const day of ["2027-1-01", "2027-01-01T00:00:00Z"]) {
+          await expect(
+            tools.call("vantage_budget_create", {
+              ...CREATE,
+              periods: [{ startDate: day, amount: 1 }],
+            }),
+          ).rejects.toThrow("a YYYY-MM-DD day");
         }
         await expect(
           tools.call("vantage_budget_create", { ...CREATE, periods: [] }),
-        ).rejects.toThrow();
+        ).rejects.toThrow("expected array to have >=1 items");
         await expect(
           tools.call("vantage_budget_update", { budgetToken: "bdgt_example", periods: [] }),
-        ).rejects.toThrow();
+        ).rejects.toThrow("expected array to have >=1 items");
       });
       expect(stub.calls).toHaveLength(0);
     });
@@ -345,8 +367,32 @@ describe("the budget writes (standalone mode)", () => {
         budgetToken: "bdgt_other",
       }),
     );
-    expect((other.answer as { ok: boolean }).ok).toBe(false);
+    expect(other.answer).toEqual({
+      ok: false,
+      error: "out of scope: budget:bdgt_other is not in NIMBUS_MCP_VANTAGE_WRITE_SCOPE",
+    });
     expect(stub.calls).toHaveLength(4);
+  });
+
+  it("refuses a budget token outside the token alphabet at the schema, before any request", async () => {
+    const stub = serve({ status: 204, body: "" });
+    for (const bad of ["a/b", "..", "a?b", "a%2Fb", "a b"]) {
+      for (const tool of ["vantage_budget_update", "vantage_budget_delete"]) {
+        const err = await configured(() =>
+          approvedStandaloneWrite(
+            register,
+            { NIMBUS_MCP_VANTAGE_WRITE_SCOPE: `budget:${bad}` },
+            tool,
+            { budgetToken: bad, name: "X" },
+          ),
+        ).then(
+          (run) => JSON.stringify(run.answer),
+          (e: unknown) => (e instanceof Error ? e.message : String(e)),
+        );
+        expect(err).toContain("a Vantage token");
+      }
+    }
+    expect(stub.calls).toHaveLength(0);
   });
 
   it("refuses a create with no workspace before asking, as a recorded refusal", async () => {
