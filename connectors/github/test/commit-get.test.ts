@@ -171,3 +171,11 @@ describe("github_commit_get", () => {
     expect(stub.calls.some((c) => c.url.includes("evil.example"))).toBe(false);
   });
 });
+
+describe("github_commit_get of a commit with no parent list", () => {
+  it("reports no parents", async () => {
+    serve(JSON.stringify({ ...COMMIT, parents: undefined }));
+    const out = (await get({ repoFull: "acme/api", ref: SHA })) as { parents: unknown };
+    expect(out.parents).toEqual([]);
+  });
+});

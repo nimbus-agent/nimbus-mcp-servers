@@ -4,27 +4,9 @@ import {
   type SearchMatchOptions,
   stringField,
 } from "../../../shared/search-filter.ts";
+import { stringOrNamedTagsText } from "../../../shared/string-or-named-tags.ts";
 
 export type StackOverflowSearchMatchOptions = SearchMatchOptions;
-
-function tagText(row: Record<string, unknown>): string {
-  const tags = row["tags"];
-  if (!Array.isArray(tags)) {
-    return "";
-  }
-  const names: string[] = [];
-  for (const t of tags) {
-    if (typeof t === "string") {
-      names.push(t);
-    } else if (t !== null && typeof t === "object") {
-      const name = (t as Record<string, unknown>)["name"];
-      if (typeof name === "string") {
-        names.push(name);
-      }
-    }
-  }
-  return names.join(" ");
-}
 
 function ownerName(row: Record<string, unknown>): string {
   const owner = row["owner"];
@@ -44,7 +26,7 @@ function fieldsOf(item: unknown): readonly string[] | null {
     stringField(row, "title"),
     stringField(row, "body"),
     stringField(row, "bodyMarkdown"),
-    tagText(row),
+    stringOrNamedTagsText(row),
     ownerName(row),
   ];
 }

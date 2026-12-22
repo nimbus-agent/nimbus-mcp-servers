@@ -6,22 +6,21 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-const SERVER = resolve(fileURLToPath(import.meta.url), "../../src/server.ts");
-const TOOLS = resolve(fileURLToPath(import.meta.url), "../../src/tools.ts");
+const SRC = resolve(fileURLToPath(import.meta.url), "../../src");
+const SERVER = resolve(SRC, "server.ts");
 
 /**
- * Entry point + tool module, concatenated.
+ * Every source file of the connector, concatenated.
  *
- * The declaration assertions below are about the connector's SOURCE, not about
- * which file it sits in. Reading only `server.ts` broke the moment the
- * registrations moved to `tools.ts` even though every declaration they check
- * was unchanged — the same "pins a path, not a guarantee" trap the repo has hit
- * before. The launcher's eligibility check reads both files for the same
- * reason.
+ * The declaration assertions below are about the connector's SOURCE, not about which file a
+ * registration sits in, so they read the whole `src/` folder. The launcher's eligibility check does
+ * the same for the same reason.
  */
 function connectorSource(): string {
-  return `${readFileSync(SERVER, "utf8")}
-${readFileSync(TOOLS, "utf8")}`;
+  return [...new Bun.Glob("**/*.ts").scanSync({ cwd: SRC })]
+    .sort()
+    .map((file) => readFileSync(resolve(SRC, file), "utf8"))
+    .join("\n");
 }
 
 const WRITE_TOOLS = [

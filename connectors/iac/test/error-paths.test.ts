@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, truncateSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -13,6 +13,7 @@ import {
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { iacTimeHooks, registerIacTools } from "../src/tools.ts";
+import { savePlanIn } from "./iac-fixtures.ts";
 
 // Failure and edge paths the main suite (`tools.test.ts`) leaves out: an oversize plan file, a
 // refresh-only plan whose rows are not objects, aws answers that are not the JSON object the
@@ -77,13 +78,8 @@ function script(
 
 const subs = (stub: SpawnStub): string[] => stub.calls.map((c) => c.command[2] ?? "");
 
-function savedPlan(bytes: string, name: string): { file: string; hash: string } {
-  const dir = join(planDir, "p1");
-  mkdirSync(dir, { recursive: true });
-  const file = join(dir, name);
-  writeFileSync(file, bytes);
-  return { file, hash: sha(bytes) };
-}
+const savedPlan = (bytes = "APPROVED-PLAN", name = "plan.tfplan") =>
+  savePlanIn(planDir, bytes, name);
 
 describe("iac plan files", () => {
   let tools: CapturedTools;

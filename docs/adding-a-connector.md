@@ -16,6 +16,10 @@ connectors/<id>/
     └── tools.ts             the tool surface: one exported register<Name>Tools()
 ```
 
+A surface too large for one file keeps `register<Name>Tools()` in `tools.ts` and puts the
+registrations in modules under `src/tools/`, one per resource; see
+[How a connector is built](./architecture.md#how-a-connector-is-built).
+
 `src/server.ts` is what makes the directory a connector. The consent audit and the launcher both
 identify connectors by its presence, so a directory without it is invisible to both.
 
@@ -199,7 +203,7 @@ Three failure modes worth knowing in advance:
 - **A test that reads a source file by path.** `connectors/github/test/write-tools.test.ts` asserts
   the connector's write DECLARATIONS by reading its source, and broke the moment the registrations
   moved from `server.ts` to `tools.ts` even though every declaration it checks was unchanged. It now
-  reads both files, as the launcher's eligibility check already did.
+  reads every source file under `src/`, as the launcher's eligibility check does.
 
 ## The other half, in the gateway repo
 

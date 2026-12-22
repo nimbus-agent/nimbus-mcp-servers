@@ -6,6 +6,7 @@ import {
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
+import { scopeObjectName } from "../src/object-names.ts";
 import { registerSnowflakeTools } from "../src/server.ts";
 
 let http: FetchStub | undefined;
@@ -62,5 +63,11 @@ describe("snowflake write scope normalises the object identifier", () => {
     const refused = await commentUnder("object:DB.SCH.T", 'db.sch."T');
     expect(isRefused(refused.answer)).toBe(true);
     expect(refused.audit.at(-1)?.detail["target"]).toEqual({ kind: "object", value: 'db.sch."T' });
+  });
+});
+
+describe("the write-scope name of a quoted object", () => {
+  it("reads a doubled quote as one quote and keeps the case inside the quotes", () => {
+    expect(scopeObjectName('db.s."My""Table"')).toBe('DB.S.My"Table');
   });
 });

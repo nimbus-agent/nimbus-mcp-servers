@@ -179,6 +179,20 @@ describe("bitbucket_pr_comment_create", () => {
     });
   });
 
+  it("posts a comment on a whole file when no line is given", async () => {
+    const stub = reply('{"id":3}');
+    await tools.call("bitbucket_pr_comment_create", {
+      repoFull: REPO,
+      pullRequestId: 7,
+      body: "rename this file",
+      path: "src/a.ts",
+    });
+    expect(JSON.parse(stub.only.body ?? "{}")).toEqual({
+      content: { raw: "rename this file" },
+      inline: { path: "src/a.ts" },
+    });
+  });
+
   it("refuses line without path", async () => {
     const stub = reply("{}");
     await expect(

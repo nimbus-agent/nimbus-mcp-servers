@@ -41,7 +41,9 @@ function connectorSources(): { file: string; src: string }[] {
     const srcDir = join(base, name.name, "src");
     let files: string[];
     try {
-      files = readdirSync(srcDir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+      files = readdirSync(srcDir, { recursive: true, encoding: "utf8" })
+        .map((f) => f.replaceAll("\\", "/"))
+        .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
     } catch {
       continue;
     }

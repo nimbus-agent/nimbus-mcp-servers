@@ -78,7 +78,7 @@ In outline:
 Before Phase 1 ends, read your own diff and answer, per added or changed tool. Each question is phrased
 so that "yes" passes:
 
-1. If it mutates, is it registered through the write registrar, in `server.ts`/`tools.ts`, with a
+1. If it mutates, is it registered through the write registrar, in `server.ts`, `tools.ts` or `tools/`, with a
    `mutates` whose service prefix matches the gateway's `ConnectorServiceId` (for a new connector,
    the directory name with `-` as `_`, with "add `<id>` to `CONNECTOR_SERVICE_IDS`" in the hand-off)?
 2. Is every model-chosen value that reaches a URL, path segment, header, host or CLI guarded at the

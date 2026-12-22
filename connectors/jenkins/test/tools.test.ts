@@ -300,6 +300,20 @@ describe("jenkins never sends its credential across a redirect", () => {
     }
   });
 
+  it("a write's redirect whose Location is not a URL counts as leaving the origin", async () => {
+    __resetJenkinsCrumbCacheForTests();
+    fetchStub?.restore();
+    fetchStub = stubFetch((req) =>
+      req.url === `${BASE}/crumbIssuer/api/json`
+        ? CRUMB
+        : { status: 302, headers: { location: "http://[unclosed" } },
+    );
+    await expect(tools.call("jenkins_build_trigger", { jobName: "app" })).rejects.toThrow(
+      "Jenkins answered a POST with a redirect (302) off its own origin",
+    );
+    expect(fetchStub.calls.map((c) => c.method)).toEqual(["GET", "POST"]);
+  });
+
   it("a write's redirect to another origin, or one with no Location, is refused and not followed", async () => {
     for (const headers of [{ location: EVIL }, undefined]) {
       __resetJenkinsCrumbCacheForTests();
