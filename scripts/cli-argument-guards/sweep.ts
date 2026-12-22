@@ -46,7 +46,7 @@ const HOSTILE: readonly { readonly kind: string; readonly cli: string; readonly 
   [
     { kind: "flag", cli: "*", value: "--kubeconfig=/tmp/nimbus-sweep-flag" },
     { kind: "flag", cli: "*", value: "-nimbus-sweep" },
-    { kind: "control", cli: "*", value: `nimbus${String.fromCharCode(0x0a)}sweep` },
+    { kind: "control", cli: "*", value: `nimbus${String.fromCodePoint(0x0a)}sweep` },
     { kind: "length", cli: "*", value: "x".repeat(1025) },
     { kind: "aws-load", cli: "aws", value: "file:///etc/hosts" },
     { kind: "aws-load", cli: "aws", value: "fileb:///etc/hosts" },

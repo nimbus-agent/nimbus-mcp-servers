@@ -42,22 +42,30 @@ export async function satisfyEnv(
   assigned: Set<string>,
 ): Promise<Error | undefined> {
   for (let attempt = 0; attempt < 12; attempt++) {
-    try {
-      await call();
+    const failure = await failureOf(call);
+    if (failure === undefined) {
       return undefined;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      const named = missingEnvVars(message).filter((name) => !assigned.has(name));
-      if (named.length === 0) {
-        return err instanceof Error ? err : new Error(message);
-      }
-      for (const name of named) {
-        assigned.add(name);
-        process.env[name] = envValue(name);
-      }
+    }
+    const named = missingEnvVars(failure.message).filter((name) => !assigned.has(name));
+    if (named.length === 0) {
+      return failure;
+    }
+    for (const name of named) {
+      assigned.add(name);
+      process.env[name] = envValue(name);
     }
   }
   return new Error("gave up satisfying the environment after 12 attempts");
+}
+
+/** What a call failed with, always as an `Error`, or `undefined` when it succeeded. */
+async function failureOf(call: () => Promise<unknown>): Promise<Error | undefined> {
+  try {
+    await call();
+    return undefined;
+  } catch (err) {
+    return err instanceof Error ? err : new Error(String(err));
+  }
 }
 
 /** A value plausible for the variable's name — URLs must parse to be usable. */

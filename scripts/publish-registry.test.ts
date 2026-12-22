@@ -68,19 +68,19 @@ describe("decodeSeed", () => {
 
 describe("loadIndex", () => {
   test("a missing index.json fails with the bootstrap instruction, and does not create one", () => {
-    expect(() => loadIndex(scratch)).toThrow(/nimbus registry maintain init/);
-    expect(existsSync(join(scratch, "index.json"))).toBe(false);
+    expect(() => loadIndex(scratch())).toThrow(/nimbus registry maintain init/);
+    expect(existsSync(scratch("index.json"))).toBe(false);
   });
 
   test("reads an index that exists", () => {
     const index = indexWith({ [ID]: { publisher: PUBLISHER, versions: { "0.1.0": {} } } });
-    writeFileSync(join(scratch, "index.json"), JSON.stringify(index));
-    expect(loadIndex(scratch).extensions[ID]?.versions).toEqual({ "0.1.0": {} });
+    writeFileSync(scratch("index.json"), JSON.stringify(index));
+    expect(loadIndex(scratch()).extensions[ID]?.versions).toEqual({ "0.1.0": {} });
   });
 
   test("refuses an index without an extensions map", () => {
-    writeFileSync(join(scratch, "index.json"), JSON.stringify({ format: 1 }));
-    expect(() => loadIndex(scratch)).toThrow(/extensions/);
+    writeFileSync(scratch("index.json"), JSON.stringify({ format: 1 }));
+    expect(() => loadIndex(scratch())).toThrow(/extensions/);
   });
 });
 
@@ -143,8 +143,8 @@ describe("stageManifest", () => {
 
 describe("checkPublish (the keyless --check mode)", () => {
   test("a version not in the index means publish", () => {
-    writeFileSync(join(scratch, "index.json"), JSON.stringify(indexWith({})));
-    expect(checkPublish(scratch, fakeConnector())).toEqual({
+    writeFileSync(scratch("index.json"), JSON.stringify(indexWith({})));
+    expect(checkPublish(scratch(), fakeConnector())).toEqual({
       publish: true,
       id: ID,
       version: "0.2.0",
@@ -154,24 +154,24 @@ describe("checkPublish (the keyless --check mode)", () => {
 
   test("a version already in the index means no publish", () => {
     writeFileSync(
-      join(scratch, "index.json"),
+      scratch("index.json"),
       JSON.stringify(indexWith({ [ID]: { publisher: PUBLISHER, versions: { "0.2.0": {} } } })),
     );
-    expect(checkPublish(scratch, fakeConnector()).publish).toBe(false);
+    expect(checkPublish(scratch(), fakeConnector()).publish).toBe(false);
   });
 
   test("a missing index.json fails with the bootstrap instruction", () => {
-    expect(() => checkPublish(scratch, fakeConnector())).toThrow(/nimbus registry maintain init/);
+    expect(() => checkPublish(scratch(), fakeConnector())).toThrow(/nimbus registry maintain init/);
   });
 
   test("the CLI mode writes publish=… to GITHUB_OUTPUT and needs no key", async () => {
-    const registry = join(scratch, "registry");
+    const registry = scratch("registry");
     mkdirSync(registry);
     writeFileSync(join(registry, "index.json"), JSON.stringify(indexWith({})));
-    const out = join(scratch, "github-output");
+    const out = scratch("github-output");
     writeFileSync(out, "");
     const proc = Bun.spawn(["bun", join(ROOT, "scripts", "publish-registry.ts"), "--check"], {
-      cwd: scratch,
+      cwd: scratch(),
       env: { ...process.env, GITHUB_OUTPUT: out },
       stdout: "pipe",
       stderr: "pipe",
@@ -183,9 +183,9 @@ describe("checkPublish (the keyless --check mode)", () => {
   });
 
   test("the CLI mode fails, naming the bootstrap, when index.json is missing", async () => {
-    mkdirSync(join(scratch, "registry"));
+    mkdirSync(scratch("registry"));
     const proc = Bun.spawn(["bun", join(ROOT, "scripts", "publish-registry.ts"), "--check"], {
-      cwd: scratch,
+      cwd: scratch(),
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -196,29 +196,29 @@ describe("checkPublish (the keyless --check mode)", () => {
 
 describe("checkedPath", () => {
   test("resolves a relative path inside its base to the real absolute path", () => {
-    mkdirSync(join(scratch, "a", "b"), { recursive: true });
-    const real = realpathSync(join(scratch, "a", "b"));
-    expect(checkedPath("a/b", { cwd: scratch, kind: "directory", what: "x", base: scratch })).toBe(
-      real,
-    );
+    mkdirSync(scratch("a", "b"), { recursive: true });
+    const real = realpathSync(scratch("a", "b"));
+    expect(
+      checkedPath("a/b", { cwd: scratch(), kind: "directory", what: "x", base: scratch() }),
+    ).toBe(real);
   });
 
   test("refuses a traversal out of the base", () => {
-    mkdirSync(join(scratch, "inner"));
-    writeFileSync(join(scratch, "outside.txt"), "x");
+    mkdirSync(scratch("inner"));
+    writeFileSync(scratch("outside.txt"), "x");
     expect(() =>
       checkedPath("../outside.txt", {
-        cwd: join(scratch, "inner"),
+        cwd: scratch("inner"),
         kind: "file",
         what: "--prebuilt",
-        base: join(scratch, "inner"),
+        base: scratch("inner"),
       }),
     ).toThrow(/outside/);
   });
 
   test("refuses the base itself, a missing path, the wrong kind and an empty path", () => {
-    writeFileSync(join(scratch, "f"), "x");
-    const opts = { cwd: scratch, base: scratch, what: "--registry" };
+    writeFileSync(scratch("f"), "x");
+    const opts = { cwd: scratch(), base: scratch(), what: "--registry" };
     expect(() => checkedPath(".", { ...opts, kind: "directory" })).toThrow(/outside/);
     expect(() => checkedPath("nope", { ...opts, kind: "directory" })).toThrow(/does not exist/);
     expect(() => checkedPath("f", { ...opts, kind: "directory" })).toThrow(/not a directory/);
@@ -226,21 +226,21 @@ describe("checkedPath", () => {
   });
 
   test("refuses a symlink", () => {
-    writeFileSync(join(scratch, "target"), "x");
+    writeFileSync(scratch("target"), "x");
     try {
-      symlinkSync(join(scratch, "target"), join(scratch, "link"));
+      symlinkSync(scratch("target"), scratch("link"));
     } catch {
       return; // Creating symlinks needs a privilege on Windows; the POSIX legs cover this.
     }
     expect(() =>
-      checkedPath("link", { cwd: scratch, kind: "file", what: "--x", base: scratch }),
+      checkedPath("link", { cwd: scratch(), kind: "file", what: "--x", base: scratch() }),
     ).toThrow(/symlink/);
   });
 
   test("isInside is strict and is not fooled by a shared prefix", () => {
-    expect(isInside(join(scratch, "reg"), join(scratch, "reg", "k"))).toBe(true);
-    expect(isInside(join(scratch, "reg"), join(scratch, "reg"))).toBe(false);
-    expect(isInside(join(scratch, "reg"), join(scratch, "registry", "k"))).toBe(false);
+    expect(isInside(scratch("reg"), scratch("reg", "k"))).toBe(true);
+    expect(isInside(scratch("reg"), scratch("reg"))).toBe(false);
+    expect(isInside(scratch("reg"), scratch("registry", "k"))).toBe(false);
   });
 });
 

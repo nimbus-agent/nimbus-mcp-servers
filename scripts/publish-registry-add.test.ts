@@ -159,7 +159,7 @@ describe("addToRegistry", () => {
 
   test("a publisher key file is never needed or read", async () => {
     const s = ready();
-    rmSync(join(scratch, "keys", "publisher.key"));
+    rmSync(scratch("keys", "publisher.key"));
     const result = await addToRegistry(s.add, addDeps(s.registry, []));
     expect(result.status).toBe("published");
   });

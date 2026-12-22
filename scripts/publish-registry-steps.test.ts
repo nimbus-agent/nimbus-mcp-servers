@@ -42,7 +42,7 @@ describe("stagePackage", () => {
   test("stages manifest, README and dist; the repo manifest is byte-for-byte untouched", async () => {
     const connector = fakeConnector();
     const repoBytes = readFileSync(join(connector, "nimbus.extension.json"));
-    const stage = join(scratch, "stage");
+    const stage = scratch("stage");
     await stagePackage({
       connectorDir: connector,
       stageDir: stage,
@@ -67,7 +67,7 @@ describe("stagePackage", () => {
   test("the real Readwise connector has an offline eval suite, and staging copies it byte for byte", async () => {
     const suiteFile = join(READWISE_DIR, "evals", "offline.eval.json");
     expect(existsSync(suiteFile)).toBe(true);
-    const stage = join(scratch, "stage");
+    const stage = scratch("stage");
     await stagePackage({
       connectorDir: READWISE_DIR,
       stageDir: stage,
@@ -86,7 +86,7 @@ describe("stagePackage", () => {
 
   test("a connector without a LICENSE ships the repository's AGPL text", async () => {
     const connector = fakeConnector();
-    const stage = join(scratch, "stage");
+    const stage = scratch("stage");
     await stagePackage({
       connectorDir: connector,
       stageDir: stage,
@@ -104,7 +104,7 @@ describe("stagePackage", () => {
     const suite = Buffer.from([0x7b, 0x0a, 0xc3, 0xa9, 0x0d, 0x0a, 0x7d]);
     writeFileSync(join(connector, "evals", "a.eval.json"), suite);
     writeFileSync(join(connector, "evals", "nested", "b.eval.json"), "{}\n");
-    const stage = join(scratch, "stage");
+    const stage = scratch("stage");
     await stagePackage({
       connectorDir: connector,
       stageDir: stage,
@@ -122,7 +122,7 @@ describe("stagePackage", () => {
     mkdirSync(join(connector, "src"), { recursive: true });
     writeFileSync(join(connector, "src", "secret.ts"), "export {};\n");
     writeFileSync(join(connector, ".env"), "TOKEN=x\n");
-    const stage = join(scratch, "stage");
+    const stage = scratch("stage");
     await stagePackage({
       connectorDir: connector,
       stageDir: stage,
@@ -140,7 +140,7 @@ describe("stagePackage", () => {
 
   test("refuses evals/ itself being a symlink", async () => {
     const connector = fakeConnector();
-    const elsewhere = join(scratch, "elsewhere");
+    const elsewhere = scratch("elsewhere");
     mkdirSync(elsewhere);
     writeFileSync(join(elsewhere, "a.eval.json"), "{}\n");
     try {
@@ -151,7 +151,7 @@ describe("stagePackage", () => {
     await expect(
       stagePackage({
         connectorDir: connector,
-        stageDir: join(scratch, "stage"),
+        stageDir: scratch("stage"),
         publisher: PUBLISHER,
         build: fakeBuild,
       }),
@@ -161,16 +161,16 @@ describe("stagePackage", () => {
   test("refuses a symlink nested inside evals/", async () => {
     const connector = fakeConnector();
     mkdirSync(join(connector, "evals", "nested"), { recursive: true });
-    writeFileSync(join(scratch, "target"), "secret");
+    writeFileSync(scratch("target"), "secret");
     try {
-      symlinkSync(join(scratch, "target"), join(connector, "evals", "nested", "leak.json"));
+      symlinkSync(scratch("target"), join(connector, "evals", "nested", "leak.json"));
     } catch {
       return; // Creating symlinks needs a privilege on Windows; the POSIX legs cover this.
     }
     await expect(
       stagePackage({
         connectorDir: connector,
-        stageDir: join(scratch, "stage"),
+        stageDir: scratch("stage"),
         publisher: PUBLISHER,
         build: fakeBuild,
       }),
@@ -178,7 +178,7 @@ describe("stagePackage", () => {
   });
 
   test("a connector without evals/ stages none", async () => {
-    const stage = join(scratch, "stage");
+    const stage = scratch("stage");
     await stagePackage({
       connectorDir: fakeConnector(),
       stageDir: stage,
@@ -198,10 +198,10 @@ describe("stagePackage", () => {
     await expect(
       stagePackage({
         connectorDir: fakeConnector(),
-        stageDir: join(scratch, "stage"),
+        stageDir: scratch("stage"),
         publisher: PUBLISHER,
         build: fakeBuild,
-        licenseFile: join(scratch, "no-such-LICENSE"),
+        licenseFile: scratch("no-such-LICENSE"),
       }),
     ).rejects.toThrow(/licence file/);
   });
@@ -209,7 +209,7 @@ describe("stagePackage", () => {
   test("copies a LICENSE when the connector has one", async () => {
     const connector = fakeConnector();
     writeFileSync(join(connector, "LICENSE"), "AGPL\n");
-    const stage = join(scratch, "stage");
+    const stage = scratch("stage");
     await stagePackage({
       connectorDir: connector,
       stageDir: stage,

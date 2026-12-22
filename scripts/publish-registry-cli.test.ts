@@ -44,8 +44,8 @@ describe("runCli", () => {
    * and lands the version in the index for `registry maintain add`.
    */
   function world(index: RegistryIndex | undefined = indexWith({}, 4)) {
-    const work = join(scratch, "work");
-    const temp = join(scratch, "tmp");
+    const work = scratch("work");
+    const temp = scratch("tmp");
     const paths = fixedLayout(work, temp);
     mkdirSync(paths.registryDir, { recursive: true });
     mkdirSync(join(paths.bundle, ".."), { recursive: true });
@@ -58,7 +58,7 @@ describe("runCli", () => {
     writeFileSync(paths.publisherKeyFile, `${SEED_B64}\n`, { mode: 0o600 });
     writeFileSync(paths.rootKeyFile, `${OTHER_SEED_B64}\n`, { mode: 0o600 });
     writeFileSync(paths.cli, "");
-    const out = join(scratch, "github-output");
+    const out = scratch("github-output");
     writeFileSync(out, "");
     const logs: string[] = [];
     const calls: string[][] = [];
@@ -273,8 +273,8 @@ describe("runCli", () => {
         rmSync(w.paths[which]);
         await expect(runCli(w.packArgs, w.io)).rejects.toThrow(/does not exist/);
         expect(w.calls).toHaveLength(0);
-        rmSync(scratch, { recursive: true, force: true });
-        mkdirSync(scratch);
+        rmSync(scratch(), { recursive: true, force: true });
+        mkdirSync(scratch());
       }
     });
 
@@ -304,7 +304,7 @@ describe("runCli", () => {
     test("refuses a key directory that is a symlink", async () => {
       const w = world();
       const keyDir = join(w.paths.publisherKeyFile, "..");
-      const elsewhere = join(scratch, "elsewhere");
+      const elsewhere = scratch("elsewhere");
       mkdirSync(elsewhere);
       rmSync(keyDir, { recursive: true });
       try {
@@ -401,8 +401,8 @@ describe("runCli", () => {
         rmSync(w.paths[which]);
         await expect(runCli(w.publishArgs, w.io)).rejects.toThrow(/does not exist/);
         expect(w.calls).toHaveLength(0);
-        rmSync(scratch, { recursive: true, force: true });
-        mkdirSync(scratch);
+        rmSync(scratch(), { recursive: true, force: true });
+        mkdirSync(scratch());
       }
     });
 
@@ -432,8 +432,8 @@ describe("runCli", () => {
   });
 
   test("a key or scores file inside the package dir (or a key in the scores dir) is refused", () => {
-    const pkg = join(scratch, "pkg");
-    const scores = join(scratch, "scores");
+    const pkg = scratch("pkg");
+    const scores = scratch("scores");
     const dirs: Array<[string, string]> = [
       [pkg, "the package directory"],
       [scores, "the scores directory"],
@@ -447,6 +447,6 @@ describe("runCli", () => {
     expect(() =>
       assertOutside(join(pkg, "scores.json"), [[pkg, "the package directory"]], "the scores file"),
     ).toThrow(/inside the package directory/);
-    expect(() => assertOutside(join(scratch, "keys", "root.key"), dirs, "the key")).not.toThrow();
+    expect(() => assertOutside(scratch("keys", "root.key"), dirs, "the key")).not.toThrow();
   });
 });

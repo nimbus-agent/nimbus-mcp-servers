@@ -68,5 +68,5 @@ export function spawningConnectors(): string[] {
         .filter((file) => !/\.test\.[cm]?[jt]s$/.test(file))
         .some((file) => importsReach(join(src, file), SPAWN_CHOKEPOINT, seen));
     })
-    .sort();
+    .sort((a, b) => a.localeCompare(b));
 }

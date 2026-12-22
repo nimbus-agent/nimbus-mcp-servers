@@ -118,9 +118,12 @@ type Wire = {
   error?: { code: number; message: string };
 };
 
+/** A client that can be asked for consent. */
+const CAN_ELICIT: Record<string, unknown> = { elicitation: {} };
+
 export function serverWith(
   elicit: Elicit,
-  capabilities: Record<string, unknown> = { elicitation: {} },
+  capabilities: Record<string, unknown> = CAN_ELICIT,
 ): FakeServer {
   const real = createLayerServer({ name: "consent-kit-test", version: "0" });
   const waiting = new Map<number, (answer: Wire) => void>();
