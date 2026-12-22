@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.30.1...connectors-v0.31.0) (2026-12-22)
+
+
+### Features
+
+* **vantage:** budgets (read and write) and anomaly alerts (read) ([#169](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/169)) ([49773f3](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/49773f30125c485b9f6e11d4d500f2d76f19bb1e))
+
 ## [0.30.1](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.30.0...connectors-v0.30.1) (2026-12-21)
 
 
