@@ -215,7 +215,7 @@ All run by CI on Ubuntu, macOS and Windows:
 
 `bun run check` runs them all in order.
 
-`bun run test:sandbox` is deliberately not among them. It runs the 85 per-connector
+`bun run test:sandbox` is deliberately not among them. It runs the 87 per-connector
 `test/sandbox.test.ts` files, which open real connections to each connector's first declared
 network host, so it is an explicit opt-in and runs in no workflow. Three of those files
 (`google-calendar`, `unleash` and `split`) also hold live tests of the connector's writes, against

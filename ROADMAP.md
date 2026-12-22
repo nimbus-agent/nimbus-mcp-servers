@@ -71,8 +71,11 @@ them, which [`NOTICE`](./NOTICE) states exactly. Nothing below changes that spli
     metrics, tag keys, anomalies, recommendations and budgets as eight reads; budget create, update
     and delete (three writes, the connector's first), behind consent. Datadog has no public API to
     set a recommendation's status or dismiss an anomaly, so both stay read only.
-  - [ ] Steps 6 and 7: CloudHealth and Flexera One (new connectors; Flexera reads only, owner
-    2026-12-22), in that order.
+  - [x] **Step 6, CloudHealth (a new connector, `cloudhealth`).** *Built; ships in the next release.*
+    Cost, dimensions, perspectives, budgets, anomalies and rightsizing (EC2, RDS, EBS, S3, Azure
+    VMs) as nine reads; budget create, update and delete and anomaly feedback (four writes), behind
+    consent. Perspectives are read only (owner, 2026-12-22).
+  - [ ] Step 7: Flexera One (a new connector, reads only, owner 2026-12-22).
   - [ ] Step 10: Cloud Carbon Footprint, Climatiq and Watershed, read-only.
 - [x] **Per-connector READMEs.** *Done in 0.23.2 (#123, #124, #131).* Every one of the 100 READMEs now
   names every tool its connector registers, every environment variable it reads, and, for each
