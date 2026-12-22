@@ -1,7 +1,7 @@
 import type { ConsentServer } from "../../../shared/consent-kit.ts";
 import { registerReadTools } from "./tools/reading.ts";
 import { createConfluenceRegistrars } from "./tools/registrars.ts";
-import { registerWriteTools } from "./tools/writing.ts";
+import { registerCommentAndAppendTools, registerPageWriteTools } from "./tools/writing.ts";
 
 export type { PageAncestor } from "./tools/reading.ts";
 
@@ -27,5 +27,6 @@ export function registerConfluenceTools(
 ): void {
   const kit = createConfluenceRegistrars(server);
   registerReadTools(kit);
-  registerWriteTools(kit);
+  registerPageWriteTools(kit);
+  registerCommentAndAppendTools(kit);
 }

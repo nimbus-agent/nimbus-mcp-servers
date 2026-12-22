@@ -1,4 +1,5 @@
 import type { ConsentServer } from "../../../shared/consent-kit.ts";
+import { registerIssueWriteTools } from "./tools/issue-writes.ts";
 import { registerIssueTools } from "./tools/issues.ts";
 import { registerOpsAlertTools } from "./tools/ops-alerts.ts";
 import { registerPlanningTools } from "./tools/planning.ts";
@@ -32,6 +33,7 @@ export function registerJiraTools(
 ): void {
   const kit = createJiraRegistrars(server);
   registerIssueTools(kit);
+  registerIssueWriteTools(kit);
   registerWorkflowTools(kit);
   registerPlanningTools(kit);
   registerOpsAlertTools(kit);

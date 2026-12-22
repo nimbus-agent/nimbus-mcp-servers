@@ -1,6 +1,7 @@
 /** The argument shapes and request pieces several GitLab tool modules share. */
 
 import { z } from "zod";
+import { COMMIT_MAX_COMBINED_BYTES } from "../../../../shared/commit-files.ts";
 import { isSafeGitRef } from "../../../../shared/github-rest.ts";
 
 /**
@@ -57,3 +58,5 @@ export const gitlabRefSchema = z
   .min(1)
   .max(255)
   .refine(isSafeGitRef, "not a valid branch or ref name");
+
+export const READ_LIMIT = COMMIT_MAX_COMBINED_BYTES;

@@ -5,12 +5,12 @@ import { mcpJsonResult as jsonResult, requireProcessEnv } from "../../../../shar
 import { linearGqlData, linearGraphql } from "./graphql.ts";
 import type { LinearRegistrars } from "./registrars.ts";
 
+const linearFirstOptionalSchema = z.object({
+  first: z.number().int().min(1).max(100).optional(),
+});
+
 export function registerPlanningTools(kit: LinearRegistrars): void {
   const { reg } = kit;
-
-  const linearFirstOptionalSchema = z.object({
-    first: z.number().int().min(1).max(100).optional(),
-  });
 
   reg("linear_project_list", "List Linear projects.", linearFirstOptionalSchema, async (parsed) => {
     const apiKey = requireProcessEnv("LINEAR_API_KEY");
@@ -103,6 +103,10 @@ export function registerPlanningTools(kit: LinearRegistrars): void {
       return jsonResult(linearGqlData(res));
     },
   );
+}
+
+export function registerDirectoryTools(kit: LinearRegistrars): void {
+  const { reg } = kit;
 
   const linearRoadmapFirstSchema = z.object({
     first: z.number().int().min(1).max(50).optional(),

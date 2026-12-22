@@ -1,7 +1,8 @@
 import type { ConsentServer } from "../../../shared/consent-kit.ts";
 import { registerIssueLabelTools } from "./tools/issue-labels.ts";
+import { registerIssueWriteTools } from "./tools/issue-writes.ts";
 import { registerIssueTools } from "./tools/issues.ts";
-import { registerPlanningTools } from "./tools/planning.ts";
+import { registerDirectoryTools, registerPlanningTools } from "./tools/planning.ts";
 import { createLinearRegistrars } from "./tools/registrars.ts";
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
@@ -25,6 +26,8 @@ export function registerLinearTools(
 ): void {
   const kit = createLinearRegistrars(server);
   registerIssueTools(kit);
+  registerIssueWriteTools(kit);
   registerIssueLabelTools(kit);
   registerPlanningTools(kit);
+  registerDirectoryTools(kit);
 }

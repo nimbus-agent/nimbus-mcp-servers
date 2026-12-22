@@ -1,7 +1,7 @@
 import type { ConsentServer } from "../../../shared/consent-kit.ts";
 import { registerReadTools } from "./tools/reading.ts";
 import { createNotionRegistrars } from "./tools/registrars.ts";
-import { registerWriteTools } from "./tools/writing.ts";
+import { registerBlockAndCommentTools, registerPageWriteTools } from "./tools/writing.ts";
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
 export const NOTION_TOOL_NAMES = [
@@ -23,5 +23,6 @@ export function registerNotionTools(
 ): void {
   const kit = createNotionRegistrars(server);
   registerReadTools(kit);
-  registerWriteTools(kit);
+  registerPageWriteTools(kit);
+  registerBlockAndCommentTools(kit);
 }

@@ -7,7 +7,7 @@ import { buildNotionKbPageBody } from "../kb-append.ts";
 import type { NotionRegistrars } from "./registrars.ts";
 import { notionFetch, richText } from "./rest.ts";
 
-export function registerWriteTools(kit: NotionRegistrars): void {
+export function registerPageWriteTools(kit: NotionRegistrars): void {
   const { registerWriteTool } = kit;
 
   const notionPageCreateSchema = z.object({
@@ -105,6 +105,10 @@ export function registerWriteTools(kit: NotionRegistrars): void {
       return mcpJsonResultFromTextIfOk("Notion", res);
     },
   );
+}
+
+export function registerBlockAndCommentTools(kit: NotionRegistrars): void {
+  const { registerWriteTool } = kit;
 
   const notionBlockAppendSchema = z.object({
     parentBlockId: z.string().min(1),

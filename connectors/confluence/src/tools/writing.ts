@@ -37,7 +37,7 @@ function readPageSnapshot(res: { ok: boolean; status: number; text: string }): P
   };
 }
 
-export function registerWriteTools(kit: ConfluenceRegistrars): void {
+export function registerPageWriteTools(kit: ConfluenceRegistrars): void {
   const { registerWriteTool } = kit;
 
   const confluencePageCreateSchema = z.object({
@@ -140,6 +140,10 @@ export function registerWriteTools(kit: ConfluenceRegistrars): void {
       return mcpJsonResultFromTextIfOk("Confluence", res);
     },
   );
+}
+
+export function registerCommentAndAppendTools(kit: ConfluenceRegistrars): void {
+  const { registerWriteTool } = kit;
 
   const confluenceCommentAddSchema = z.object({
     pageId: z.string().min(1),

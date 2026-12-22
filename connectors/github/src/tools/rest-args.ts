@@ -1,6 +1,7 @@
 /** The argument shapes and request pieces several GitHub tool modules share. */
 
 import { z } from "zod";
+import { COMMIT_MAX_COMBINED_BYTES } from "../../../../shared/commit-files.ts";
 import {
   ghQueryPath,
   ghRepoPath,
@@ -47,3 +48,9 @@ export const gitRefSchema = z
   .min(1)
   .max(255)
   .refine(isSafeGitRef, "not a safe git ref name");
+
+// -------------------------------------------------------------------------------------------
+// Multi-file commit: github_files_get (read), github_commit_prepare (prepare), github_file_commit
+// -------------------------------------------------------------------------------------------
+
+export const READ_LIMIT = COMMIT_MAX_COMBINED_BYTES;

@@ -2,7 +2,9 @@
 
 import { optionalBaseUrl } from "../../../../shared/env-json-api.ts";
 import { guardedFetch } from "../../../../shared/guarded-fetch.ts";
+import { requireProcessEnv } from "../../../../shared/mcp-tool-kit.ts";
 import { type RestFetchResult, toRestFetchResult } from "../../../../shared/rest-tool-kit.ts";
+import type { GitlabGet } from "../gitlab-files.ts";
 
 export function apiBase(): string {
   return optionalBaseUrl("GITLAB_API_BASE_URL", "https://gitlab.com/api/v4");
@@ -66,3 +68,13 @@ export const stateListUrl =
       q.set("state", parsed.state ?? "opened");
       setPaging(q, parsed);
     });
+
+// -------------------------------------------------------------------------------------------
+// Multi-file commit: gitlab_files_get (read), gitlab_commit_prepare (prepare), gitlab_commit_create
+// -------------------------------------------------------------------------------------------
+
+/** Bound GETs: the token is read at call time, before the first request. */
+export const gitlabGet = (): GitlabGet => {
+  const token = requireProcessEnv("GITLAB_PAT");
+  return (path) => glFetch(token, path);
+};

@@ -1,5 +1,6 @@
 import type { ConsentServer } from "../../../shared/consent-kit.ts";
 import { registerCiRunTools } from "./tools/ci-runs.ts";
+import { registerCommitTools } from "./tools/commit.ts";
 import { registerFileTools } from "./tools/files.ts";
 import { registerIssueChangeTools } from "./tools/issue-changes.ts";
 import { registerIssueTools } from "./tools/issues.ts";
@@ -61,4 +62,5 @@ export function registerGithubTools(
   registerPullRequestAuthoringTools(kit);
   registerTagTools(kit);
   registerFileTools(kit);
+  registerCommitTools(kit);
 }

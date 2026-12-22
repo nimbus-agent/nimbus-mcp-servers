@@ -1,5 +1,6 @@
 import type { ConsentServer } from "../../../shared/consent-kit.ts";
 import { registerBranchTools } from "./tools/branches.ts";
+import { registerCommitTools } from "./tools/commit.ts";
 import { registerFileTools } from "./tools/files.ts";
 import { registerIssueAssigneeTools } from "./tools/issue-assignees.ts";
 import { registerIssueEditTools, registerIssueLabelTools } from "./tools/issue-changes.ts";
@@ -61,4 +62,5 @@ export function registerGitlabTools(
   registerMergeRequestAuthoringTools(kit);
   registerPipelineTools(kit);
   registerFileTools(kit);
+  registerCommitTools(kit);
 }
