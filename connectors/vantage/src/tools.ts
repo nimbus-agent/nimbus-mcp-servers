@@ -73,12 +73,16 @@ const dayArg = z
   .regex(/^\d{4}-\d{2}-\d{2}$/, "a YYYY-MM-DD day")
   .refine((s) => utcDay(s) === s, "a calendar day that exists");
 
-/** A budget period a write sends; the amount is in the workspace's currency, or the usage unit. */
+/**
+ * A budget period a write sends; the amount is in the workspace's currency, or the usage unit. An
+ * open end may be omitted or null, since a budget read reports it as null and an update takes the
+ * read's periods back.
+ */
 const periodsArg = z
   .array(
     z.object({
       startDate: dayArg,
-      endDate: dayArg.optional(),
+      endDate: dayArg.nullish().transform((d) => d ?? undefined),
       amount: z.number().positive().max(1e12),
     }),
   )

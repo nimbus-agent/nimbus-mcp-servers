@@ -111,15 +111,17 @@ describe.skipIf(!writes.enabled)(writes.title, () => {
             periods: [{ startDate: "2099-01-01", endDate: "2099-01-31", amount: 1 }],
           },
         );
-        expect(created.chain.ok).toBe(true);
         const token = (created.answer as { budget?: { token?: unknown } }).budget?.token;
         expect(typeof token).toBe("string");
         const budgetToken = String(token);
         const scope = { NIMBUS_MCP_VANTAGE_WRITE_SCOPE: `budget:${budgetToken}` };
 
+        // Every assertion after the token is known runs inside the cleanup, so a failing one
+        // still deletes the budget.
         await withCleanup(
           () => `Vantage budget ${budgetToken} (${name}) should be deleted`,
           async () => {
+            expect(created.chain.ok).toBe(true);
             const renamed = await approvedStandaloneWrite(
               registerVantageTools,
               scope,

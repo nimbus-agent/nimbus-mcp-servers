@@ -121,6 +121,25 @@ describe("the budget writes (gateway mode)", () => {
     expect(answer).toMatchObject({ ok: true, budget: { token: "bdgt_example" } });
   });
 
+  it("update takes back the periods a read returned, an open end read as null included", async () => {
+    const stub = serve(JSON.stringify(BUDGET));
+    await configured(() =>
+      tools.callJson("vantage_budget_update", {
+        budgetToken: "bdgt_example",
+        periods: [
+          { startDate: "2027-01-01", endDate: "2027-01-31", amount: 100 },
+          { startDate: "2027-02-01", endDate: null, amount: 120 },
+        ],
+      }),
+    );
+    expect(bodyOf(stub.only)).toEqual({
+      periods: [
+        { start_at: "2027-01-01", end_at: "2027-01-31", amount: 100 },
+        { start_at: "2027-02-01", amount: 120 },
+      ],
+    });
+  });
+
   it("delete sends DELETE and answers a 204 with no body", async () => {
     const stub = serve({ status: 204, body: "" });
     const answer = await configured(() =>
