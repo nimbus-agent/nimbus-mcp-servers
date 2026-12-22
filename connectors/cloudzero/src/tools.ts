@@ -243,8 +243,10 @@ function registerWrites(
     scopeEnv: "NIMBUS_MCP_CLOUDZERO_WRITE_SCOPE",
     scopeKinds: ["view", "budget", "insight", "recommendation"],
   });
-  registerBudgetWrites(registerWriteTool, clients, now);
-  registerStatusWrites(registerWriteTool, clients);
+  // The registrar travels inside an object: the gateway's write scan follows that shape, not a
+  // positional argument (scripts/write-registration-shape.test.ts).
+  registerBudgetWrites({ registerWriteTool, clients, now });
+  registerStatusWrites({ registerWriteTool, clients });
 }
 
 export const RECOMMENDATION_TEST_MODE_REFUSAL =
@@ -260,7 +262,13 @@ const reasonArg = z
   .max(256)
   .refine((s) => !hasControlChar(s), "a reason with no control characters");
 
-function registerStatusWrites(registerWriteTool: WriteRegistrar, clients: CloudzeroClients): void {
+function registerStatusWrites({
+  registerWriteTool,
+  clients,
+}: {
+  registerWriteTool: WriteRegistrar;
+  clients: CloudzeroClients;
+}): void {
   const { testable, plain } = clients;
 
   /** The raw insight with `id`, or "no CloudZero insight <id>". */
@@ -348,11 +356,15 @@ function registerStatusWrites(registerWriteTool: WriteRegistrar, clients: Cloudz
   );
 }
 
-function registerBudgetWrites(
-  registerWriteTool: WriteRegistrar,
-  clients: CloudzeroClients,
-  now: () => number,
-): void {
+function registerBudgetWrites({
+  registerWriteTool,
+  clients,
+  now,
+}: {
+  registerWriteTool: WriteRegistrar;
+  clients: CloudzeroClients;
+  now: () => number;
+}): void {
   const { testable } = clients;
 
   /** The raw budget with `id`, or "no CloudZero budget <id>". */
