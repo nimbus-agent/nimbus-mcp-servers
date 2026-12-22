@@ -7,7 +7,7 @@ name: Registry publish
 # no-op, decided in `preflight` without the keys, so it never asks for an approval. The procedure
 # and the owner's one-time setup are in docs/publishing.md.
 #
-# The protections here are pinned by scripts/publish-registry.test.ts, which parses this file.
+# The protections here are pinned by scripts/publish-registry-workflow.test.ts, which parses this file.
 
 on:
   workflow_dispatch:
@@ -277,7 +277,7 @@ jobs:
 
   # Boundary: holds the registry ROOT key only. It checks the one .tgz against the digest package
   # computed, adds it with the (untrusted) scores, and pushes. It builds and installs nothing, so
-  # no Readwise code runs here. The only repository code is scripts/publish-registry.ts (which
+  # no Readwise code runs here. The only repository code is scripts/publish-registry.ts and its modules (which
   # imports Node builtins only, pinned by its test), and the pinned CLI. A failed or skipped score job
   # skips this one: it needs score, with no always().
   publish:

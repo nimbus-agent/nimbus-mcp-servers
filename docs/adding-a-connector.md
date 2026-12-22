@@ -60,7 +60,7 @@ bunx create-nimbus-connector --spec ./<id>.spec.json
 
 It writes `connectors/<id>/`, adds the root `exports` entry, and prints every other edit this
 guide asks for (the count in `scripts/connector-gates.test.ts`, the eligibility counts in
-`docs/standalone-launcher.md`, and a `WRITES` entry in `scripts/connector-write-scope.test.ts` for a
+`docs/standalone-launcher.md`, and a `WRITES` entry under `scripts/connector-write-scope/` for a
 connector with write tools) as exact text to apply. A spec with write tools declares their write
 safety (`writeScope.kinds`, and `mutates`, `recoverable` and `scopeTarget` on each write tool, plus
 `preState` when the write is not recoverable), and they register through the consent kit. Its release gate generates every one of
@@ -176,7 +176,8 @@ Windows.
 A new connector is picked up automatically by `scripts/connector-tool-contract.test.ts`, which will
 hold it to the same properties as the other 100 — including that every tool refuses by name before
 sending anything when its credential is missing (`opencost` and `kubecost`, whose cluster-local
-service is unauthenticated by default, are in that file's annotated `KEYLESS` map and demand only
+service is unauthenticated by default, are in the annotated `KEYLESS` map
+(`scripts/connector-tool-contract/exceptions.ts`) and demand only
 their URL). It needs no registration; if your connector cannot
 satisfy a property for a real reason, add it to the annotated exclusion map in that file with the
 reason, rather than loosening the property for everyone.

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.32.0...connectors-v0.33.0) (2026-12-22)
+
+
+### Features
+
+* **cloudzero:** a new connector, with cost, budget, insight and recommendation reads and writes ([#175](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/175)) ([50f390d](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/50f390d7aa78fc8c947b632c499fc125d5fb9dd0))
+
 ## [0.32.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.31.0...connectors-v0.32.0) (2026-12-22)
 
 

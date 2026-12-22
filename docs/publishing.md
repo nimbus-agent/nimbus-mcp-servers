@@ -149,7 +149,7 @@ GitHub.
 `ci` change, for example) causes no release. Publish it by a manual dispatch of `registry-publish`.
 It needs the same two approvals.
 
-`scripts/publish-registry.test.ts` parses the workflow and fails if any of these protections is
+`scripts/publish-registry-workflow.test.ts` parses the workflow and fails if any of these protections is
 removed: the enable and `main` checks, the per-job permissions, `persist-credentials: false`, the
 `always()` key deletion, each key appearing only in the one job and step that writes it, the
 build-before-keys order, the install flags, the hash check, no `always()` on `publish`, and the

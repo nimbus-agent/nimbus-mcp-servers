@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addToRegistry, checkPublish, derivePublicKey } from "./publish-registry.ts";
 
-// Two refusals `publish-registry.test.ts` does not reach: a manifest that cannot name its own id and
+// Two refusals the other publish-registry tests do not reach: a manifest that cannot name its own id and
 // version, and a package path that is a directory rather than a file.
 
 /** Throwaway test material, not a real key: thirty-two 0x01 bytes. */

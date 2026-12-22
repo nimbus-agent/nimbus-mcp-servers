@@ -74,6 +74,9 @@ describe("powerbi_list (single fetch + expanded dataset tables)", () => {
   });
   afterEach(() => {
     globalThis.fetch = origFetch;
+    delete process.env["POWERBI_TENANT_ID"];
+    delete process.env["POWERBI_CLIENT_ID"];
+    delete process.env["POWERBI_CLIENT_SECRET"];
   });
 
   function installFetch(): void {
