@@ -7,7 +7,6 @@ import {
 } from "../../../shared/env-json-api.ts";
 import { guardedFetch } from "../../../shared/guarded-fetch.ts";
 import { at } from "../../../shared/json-reply.ts";
-import { fetchWithTimeout } from "../../../shared/mcp-tool-kit.ts";
 
 const LABEL = "Flexera";
 const TOKEN_ENV = "FLEXERA_REFRESH_TOKEN";
@@ -152,8 +151,10 @@ interface Session {
  * would hide whether it was applied. The global `fetch` is read per request, so a stub sees each one.
  */
 export function flexeraClient({ fetch: injected, now }: FlexeraClientDeps): FlexeraClient {
+  // The signal also ends a body that stalls, which `fetchWithTimeout` does not: its timer stops when
+  // the headers arrive.
   const within = (ms: number): JsonFetch =>
-    injected ?? ((url, init) => fetchWithTimeout(url, init, ms));
+    injected ?? ((url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(ms) }));
   const unlimited: JsonFetch = injected ?? ((url, init) => fetch(url, init));
 
   /** The login's status and reply. The reply is never quoted: it could echo the token. */

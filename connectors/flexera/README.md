@@ -42,8 +42,9 @@ in memory until a minute before it ends, and gets a new one after Flexera refuse
 fixed per region, so no setting or argument can send a token anywhere else. A failed login is reported
 without Flexera's reply, which could repeat the token.
 
-A read fails when Flexera has not started to answer after 60 seconds, or 15 for a login. A write has
-no timeout, since cutting it off would hide whether it was applied. A `GET` follows a redirect only to
+A read fails when Flexera has not answered in full after 60 seconds, or 15 for a login. A write has no
+limit of the connector's own, since cutting it off would hide whether it was applied; the runtime ends
+one that gets no answer after some minutes, and the error says that the change may have been made. A `GET` follows a redirect only to
 the same origin or the same host's http to https upgrade, at most 3 hops; a login, a cost query and a
 write refuse any.
 

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import {
   type FetchStub,
   type StubReply,
@@ -259,6 +259,40 @@ describe("a change", () => {
     await configured(() => change(at()));
     expect(signal ?? undefined).toBeUndefined();
   });
+});
+
+describe("a reply whose body never ends", () => {
+  it.each([
+    ["a login", LOGIN_URL, 15_000, "login failed"],
+    ["a read", `${OPTIMA}/bill-analysis/orgs/${ORG}/x`, 60_000, "timed out"],
+  ])(
+    "does not outlast the limit of %s",
+    async (_name, stalled, limit, message) => {
+      // The limits are minutes long together, so each one ends when the test says so.
+      const limits = new Map<number, AbortController>();
+      const timeout = spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+        const controller = new AbortController();
+        limits.set(ms, controller);
+        return controller.signal;
+      });
+      globalThis.fetch = ((url: string, init?: RequestInit) => {
+        if (url !== stalled) return Promise.resolve(new Response(LOGIN));
+        // The headers are here; the body stops until the request is given up.
+        const body = new ReadableStream({
+          start: (stream) =>
+            init?.signal?.addEventListener("abort", () => stream.error(new Error("timed out"))),
+        });
+        setTimeout(() => limits.get(limit)?.abort(), 5);
+        return Promise.resolve(new Response(body));
+      }) as unknown as typeof fetch;
+      try {
+        expect(await messageOf(configured(() => read(at())))).toContain(message);
+      } finally {
+        timeout.mockRestore();
+      }
+    },
+    1000,
+  );
 });
 
 describe("orNotFound", () => {
