@@ -81,6 +81,9 @@ describe("tableau_list pagination", () => {
   });
   afterEach(() => {
     globalThis.fetch = origFetch;
+    delete process.env["TABLEAU_URL"];
+    delete process.env["TABLEAU_PAT_NAME"];
+    delete process.env["TABLEAU_PAT_SECRET"];
   });
 
   function installFetch(page: (pageNumber: number) => { names: string[]; total: number }): void {

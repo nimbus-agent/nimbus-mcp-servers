@@ -141,6 +141,11 @@ on). The procedure, and the traps it has to avoid, are in
   write-declaration test read `server.ts` and failed the moment the registrations moved to
   `tools.ts`, though every declaration it checks was unchanged. Read both, as the launcher's
   eligibility check already did — and prefer asserting behaviour over file contents.
+- **`bun test` does not see your own credentials.** `scripts/test-preload.ts` (from `bunfig.toml`)
+  removes every `NIMBUS_` variable and every variable a connector's source names, and gives each test
+  process its own temp directory. A developer's real `JIRA_` variables had made the contract test
+  fail, and parallel processes had found each other's temp files. A test that needs a variable sets
+  it itself.
 - **Do not put backslashes in a Bash heredoc here.** They arrive mangled: a `\b` written into a
   regex through one landed in `connector-tool-contract.test.ts` as a literal `0x08`, so
   `/\b(?:is not set)\b/` silently matched nothing and every credential assertion passed

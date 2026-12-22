@@ -163,6 +163,41 @@ describe("findToolNamesDrift", () => {
   });
 });
 
+describe("a list declared in another module under src/", () => {
+  /** A connector whose `tools.ts` only re-exports a list and registrar written below it. */
+  function split(declared: readonly string[]): { root: string; names: string } {
+    const root = mkdtempSync(join(tmpdir(), "toolnames-"));
+    roots.push(root);
+    const src = join(root, "connectors", "acme", "src");
+    mkdirSync(join(src, "tools"), { recursive: true });
+    const names = join(src, "tools", "names.ts");
+    writeFileSync(
+      names,
+      `export const ACME_TOOL_NAMES = [\n${declared.map((n) => `  "${n}",\n`).join("")}] as const;\n`,
+      "utf8",
+    );
+    writeFileSync(
+      join(src, "tools.ts"),
+      [
+        `export { ACME_TOOL_NAMES } from "./tools/names.ts";`,
+        `export function registerAcmeTools(reg: (...a: unknown[]) => void): void {`,
+        `  reg("acme_list", "Lists.", {}, async () => ({ content: [] }));`,
+        `}`,
+        ``,
+      ].join("\n"),
+      "utf8",
+    );
+    return { root, names };
+  }
+
+  test("is checked, and rewritten where it is written", async () => {
+    const { root, names } = split(["acme_get"]);
+    expect((await findToolNamesDrift(root)).map((d) => d.file)).toEqual([names]);
+    expect(await syncToolNames(root)).toEqual(["acme"]);
+    expect(readFileSync(names, "utf8")).toContain('  "acme_list",\n] as const;');
+  });
+});
+
 describe("syncToolNames", () => {
   test("rewrites the stale declaration in registration order", async () => {
     const root = fixture({ declared: ["acme_list"], registered: ["acme_list", "acme_get"] });

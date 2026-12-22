@@ -79,27 +79,27 @@ export function resolveConnectorEntry(id: string, root: string = connectorsDir()
   return join(root, id, "src", "server.ts");
 }
 
-/** Every non-test source file under a connector's `src/`, concatenated; unreadable ones are skipped. */
-function connectorSourceText(src: string): string {
-  let text = "";
-  try {
-    for (const name of readdirSync(src, { recursive: true, encoding: "utf8" })) {
-      if (!name.endsWith(".ts") || name.endsWith(".test.ts")) continue;
-      try {
-        text += `${readFileSync(join(src, name), "utf8")}\n`;
-      } catch {
-        /* an unreadable file contributes nothing, which can only lead to a refusal */
-      }
-    }
-  } catch {
-    /* no readable src/: falls through to the refusal */
-  }
-  return text;
-}
-
 export type Eligibility =
   | { readonly eligible: true; readonly reason: "no-writes" | "hardened" }
   | { readonly eligible: false; readonly reason: string };
+
+/**
+ * Every source file of a connector, joined. A write tool may be registered in `server.ts`, in
+ * `tools.ts` or in any module below `src/`, so reading fewer files would refuse a connector that IS
+ * hardened. Test files are left out: a registration there gates nothing that ships. A source folder
+ * that cannot be read yields nothing, which refuses.
+ */
+function connectorSource(dir: string): string {
+  const src = join(dir, "src");
+  try {
+    return readdirSync(src, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
+      .map((file) => readFileSync(join(src, file), "utf8"))
+      .join("\n");
+  } catch {
+    return "";
+  }
+}
 
 /**
  * Whether a connector may run STANDALONE.
@@ -144,10 +144,7 @@ export function standaloneEligibility(
   }
   if (!declaresWrite) return { eligible: true, reason: "no-writes" };
 
-  // EVERY source file, not only the entry point: a connector may register its tools in
-  // `src/tools.ts` or in the modules under `src/tools/`, and reading less than the whole folder would
-  // refuse a connector that IS hardened.
-  if (registersWriteTool(connectorSourceText(join(dir, "src")))) {
+  if (registersWriteTool(connectorSource(dir))) {
     return { eligible: true, reason: "hardened" };
   }
 
