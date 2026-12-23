@@ -6,12 +6,31 @@ Standalone, MCP-standard [**Nimbus**](https://github.com/nimbus-agent/Nimbus) co
 All **106** connectors ship in one package, `@nimbus-dev/connectors`, each runnable standalone over
 stdio with credentials supplied from the environment.
 
-```bash
-npx @nimbus-dev/connectors github
-```
+## Quick start
 
-You need [Bun](https://bun.sh) 1.2 or newer on your `PATH`: the package ships TypeScript, and its
-`nimbus-connector` bin runs under Bun.
+1. Install [Bun](https://bun.sh) 1.2 or newer. The package ships TypeScript and its
+   `nimbus-connector` bin runs under Bun, so without it a client only reports that the server failed
+   to start (`'bun': No such file or directory`).
+2. Add a connector to your client. For Claude Code:
+
+   ```bash
+   claude mcp add --scope user nimbus-github --env GITHUB_PAT=ghp_... -- npx -y @nimbus-dev/connectors github
+   ```
+
+   For Codex:
+
+   ```bash
+   codex mcp add nimbus-github --env GITHUB_PAT=ghp_... -- npx -y @nimbus-dev/connectors github
+   ```
+
+   Cursor, Claude Desktop and most other clients take the JSON under [Configuration](#configuration).
+3. Ask your agent something that connector can read, such as "list my open pull requests".
+
+To see every connector id:
+
+```bash
+npx -y @nimbus-dev/connectors --list
+```
 
 ## What you get, and what you do not
 
@@ -71,14 +90,13 @@ Credentials come from the environment. There is no Vault outside the gateway, so
 config holds the secret. Every variable, and the three behaviours that look like bugs and are not,
 are in [Configuration](./docs/configuration.md).
 
-Each connector has its own README at `connectors/<id>/README.md`. Most list their tools and
-credentials, but some — `github`, `slack` and `jira` among them — are still only a short gateway
-quickstart. Until they are filled in, let the connector tell you: a tool called without its
-credential refuses before sending anything, with an error naming the variable to set
-(`GITHUB_PAT is not set`). Those that drive a CLI — `aws`, `azure`, `gcp`, `kubernetes`, `iac` —
-use that tool's own credentials and configuration instead; `azure`'s cost tools also take a service
-principal from `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET`, and `gcp`'s a
-service account key file named by `GOOGLE_APPLICATION_CREDENTIALS`.
+Each connector has its own README at `connectors/<id>/README.md`, listing its tools. Most show the
+gateway's own commands (`nimbus connector auth <id>`); standalone, set the environment variables they
+name instead. A few, `athena` and `bigquery` among them, do not name their variables yet. A tool called without its credential refuses before sending anything,
+with an error naming the variable to set (`GITHUB_PAT is not set`). Those that drive a CLI — `aws`,
+`azure`, `gcp`, `kubernetes`, `iac` — use that tool's own credentials and configuration instead;
+`azure`'s cost tools also take a service principal from `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and
+`AZURE_CLIENT_SECRET`, and `gcp`'s a service account key file named by `GOOGLE_APPLICATION_CREDENTIALS`.
 
 ## Documentation
 
