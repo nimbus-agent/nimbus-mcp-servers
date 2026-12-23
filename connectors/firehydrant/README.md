@@ -48,7 +48,8 @@ reply says when that happened.
 ### The writes
 
 Both declare `hitlRequired: ["write"]` and need owner approval. Neither is recoverable: no tool here
-reopens an incident. The incident before the write is recorded in the audit log first.
+reopens an incident. The incident is read just before the write. Outside the gateway it is kept only
+when `NIMBUS_MCP_AUDIT_LOG` is set, in the entry appended once the write has run or failed.
 
 - Each reads the incident first. A resolve is refused when a milestone of the post-incident or closed
   phase already has a time, and a close when one of the closed phase has. An organisation can rename
