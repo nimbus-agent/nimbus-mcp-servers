@@ -60,8 +60,9 @@ reported as `confirmError`, not as a failed write.
   already issued, or sessions already open in other apps, also end is not confirmed: end those in the
   apps themselves.
 - Neither write is declared recoverable. Unsuspending does not restore ended sessions, and a sign-in
-  made after an unsuspend cannot be undone. The user's state before the write is recorded in the
-  audit log first.
+  made after an unsuspend cannot be undone. The user's state is read just before the write.
+  Outside the gateway it is kept only when `NIMBUS_MCP_AUDIT_LOG` is set, in the entry appended once
+  the write has run or failed. If that read fails, the entry says so and the write still runs.
 
 Outside the gateway, scope them with `NIMBUS_MCP_OKTA_WRITE_SCOPE=user:<userId>`, one exact user id
 per term.
