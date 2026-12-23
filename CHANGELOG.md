@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.36.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.35.0...connectors-v0.36.0) (2026-12-23)
+
+
+### Features
+
+* **firehydrant:** a new connector that reads, resolves and closes incidents ([#188](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/188)) ([f39581b](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/f39581b3b30264b76554415c7968bda95b894271))
+* **flexera:** a new connector, with cost, anomaly, recommendation and budget tools ([#183](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/183)) ([22a25bc](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/22a25bc057cbb7a86740f62ea9b47275967ddb19))
+* **okta:** a new connector that suspends or unsuspends one user ([#187](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/187)) ([cefffa7](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/cefffa74a5c61f777feee86f0d98ab275a1a1f3f))
+* **okta:** a suspension names the login it is for, and refuses another account ([#189](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/189)) ([1853f16](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/1853f1659d73904046dcf1f84fc9350a5c655a3f))
+
+
+### Bug Fixes
+
+* **consent:** run approved writes on one target one after another ([#184](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/184)) ([d60c527](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/d60c52765501653465e555fc990639b192a01834))
+* **wiz:** ask for issues the way Wiz's published clients do ([#185](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/185)) ([abfbe17](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/abfbe17e7f1633732592caab2f44691211d5d2f0))
+
 ## [0.35.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.34.0...connectors-v0.35.0) (2026-12-22)
 
 
