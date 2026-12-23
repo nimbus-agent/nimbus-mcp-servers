@@ -2,7 +2,7 @@
   "id": "com.nimbus.firehydrant",
   "displayName": "FireHydrant",
   "version": "0.1.0",
-  "description": "FireHydrant incident connector. Reads incidents (name, severity, priority, milestones, services, environments, tags, tickets), for indexing as `firehydrant:incident` items; the people FireHydrant names on an incident are left out of every reply. Bearer auth with an API key against the fixed host `api.firehydrant.io`. Write tools (need owner approval): `firehydrant.incident.resolve` and `firehydrant.incident.close`, each refused when the incident's own lifecycle shows it is already that far, and each sent with email to status page subscribers switched off.",
+  "description": "FireHydrant incident connector. Reads incidents (name, severity, priority, milestones, services, environments, tags, tickets), for indexing as `firehydrant:response_incident` items; the people FireHydrant names on an incident are left out of every reply. Bearer auth with an API key against the fixed host `api.firehydrant.io`. Write tools (need owner approval): `firehydrant.incident.resolve` and `firehydrant.incident.close`, each refused when the incident's own lifecycle shows it is already that far, and each sent with email to status page subscribers switched off.",
   "author": "Nimbus",
   "entrypoint": "dist/server.js",
   "runtime": "bun",
