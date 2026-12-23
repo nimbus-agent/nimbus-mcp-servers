@@ -291,6 +291,15 @@ for (const [tool, verb, from, to] of [
           confirmed: false,
           confirmError: "Okta 503",
         });
+        posted = false;
+        serve((req) => {
+          if (req.method === "POST") {
+            posted = true;
+            return { status: 200, body: "" };
+          }
+          return posted ? user(to, { profile: { login: "renamed@example.test" } }) : user(from);
+        });
+        expect(await tools.callJson(tool, CHANGE)).toMatchObject({ status: to, confirmed: false });
         org(from, from);
         expect(await tools.callJson(tool, CHANGE)).toMatchObject({
           ok: true,

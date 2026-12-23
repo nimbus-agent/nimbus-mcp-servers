@@ -52,7 +52,7 @@ enough to approve a suspension on, so a login that is not the account's is refus
 
 Both declare `hitlRequired: ["write"]` and need owner approval. Each reads the user first and is
 refused, with nothing sent, unless the status is the one it starts from. Afterwards it reads the user
-back: `confirmed` is `true` only when that read shows the new status, and a failed read-back is
+back: `confirmed` is `true` only when that read shows the same login and the new status, and a failed read-back is
 reported as `confirmError`, not as a failed write.
 
 - A 4xx answer means Okta refused the change, and the error says it was not applied. After any other

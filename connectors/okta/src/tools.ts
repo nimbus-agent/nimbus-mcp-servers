@@ -32,7 +32,7 @@ const changeArgs = userArgs.extend({
   login: z
     .string()
     .min(1)
-    .max(200)
+    .max(180)
     .describe("the user's Okta login, exactly as `okta_user_get` gives it"),
 });
 
@@ -87,7 +87,8 @@ async function change({ userId, login }: ChangeArgs, kind: LifecycleChange) {
     login: before.login,
     previousStatus: before.status,
     status: after.user?.status ?? null,
-    confirmed: after.user?.status === rule.to,
+    // A login renamed in between makes it an account other than the one that was named.
+    confirmed: after.user?.status === rule.to && after.user.login === login,
     ...(after.confirmError === undefined ? {} : { confirmError: after.confirmError }),
     note: rule.note,
   });
@@ -121,7 +122,7 @@ export function registerOktaTools(
       capturePreState: (p: ChangeArgs) => readUser(p.userId),
       scopeTargetOf: userScope,
     },
-    `Suspend one Okta user (\`POST /api/v1/users/{id}/lifecycle/suspend\`): they can no longer sign in to Okta or to the apps behind it. Refused unless \`login\` is the login of the user \`userId\` names, and the user is ACTIVE. Group and app assignments are kept, and \`okta_user_unsuspend\` lifts it. ${RULES.suspend.note} \`confirmed\` is true only when a read after the write shows SUSPENDED.`,
+    `Suspend one Okta user (\`POST /api/v1/users/{id}/lifecycle/suspend\`): they can no longer sign in to Okta or to the apps behind it. Refused unless \`login\` is the login of the user \`userId\` names, and the user is ACTIVE. Group and app assignments are kept, and \`okta_user_unsuspend\` lifts it. ${RULES.suspend.note} \`confirmed\` is true only when a read after the write shows the same login and SUSPENDED.`,
     changeArgs,
     (p) => change(p, "suspend"),
   );
@@ -135,7 +136,7 @@ export function registerOktaTools(
       capturePreState: (p: ChangeArgs) => readUser(p.userId),
       scopeTargetOf: userScope,
     },
-    `Lift the suspension of one Okta user (\`POST /api/v1/users/{id}/lifecycle/unsuspend\`). Refused unless \`login\` is the login of the user \`userId\` names, and the user is SUSPENDED. ${RULES.unsuspend.note} \`confirmed\` is true only when a read after the write shows ACTIVE.`,
+    `Lift the suspension of one Okta user (\`POST /api/v1/users/{id}/lifecycle/unsuspend\`). Refused unless \`login\` is the login of the user \`userId\` names, and the user is SUSPENDED. ${RULES.unsuspend.note} \`confirmed\` is true only when a read after the write shows the same login and ACTIVE.`,
     changeArgs,
     (p) => change(p, "unsuspend"),
   );
