@@ -4,6 +4,7 @@ import { registerAppleTools } from "../../connectors/apple/src/tools.ts";
 import { registerConfluenceTools } from "../../connectors/confluence/src/tools.ts";
 import { registerDiscordTools } from "../../connectors/discord/src/tools.ts";
 import { registerFastmailTools } from "../../connectors/fastmail/src/tools.ts";
+import { registerFirehydrantTools } from "../../connectors/firehydrant/src/tools.ts";
 import { registerGmailTools } from "../../connectors/gmail/src/tools.ts";
 import { registerGoogleCalendarTools } from "../../connectors/google-calendar/src/tools.ts";
 import { registerGoogleDriveTools } from "../../connectors/google-drive/src/tools.ts";
@@ -253,6 +254,23 @@ export const WORK_WRITES: ConnectorWrites = {
         "outlook.calendar.delete",
         { eventId: "evt-1" },
         "calendar:evt-1",
+      ],
+    ],
+  },
+  firehydrant: {
+    register: registerFirehydrantTools,
+    cases: [
+      [
+        "firehydrant_incident_resolve",
+        "firehydrant.incident.resolve",
+        { incidentId: "inc-1" },
+        "incident:inc-1",
+      ],
+      [
+        "firehydrant_incident_close",
+        "firehydrant.incident.close",
+        { incidentId: "inc-1" },
+        "incident:inc-1",
       ],
     ],
   },
