@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.37.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.36.0...connectors-v0.37.0) (2026-12-23)
+
+
+### Features
+
+* **launcher:** list connector ids, and set up a client in one command ([#192](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/192)) ([0a3a348](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/0a3a348f52a7335654527204f38cc5fb96407e71))
+
+
+### Bug Fixes
+
+* **firehydrant:** name the item type its incidents are indexed as ([#190](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/190)) ([62658a3](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/62658a3b2626efbdf1673e1b80c513da8d2d0fbb))
+
 ## [0.36.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.35.0...connectors-v0.36.0) (2026-12-23)
 
 
