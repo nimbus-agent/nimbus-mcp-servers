@@ -11,20 +11,29 @@ stdio with credentials supplied from the environment.
 1. Install [Bun](https://bun.sh) 1.2 or newer. The package ships TypeScript and its
    `nimbus-connector` bin runs under Bun, so without it a client only reports that the server failed
    to start (`'bun': No such file or directory`).
-2. Add a connector to your client. For Claude Code:
+2. Put the credential in a variable, so that it does not land in your shell history. In bash or zsh,
+   run this, paste the token and press Enter (nothing is shown):
 
    ```bash
-   claude mcp add --scope user nimbus-github --env GITHUB_PAT=ghp_... -- npx -y @nimbus-dev/connectors github
+   read -rs GITHUB_PAT
+   ```
+
+   In PowerShell, run `$GITHUB_PAT = Read-Host` instead, which does show what you paste.
+3. Add a connector to your client. For Claude Code:
+
+   ```bash
+   claude mcp add --scope user nimbus-github --env "GITHUB_PAT=$GITHUB_PAT" -- npx -y @nimbus-dev/connectors github
    ```
 
    For Codex:
 
    ```bash
-   codex mcp add nimbus-github --env GITHUB_PAT=ghp_... -- npx -y @nimbus-dev/connectors github
+   codex mcp add nimbus-github --env "GITHUB_PAT=$GITHUB_PAT" -- npx -y @nimbus-dev/connectors github
    ```
 
-   Cursor, Claude Desktop and most other clients take the JSON under [Configuration](#configuration).
-3. Ask your agent something that connector can read, such as "list my open pull requests".
+   Either way the client keeps the token in plaintext in its own configuration file. Cursor, Claude
+   Desktop and most other clients take the JSON under [Configuration](#configuration).
+4. Ask your agent something that connector can read, such as "list my open pull requests".
 
 To see every connector id:
 
