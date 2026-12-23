@@ -176,7 +176,7 @@ export function standaloneEligibility(
 export function listConnectorIds(root: string = connectorsDir()): string[] {
   return readdirSync(root)
     .filter((id) => ID_RE.test(id) && existsSync(resolveConnectorEntry(id, root)))
-    .sort();
+    .sort((a, b) => a.localeCompare(b));
 }
 
 const USAGE = `usage: nimbus-connector <connector-id>

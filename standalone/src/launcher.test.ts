@@ -95,7 +95,9 @@ describe("--list and --help", () => {
     const { code, out } = await stdoutOf(["--list"]);
     expect(code).toBe(0);
     // The consent audit's own discovery, whose count connector-gates.test.ts pins.
-    expect(out.trimEnd().split("\n")).toEqual([...connectorDirs(REPO_ROOT)].sort());
+    expect(out.trimEnd().split("\n")).toEqual(
+      [...connectorDirs(REPO_ROOT)].sort((a, b) => a.localeCompare(b)),
+    );
   });
 
   test("a directory without an entry point is not listed", () => {
