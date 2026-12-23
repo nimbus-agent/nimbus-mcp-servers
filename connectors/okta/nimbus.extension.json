@@ -1,0 +1,15 @@
+{
+  "id": "com.nimbus.okta",
+  "displayName": "Okta",
+  "version": "0.1.0",
+  "description": "Okta connector for one owner-approved response to a security incident: suspend one user, or lift that suspension. Auth with an API token sent as `Authorization: SSWS <token>`. The org URL is required (`OKTA_ORG_URL`, an https origin; custom domains are accepted) and has no default, so the static sandbox network list is intentionally empty and the host is added at spawn time. `okta_user_get` returns only a user's id, login, status and last Okta sign-in, for showing what a write is about to change. Write tools (need owner approval): `okta.user.suspend` and `okta.user.unsuspend`. No tool reads the System Log.",
+  "author": "Nimbus",
+  "entrypoint": "dist/server.js",
+  "runtime": "bun",
+  "permissions": {
+    "network": []
+  },
+  "hitlRequired": ["write"],
+  "syncInterval": 600,
+  "minNimbusVersion": "0.2.0"
+}
