@@ -101,6 +101,7 @@
     "./newrelic": "./connectors/newrelic/src/server.ts",
     "./notion": "./connectors/notion/src/server.ts",
     "./obsidian": "./connectors/obsidian/src/server.ts",
+    "./okta": "./connectors/okta/src/server.ts",
     "./onedrive": "./connectors/onedrive/src/server.ts",
     "./opencost": "./connectors/opencost/src/server.ts",
     "./outlook": "./connectors/outlook/src/server.ts",

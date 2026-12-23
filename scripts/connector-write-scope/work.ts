@@ -12,6 +12,7 @@ import { registerJiraTools } from "../../connectors/jira/src/tools.ts";
 import { registerLinearTools } from "../../connectors/linear/src/tools.ts";
 import { registerNotionTools } from "../../connectors/notion/src/tools.ts";
 import { registerObsidianTools } from "../../connectors/obsidian/src/tools.ts";
+import { registerOktaTools } from "../../connectors/okta/src/tools.ts";
 import { registerOnedriveTools } from "../../connectors/onedrive/src/tools.ts";
 import { registerOutlookTools } from "../../connectors/outlook/src/tools.ts";
 import { registerPagerdutyTools } from "../../connectors/pagerduty/src/tools.ts";
@@ -252,6 +253,23 @@ export const WORK_WRITES: ConnectorWrites = {
         "outlook.calendar.delete",
         { eventId: "evt-1" },
         "calendar:evt-1",
+      ],
+    ],
+  },
+  okta: {
+    register: registerOktaTools,
+    cases: [
+      [
+        "okta_user_suspend",
+        "okta.user.suspend",
+        { userId: "00u118oQYT4TBGuay0g4" },
+        "user:00u118oQYT4TBGuay0g4",
+      ],
+      [
+        "okta_user_unsuspend",
+        "okta.user.unsuspend",
+        { userId: "00u118oQYT4TBGuay0g4" },
+        "user:00u118oQYT4TBGuay0g4",
       ],
     ],
   },
