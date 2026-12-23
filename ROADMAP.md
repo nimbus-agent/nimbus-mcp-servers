@@ -75,7 +75,10 @@ them, which [`NOTICE`](./NOTICE) states exactly. Nothing below changes that spli
     Cost, dimensions, perspectives, budgets, anomalies and rightsizing (EC2, RDS, EBS, S3, Azure
     VMs) as nine reads; budget create, update and delete and anomaly feedback (four writes), behind
     consent. Perspectives are read only (owner, 2026-12-22).
-  - [ ] Step 7: Flexera One (a new connector, reads only, owner 2026-12-22).
+  - [x] **Step 7, Flexera One (a new connector, `flexera`).** *Built; ships in the next release.*
+    Cost, dimensions, metrics, billing centers, anomalies, recommendations and budgets (with a
+    report against spend) as ten reads; budget create, update and delete and recommendation status
+    (four writes), behind consent (owner, 2026-12-22).
   - [ ] Step 10: Cloud Carbon Footprint, Climatiq and Watershed, read-only.
 - [x] **Per-connector READMEs.** *Done in 0.23.2 (#123, #124, #131).* Every one of the 100 READMEs now
   names every tool its connector registers, every environment variable it reads, and, for each

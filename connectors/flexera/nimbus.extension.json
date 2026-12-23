@@ -1,0 +1,26 @@
+{
+  "id": "com.nimbus.flexera",
+  "displayName": "Flexera One",
+  "version": "0.1.0",
+  "description": "Flexera One Cloud Cost Optimization connector. Reads cost, billing centers, cost anomalies, recommendations and budgets; creates, updates and deletes budgets and sets a recommendation's status behind the consent gate. Authenticates with FLEXERA_REFRESH_TOKEN, exchanged at the region's login host for an access token, for the organization FLEXERA_ORG_ID in FLEXERA_REGION (`us`, `eu` or `au`). Reads: `flexera_cost_list` (POST costs/aggregated), `flexera_cost_dimension_list`, `flexera_cost_metric_list`, `flexera_billing_center_list`, `flexera_cost_anomaly_list` (POST anomalies/report), `flexera_recommendation_list` and `flexera_recommendation_get`, `flexera_budget_list`, `flexera_budget_get` and `flexera_budget_report_get`. Writes: `flexera_budget_create`, `flexera_budget_update` (the whole stored budget is sent back), `flexera_budget_delete` and `flexera_recommendation_update`, scoped by NIMBUS_MCP_FLEXERA_WRITE_SCOPE (`org:`, `budget:`, `recommendation:`). Who made a budget, a resource's tags and the reason for a status are never returned.",
+  "author": "Nimbus",
+  "entrypoint": "dist/server.js",
+  "runtime": "bun",
+  "permissions": {
+    "network": [
+      "login.flexera.com",
+      "login.flexera.eu",
+      "login.flexera.au",
+      "api.optima.flexeraeng.com",
+      "api.optima-eu.flexeraeng.com",
+      "api.optima-apac.flexeraeng.com",
+      "api.flexera.com",
+      "api.flexera.eu",
+      "api.flexera.au"
+    ],
+    "filesystem": { "read": [], "write": [] }
+  },
+  "hitlRequired": ["write", "delete"],
+  "syncInterval": 21600,
+  "minNimbusVersion": "0.2.0"
+}

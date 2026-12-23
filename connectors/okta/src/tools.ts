@@ -25,7 +25,19 @@ const userArgs = z.object({
     .regex(/^00u[A-Za-z0-9]{17}$/, "an Okta user id: 00u and 17 more letters or digits"),
 });
 
-type UserArgs = z.infer<typeof userArgs>;
+/**
+ * A change also names the login, which is what a person approving it can recognise. It is compared
+ * with the account the id leads to, so the two can never be different people.
+ */
+const changeArgs = userArgs.extend({
+  login: z
+    .string()
+    .min(1)
+    .max(180)
+    .describe("the user's Okta login, exactly as `okta_user_get` gives it"),
+});
+
+type ChangeArgs = z.infer<typeof changeArgs>;
 
 interface ChangeRule {
   /** The only status the change starts from. */
@@ -48,9 +60,12 @@ const RULES: Readonly<Record<LifecycleChange, ChangeRule>> = {
   },
 };
 
-async function change({ userId }: UserArgs, kind: LifecycleChange) {
+async function change({ userId, login }: ChangeArgs, kind: LifecycleChange) {
   const rule = RULES[kind];
   const before = await readUser(userId);
+  if (before.login !== login) {
+    throw new Error("Okta: this id belongs to an account with another login; nothing was changed");
+  }
   if (before.status !== rule.from) {
     throw new Error(
       `Okta: a user can be ${kind}ed only from ${rule.from}, and this one is ${before.status ?? "in an unknown status"}; nothing was changed`,
@@ -64,13 +79,14 @@ async function change({ userId }: UserArgs, kind: LifecycleChange) {
     login: before.login,
     previousStatus: before.status,
     status: after?.status ?? null,
-    confirmed: after?.status === rule.to,
+    // A login renamed in between makes it an account other than the one that was named.
+    confirmed: after?.status === rule.to && after.login === login,
     ...(confirmError === undefined ? {} : { confirmError }),
     note: rule.note,
   });
 }
 
-const userScope = (p: UserArgs) => ({ kind: "user", value: p.userId });
+const userScope = (p: ChangeArgs) => ({ kind: "user", value: p.userId });
 
 export function registerOktaTools(
   server: ConsentServer & { tool: (...args: never) => unknown },
@@ -95,11 +111,11 @@ export function registerOktaTools(
       mutates: "okta.user.suspend",
       // Unsuspending brings the account back, but not the sessions this ends.
       recoverable: false,
-      capturePreState: (p: UserArgs) => readUser(p.userId),
+      capturePreState: (p: ChangeArgs) => readUser(p.userId),
       scopeTargetOf: userScope,
     },
-    `Suspend one Okta user (\`POST /api/v1/users/{id}/lifecycle/suspend\`): they can no longer sign in to Okta or to the apps behind it. Refused unless the user is ACTIVE. Group and app assignments are kept, and \`okta_user_unsuspend\` lifts it. ${RULES.suspend.note} \`confirmed\` is true only when a read after the write shows SUSPENDED.`,
-    userArgs,
+    `Suspend one Okta user (\`POST /api/v1/users/{id}/lifecycle/suspend\`): they can no longer sign in to Okta or to the apps behind it. Refused unless \`login\` is the login of the user \`userId\` names, and the user is ACTIVE. Group and app assignments are kept, and \`okta_user_unsuspend\` lifts it. ${RULES.suspend.note} \`confirmed\` is true only when a read after the write shows the same login and SUSPENDED.`,
+    changeArgs,
     (p) => change(p, "suspend"),
   );
 
@@ -109,11 +125,11 @@ export function registerOktaTools(
       mutates: "okta.user.unsuspend",
       // It gives access back: a sign-in made before a new suspension cannot be undone.
       recoverable: false,
-      capturePreState: (p: UserArgs) => readUser(p.userId),
+      capturePreState: (p: ChangeArgs) => readUser(p.userId),
       scopeTargetOf: userScope,
     },
-    `Lift the suspension of one Okta user (\`POST /api/v1/users/{id}/lifecycle/unsuspend\`). Refused unless the user is SUSPENDED. ${RULES.unsuspend.note} \`confirmed\` is true only when a read after the write shows ACTIVE.`,
-    userArgs,
+    `Lift the suspension of one Okta user (\`POST /api/v1/users/{id}/lifecycle/unsuspend\`). Refused unless \`login\` is the login of the user \`userId\` names, and the user is SUSPENDED. ${RULES.unsuspend.note} \`confirmed\` is true only when a read after the write shows the same login and ACTIVE.`,
+    changeArgs,
     (p) => change(p, "unsuspend"),
   );
 }
