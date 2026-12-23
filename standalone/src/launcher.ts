@@ -168,6 +168,28 @@ export function standaloneEligibility(
   };
 }
 
+/**
+ * The ids this package can start, sorted. A directory counts when it has the entry point the
+ * launcher would import, the same test the consent audit uses, so the list cannot name an id that
+ * `nimbus-connector <id>` then calls unknown.
+ */
+export function listConnectorIds(root: string = connectorsDir()): string[] {
+  return readdirSync(root)
+    .filter((id) => ID_RE.test(id) && existsSync(resolveConnectorEntry(id, root)))
+    .sort((a, b) => a.localeCompare(b));
+}
+
+const USAGE = `usage: nimbus-connector <connector-id>
+
+Starts one connector as an MCP server over stdio.
+
+  --list    print every connector id, one per line
+  --help    print this text
+
+Credentials come from environment variables. Setup for each MCP client:
+https://github.com/nimbus-agent/nimbus-mcp-servers#readme
+`;
+
 /** How a connector entrypoint is loaded. Injectable so tests need not import a real stdio server. */
 export type ConnectorImporter = (entry: string) => Promise<{
   startConnector?: (() => Promise<void>) | undefined;
@@ -189,8 +211,18 @@ export async function runStandalone(
 ): Promise<number> {
   const id = argv[0];
   if (id === undefined) {
-    process.stderr.write("usage: nimbus-connector <connector-id>\n");
+    process.stderr.write(USAGE);
     return 2;
+  }
+  // Matched before `resolveConnectorEntry`: the id pattern allows a leading hyphen, so it would take
+  // each for the id of a connector that does not exist.
+  if (id === "--help" || id === "-h") {
+    process.stdout.write(USAGE);
+    return 0;
+  }
+  if (id === "--list") {
+    process.stdout.write(`${listConnectorIds(root).join("\n")}\n`);
+    return 0;
   }
   let entry: string;
   try {
@@ -200,7 +232,7 @@ export async function runStandalone(
     return 2;
   }
   if (!existsSync(entry)) {
-    process.stderr.write(`unknown connector ${JSON.stringify(id)}\n`);
+    process.stderr.write(`unknown connector ${JSON.stringify(id)}; --list prints every id\n`);
     return 2;
   }
 

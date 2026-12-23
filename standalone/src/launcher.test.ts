@@ -14,14 +14,21 @@ import { fileURLToPath } from "node:url";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-
+import { connectorDirs } from "../../scripts/check-connector-consent.ts";
 import {
   bootOverStubbedStdio,
   connectOverStubbedStdio,
   withEnv,
 } from "../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests } from "../../shared/connector-mode.ts";
-import { resolveConnectorEntry, runStandalone, standaloneEligibility } from "./launcher.ts";
+import {
+  listConnectorIds,
+  resolveConnectorEntry,
+  runStandalone,
+  standaloneEligibility,
+} from "./launcher.ts";
+
+const REPO_ROOT = resolve(fileURLToPath(import.meta.url), "..", "..", "..");
 
 describe("resolveConnectorEntry", () => {
   test("resolves a known connector id to its server entry", () => {
@@ -67,6 +74,51 @@ describe("runStandalone", () => {
     // "not safe standalone yet" and 2 means "no such connector" — a human triaging should not
     // have to read the message.
     expect(standaloneEligibility("definitely-not-a-connector").eligible).toBe(false);
+  });
+});
+
+describe("--list and --help", () => {
+  /** Run the launcher and return its exit code with what it wrote to stdout. */
+  async function stdoutOf(argv: readonly string[]): Promise<{ code: number; out: string }> {
+    const stdout = spyOn(process.stdout, "write").mockImplementation(() => true);
+    try {
+      const code = await runStandalone(argv, () => {
+        throw new Error("a flag must never start a connector");
+      });
+      return { code, out: stdout.mock.calls.map((c) => String(c[0])).join("") };
+    } finally {
+      stdout.mockRestore();
+    }
+  }
+
+  test("--list prints every connector the package ships, and nothing else", async () => {
+    const { code, out } = await stdoutOf(["--list"]);
+    expect(code).toBe(0);
+    // The consent audit's own discovery, whose count connector-gates.test.ts pins.
+    expect(out.trimEnd().split("\n")).toEqual(
+      [...connectorDirs(REPO_ROOT)].sort((a, b) => a.localeCompare(b)),
+    );
+  });
+
+  test("a directory without an entry point is not listed", () => {
+    const root = mkdtempSync(join(tmpdir(), "list-"));
+    try {
+      mkdirSync(join(root, "real", "src"), { recursive: true });
+      writeFileSync(join(root, "real", "src", "server.ts"), "");
+      mkdirSync(join(root, "empty"));
+      expect(listConnectorIds(root)).toEqual(["real"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("--help and -h print the usage and succeed", async () => {
+    for (const flag of ["--help", "-h"]) {
+      const { code, out } = await stdoutOf([flag]);
+      expect(code).toBe(0);
+      expect(out).toContain("usage: nimbus-connector <connector-id>");
+      expect(out).toContain("--list");
+    }
   });
 });
 

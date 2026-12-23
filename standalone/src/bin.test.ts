@@ -67,5 +67,7 @@ test("exits with the launcher's own code when the launch fails, and says why", a
     stderr.mockRestore();
   }
   expect(exit.mock.calls).toEqual([[2]]);
-  expect(written).toEqual([['unknown connector "definitely-not-a-connector"\n']]);
+  expect(written).toEqual([
+    ['unknown connector "definitely-not-a-connector"; --list prints every id\n'],
+  ]);
 });
