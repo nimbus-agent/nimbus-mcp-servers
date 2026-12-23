@@ -17,6 +17,8 @@ const ORG = "https://acme.okta.example";
 const TOKEN = "fake-okta-token-value";
 const USER = "00u118oQYT4TBGuay0g4";
 const USER_URL = `${ORG}/api/v1/users/${USER}`;
+const LOGIN = "sam@example.test";
+const CHANGE = { userId: USER, login: LOGIN };
 const ENV = { OKTA_ORG_URL: ORG, OKTA_API_TOKEN: TOKEN };
 
 let http: FetchStub | undefined;
@@ -110,7 +112,9 @@ describe("okta_user_get", () => {
           `${USER}?a`,
           "",
         ]) {
-          await expect(tools.call(name, { userId })).rejects.toThrow(/an Okta user id/);
+          await expect(tools.call(name, { userId, login: LOGIN })).rejects.toThrow(
+            /an Okta user id/,
+          );
         }
       }
     });
@@ -168,7 +172,7 @@ describe("OKTA_ORG_URL", () => {
       "https://[fd00::1]",
     ]) {
       await withEnv({ ...ENV, OKTA_ORG_URL: url }, async () => {
-        const err = await tools.call("okta_user_suspend", { userId: USER }).then(
+        const err = await tools.call("okta_user_suspend", CHANGE).then(
           () => undefined,
           (e: unknown) => e as Error,
         );
@@ -182,12 +186,12 @@ describe("OKTA_ORG_URL", () => {
   it("names the missing variable", async () => {
     const stub = serve(user("ACTIVE"));
     await withEnv({ ...ENV, OKTA_ORG_URL: undefined }, async () => {
-      await expect(tools.call("okta_user_suspend", { userId: USER })).rejects.toThrow(
+      await expect(tools.call("okta_user_suspend", CHANGE)).rejects.toThrow(
         "OKTA_ORG_URL is not set",
       );
     });
     await withEnv({ ...ENV, OKTA_API_TOKEN: undefined }, async () => {
-      await expect(tools.call("okta_user_suspend", { userId: USER })).rejects.toThrow(
+      await expect(tools.call("okta_user_suspend", CHANGE)).rejects.toThrow(
         "OKTA_API_TOKEN is not set",
       );
     });
@@ -203,7 +207,7 @@ for (const [tool, verb, from, to] of [
     it(`reads the user, POSTs .../${verb} with no body, then reads it back`, async () => {
       const stub = org(from, to);
       await withEnv(ENV, async () => {
-        expect(await tools.callJson(tool, { userId: USER })).toMatchObject({
+        expect(await tools.callJson(tool, CHANGE)).toMatchObject({
           ok: true,
           userId: USER,
           login: "sam@example.test",
@@ -225,12 +229,29 @@ for (const [tool, verb, from, to] of [
       for (const status of [to, "STAGED", "LOCKED_OUT", "PASSWORD_EXPIRED", "DEPROVISIONED"]) {
         const stub = serve(user(status));
         await withEnv(ENV, async () => {
-          await expect(tools.call(tool, { userId: USER })).rejects.toThrow(
+          await expect(tools.call(tool, CHANGE)).rejects.toThrow(
             `only from ${from}, and this one is ${status}; nothing was changed`,
           );
         });
         expect(sent(stub)).toEqual([`GET ${USER_URL}`]);
       }
+    });
+
+    it("refuses a login that is not the account's, exactly, and one that is missing", async () => {
+      await withEnv(ENV, async () => {
+        for (const login of ["dana@example.test", "Sam@example.test", "sam@example.test "]) {
+          const stub = serve(user(from));
+          await expect(tools.call(tool, { userId: USER, login })).rejects.toThrow(
+            "an account with another login; nothing was changed",
+          );
+          expect(sent(stub)).toEqual([`GET ${USER_URL}`]);
+        }
+        serve(user(from, { profile: {} }));
+        await expect(tools.call(tool, CHANGE)).rejects.toThrow("another login");
+        const stub = serve(user(from));
+        await expect(tools.call(tool, { userId: USER })).rejects.toThrow();
+        expect(stub.calls).toEqual([]);
+      });
     });
 
     it("says a 4xx was not applied, and that anything else may have been", async () => {
@@ -248,7 +269,7 @@ for (const [tool, verb, from, to] of [
             : user(from),
         );
         await withEnv(ENV, async () => {
-          await expect(tools.call(tool, { userId: USER })).rejects.toThrow(message);
+          await expect(tools.call(tool, CHANGE)).rejects.toThrow(message);
         });
         expect(stub.calls).toHaveLength(2);
       }
@@ -264,14 +285,14 @@ for (const [tool, verb, from, to] of [
         return posted ? { status: 503, body: "" } : user(from);
       });
       await withEnv(ENV, async () => {
-        expect(await tools.callJson(tool, { userId: USER })).toMatchObject({
+        expect(await tools.callJson(tool, CHANGE)).toMatchObject({
           ok: true,
           status: null,
           confirmed: false,
           confirmError: "Okta 503",
         });
         org(from, from);
-        expect(await tools.callJson(tool, { userId: USER })).toMatchObject({
+        expect(await tools.callJson(tool, CHANGE)).toMatchObject({
           ok: true,
           status: from,
           confirmed: false,
@@ -288,7 +309,7 @@ for (const [tool, verb, from, to] of [
           registerOktaTools,
           { NIMBUS_MCP_OKTA_WRITE_SCOPE: `user:${USER}` },
           tool,
-          { userId: USER },
+          CHANGE,
         );
         expect(run.answer).toMatchObject({ ok: true, confirmed: true });
         const executed = run.audit.find((e) => e.outcome === "executed");

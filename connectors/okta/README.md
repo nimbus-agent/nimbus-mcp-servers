@@ -44,7 +44,9 @@ Tools exposed:
 | `okta_user_unsuspend` (write) | Lift the suspension of one `SUSPENDED` user. |
 
 `userId` is Okta's own id (`00u` and 17 more characters). Okta's API also takes a login, a short name
-or `me` there; this connector refuses them, so a call names exactly one account.
+or `me` there; this connector refuses them, so a call names exactly one account. The two writes also
+take that account's `login`, exactly as `okta_user_get` gives it. An id nobody can read by eye is not
+enough to approve a suspension on, so a login that is not the account's is refused before the write.
 
 ### The writes
 
