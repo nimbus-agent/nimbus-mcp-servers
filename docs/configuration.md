@@ -127,6 +127,19 @@ redirects, only to the same origin or the same host's http -> https upgrade (nev
 A plain-http `GITLAB_API_BASE_URL` is accepted for a self-hosted server; the token is then sent in
 clear.
 
+## Writes on one target run one after another
+
+Standalone, approved writes that name the same scope target run in turn, in the order they were
+approved, so that the state the audit log records before a write is the state the write met. What
+that means:
+
+- A write that hangs holds up the later ones on its target. When the target is as wide as a
+  repository or a mailbox, that is every write there.
+- A write that waits is approved and counted against the write budget already. It still runs when its
+  turn comes, even if the client has given up on the call: check before asking for it again.
+- Nothing else is held back: a change made by another process or another client, or by a write that
+  names the same object through a different scope target, can still land in between.
+
 ## Three behaviours that look like bugs and are not
 
 **No write tools appear.** Your client does not advertise the MCP `elicitation` capability, so there

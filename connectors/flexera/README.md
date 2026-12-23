@@ -102,9 +102,7 @@ read it back before retrying.
 
 In standalone mode the budget is recorded before an update or a delete. When that read fails, the
 record says so and the write is still attempted, as for every connector; both writes read the budget
-again themselves, and stop when they cannot. The record is made before the write waits its turn: when
-two approved writes on one budget overlap, the later one's record can show the budget as it was before
-the earlier one.
+again themselves, and stop when they cannot.
 
 ### Not covered
 

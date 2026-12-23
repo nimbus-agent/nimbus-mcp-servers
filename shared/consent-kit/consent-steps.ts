@@ -16,6 +16,7 @@ import { clientCanPrompt, consentQuestion, isConsent } from "./question.ts";
 import { type ConsentContext, refused } from "./record.ts";
 import { runApprovedWrite } from "./run-write.ts";
 import type { SessionBudget } from "./session-budget.ts";
+import type { Target, TargetTurns } from "./target-turns.ts";
 import type { WriteToolConfig } from "./write-config.ts";
 
 /** One write tool in standalone mode: its declaration and its registrar's shared state. */
@@ -27,23 +28,27 @@ export type StandaloneWrite<T> = {
   readonly context: ConsentContext;
   readonly budget: SessionBudget;
   readonly prompts: OpenPrompts;
+  readonly inTurn: TargetTurns;
 };
 
 /** The two calls of a write: `ask` for consent, and `perform` with the answer. */
 export function createConsentSteps<T>(write: StandaloneWrite<T>) {
-  const { name, toolCfg, handler, scopeEnv, context, budget, prompts } = write;
+  const { name, toolCfg, handler, scopeEnv, context, budget, prompts, inTurn } = write;
   const { scope, record } = context;
 
-  /** The scope and `refuseBefore` checks: the refusals no consent can lift. */
-  async function refusalBeforeConsent(
+  /**
+   * The scope and `refuseBefore` checks: a refusal no consent can lift, or else the targets that
+   * were found in scope.
+   */
+  async function checkBeforeConsent(
     args: T,
     target: { kind: string; value: string },
-  ): Promise<McpListResult | undefined> {
+  ): Promise<{ refusal: McpListResult } | { targets: readonly Target[] }> {
     // A refusal no consent can lift comes before everything that could involve a human.
     const early = toolCfg.refuseBefore?.(args);
     if (early !== undefined) {
       await record(name, "refused", { reason: early, target });
-      return refused(early);
+      return { refusal: refused(early) };
     }
     // SCOPE before prompting. Asking a human to approve something the operator already forbade
     // cannot change the outcome, and training people to click through prompts that do not
@@ -51,14 +56,18 @@ export function createConsentSteps<T>(write: StandaloneWrite<T>) {
     const checked = toolCfg.scopeTargetsOf?.(args) ?? [target];
     if (checked.length === 0) {
       await record(name, "refused", { reason: "out of scope", target });
-      return refused(`out of scope: ${name} names no target to check against ${scopeEnv}`);
+      return {
+        refusal: refused(`out of scope: ${name} names no target to check against ${scopeEnv}`),
+      };
     }
     const outside = checked.find((t) => !scopeAllows(scope, t.kind, t.value));
     if (outside !== undefined) {
       await record(name, "refused", { reason: "out of scope", target: outside });
-      return refused(`out of scope: ${outside.kind}:${outside.value} is not in ${scopeEnv}`);
+      return {
+        refusal: refused(`out of scope: ${outside.kind}:${outside.value} is not in ${scopeEnv}`),
+      };
     }
-    return undefined;
+    return { targets: checked };
   }
 
   /** FIRST CALL: nothing has been asked yet. Ends by asking, or by a recorded refusal. */
@@ -68,8 +77,8 @@ export function createConsentSteps<T>(write: StandaloneWrite<T>) {
     ctx: McpToolContext,
   ): Promise<McpListResult | McpInputRequired> {
     const target = toolCfg.scopeTargetOf(args);
-    const early = await refusalBeforeConsent(args, target);
-    if (early !== undefined) return early;
+    const early = await checkBeforeConsent(args, target);
+    if ("refusal" in early) return early.refusal;
 
     // A client that cannot show a prompt is not listed this tool, but it can still name it.
     if (!clientCanPrompt(ctx.clientCapabilities)) {
@@ -116,8 +125,8 @@ export function createConsentSteps<T>(write: StandaloneWrite<T>) {
 
     // The arguments are the ones that were asked about (the state's digest says so), but a
     // refusal can have become true while the prompt was open.
-    const late = await refusalBeforeConsent(args, target);
-    if (late !== undefined) return late;
+    const late = await checkBeforeConsent(args, target);
+    if ("refusal" in late) return late.refusal;
 
     // SPEND — the budget checked AGAIN, and decremented in the same synchronous step: every
     // call in flight passed the first check before any of them got this far, so that check alone
@@ -127,10 +136,15 @@ export function createConsentSteps<T>(write: StandaloneWrite<T>) {
       return budget.exhausted(name, target, "budget exhausted after approval");
     }
 
-    return runApprovedWrite(
-      { name, capturePreState: toolCfg.capturePreState, handler, record },
-      args,
-      target,
+    // ONE AT A TIME per target, a write that records no pre-state too: run between another's
+    // capture and its mutation, it would make that record untrue. The turn starts here and not
+    // earlier, so nothing waits on a person, and a refusal never waits.
+    return inTurn(late.targets, () =>
+      runApprovedWrite(
+        { name, capturePreState: toolCfg.capturePreState, handler, record },
+        args,
+        target,
+      ),
     );
   }
 

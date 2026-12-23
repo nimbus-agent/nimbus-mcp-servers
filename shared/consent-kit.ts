@@ -23,6 +23,7 @@ import {
   registerOnGateway,
 } from "./consent-kit/server.ts";
 import { createSessionBudget } from "./consent-kit/session-budget.ts";
+import { createTargetTurns } from "./consent-kit/target-turns.ts";
 import type { WriteToolConfig, WriteToolRegistrar } from "./consent-kit/write-config.ts";
 
 export { CONSENT_TTL_MS, MAX_PENDING_CONSENTS } from "./consent-kit/open-prompts.ts";
@@ -66,6 +67,7 @@ export function createWriteToolRegistrar(
   const context = createConsentContext(server, cfg);
   const budget = createSessionBudget(context.record);
   const prompts = createOpenPrompts(context.record);
+  const inTurn = createTargetTurns();
 
   if (mode === "standalone") {
     if (!isLayerServer(server)) throw notBuiltByFactory(cfg.connector);
@@ -116,6 +118,7 @@ export function createWriteToolRegistrar(
       context,
       budget,
       prompts,
+      inTurn,
     });
 
     const handle = server.registerTool(
