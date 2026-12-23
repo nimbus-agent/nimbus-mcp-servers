@@ -1,6 +1,6 @@
 /** Turn-taking of approved writes: one at a time on each target they name. */
 
-import { createTurns } from "../in-turn.ts";
+import { createTurnsOnAll } from "../in-turn.ts";
 
 export interface Target {
   readonly kind: string;
@@ -15,14 +15,11 @@ export type TargetTurns = <T>(targets: readonly Target[], run: () => Promise<T>)
  * is only true while no other tool changes the same target.
  */
 export function createTargetTurns(): TargetTurns {
-  const inTurn = createTurns();
-  return (targets, run) => {
-    // Lower case, since many services ignore it in a name: at worst a write waits that need not.
-    // Each target once, or a write would wait for itself; and in one order for every write, or two
-    // that share targets could each hold what the other waits for.
-    const keys = [
-      ...new Set(targets.map((t) => JSON.stringify([t.kind, t.value]).toLowerCase())),
-    ].sort((a, b) => (a < b ? -1 : 1));
-    return keys.reduceRight<typeof run>((inner, key) => () => inTurn(key, inner), run)();
-  };
+  const inTurn = createTurnsOnAll();
+  // Lower case, since many services ignore it in a name: at worst a write waits that need not.
+  return (targets, run) =>
+    inTurn(
+      targets.map((t) => JSON.stringify([t.kind, t.value]).toLowerCase()),
+      run,
+    );
 }

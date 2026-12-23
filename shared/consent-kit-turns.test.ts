@@ -316,6 +316,28 @@ describe("a write on several targets", () => {
     expect(ran).toEqual(["one", "two"]);
   });
 
+  test("keeps its place on every target while it waits for one", async () => {
+    const hold = gate();
+    const ran: string[] = [];
+    const tools = toolsDoing({
+      touch: async (id) => {
+        ran.push(id);
+        if (id === "holds a") await hold.wait();
+        return ok();
+      },
+    });
+    const calls = [tools.call("test_send", { id: "holds a", to: ["a"] })];
+    await approved(1);
+    calls.push(tools.call("test_send", { id: "waits for a", to: ["a", "b"] }));
+    await approved(2);
+    calls.push(tools.call("test_send", { id: "only b", to: ["b"] }));
+    await approved(3);
+    expect(ran).toEqual(["holds a"]);
+    hold.open();
+    await Promise.all(calls);
+    expect(ran).toEqual(["holds a", "waits for a", "only b"]);
+  });
+
   test("given one target twice does not wait for itself", async () => {
     const tools = toolsDoing({});
     expect(await tools.call("test_send", { id: "one", to: ["a", "A", "a"] })).toEqual(ok());
