@@ -138,8 +138,9 @@ after 15 seconds too.
 **A sign-in page is not an answer.** When a service answers a read with an HTML page and status
 200 (an expired SSO session, a proxy, a captive portal), the connectors built on the shared JSON
 client, and `grafana`, say so: `<service> answered with an HTML page where JSON was expected`.
-Nothing of the page is repeated. `github`, `jenkins` and the other connectors with a client of
-their own do not check this yet.
+Nothing of the page is repeated. `github` and `jenkins` reads say the same, and
+`jenkins_build_log_tail` refuses an answer typed as HTML instead of returning it as the log. The
+other connectors with a client of their own do not check this yet.
 
 ## Writes on one target run one after another
 

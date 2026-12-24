@@ -13,12 +13,29 @@ export function looksLikeHtmlPage(text: string): boolean {
   return HTML_PAGE_START.test(text);
 }
 
-/** What to say when `label` answered a read with an HTML page. Nothing of the page is repeated. */
-export function htmlInsteadOfJson(label: string): string {
+/**
+ * What to say when `label` answered a read with an HTML page where `expected` (JSON, unless the
+ * read is for something else) should have been. Nothing of the page is repeated.
+ */
+export function htmlInsteadOfJson(label: string, expected = "JSON"): string {
   return (
-    `${label} answered with an HTML page where JSON was expected. That is usually a sign-in or ` +
+    `${label} answered with an HTML page where ${expected} was expected. That is usually a sign-in or ` +
     "proxy page: check the address, and that the credential is still valid."
   );
+}
+
+/**
+ * Refuse a read that was answered 2xx with an HTML page. For the clients that keep a body that is
+ * not JSON as `json: null` and leave its meaning to the tool: without this an HTML page came back
+ * from the tool as `null`, a success. Any other body is left to the tool, as before.
+ */
+export function refuseHtmlPageRead(
+  label: string,
+  result: { readonly ok: boolean; readonly json: unknown; readonly text: string },
+): void {
+  if (result.ok && result.json === null && looksLikeHtmlPage(result.text)) {
+    throw new Error(htmlInsteadOfJson(label));
+  }
 }
 
 /**
