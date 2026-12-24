@@ -29,7 +29,7 @@ The gateway passes the configured paths to the connector as an environment varia
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `OBSIDIAN_VAULT_PATHS_JSON` | yes | A JSON array of strings, the directories to search for vaults. The connector fails to start when it is unset, not valid JSON, or not an array of strings. |
+| `OBSIDIAN_VAULT_PATHS_JSON` | yes | A JSON array of strings, the directories to search for vaults. The connector fails to start when it is unset, not valid JSON, or not an array of strings. When no vault is found under any entry, `obsidian_list` and `obsidian_search` fail and say why for each entry by its position (not a folder that exists, a file, or a folder holding no vault), never by its path; an empty array is refused the same way. |
 
 Each listed directory is walked recursively for folders that contain `.obsidian`; every such folder
 is a vault. The walk skips symlinks and junctions, and the folders `node_modules`, `.git`, `dist`,

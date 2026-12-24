@@ -11,10 +11,16 @@ import {
 } from "./notes.ts";
 import type { ObsidianRegistrars } from "./registrars.ts";
 import { syncToolHandler } from "./vault-paths.ts";
-import { configuredVaultIds, requireVault, VAULT_NOT_FOUND, type VaultEntry } from "./vaults.ts";
+import {
+  configuredVaultIds,
+  requireSomeVault,
+  requireVault,
+  VAULT_NOT_FOUND,
+  type VaultEntry,
+} from "./vaults.ts";
 
 export function registerNoteTools(kit: ObsidianRegistrars): void {
-  const { VAULTS, reg } = kit;
+  const { VAULTS, DISCOVERY, reg } = kit;
 
   const obsidianListSchema = z.object({
     vault: z.string().min(1).optional(),
@@ -27,6 +33,7 @@ export function registerNoteTools(kit: ObsidianRegistrars): void {
     "List Obsidian notes (optionally filtered by vault id, vault path, or frontmatter tag).",
     obsidianListSchema,
     syncToolHandler((parsed) => {
+      requireSomeVault(DISCOVERY);
       const limit = parsed.limit ?? 200;
       const filterVault =
         parsed.vault === undefined
@@ -113,6 +120,7 @@ export function registerNoteTools(kit: ObsidianRegistrars): void {
     "Substring-match against note title and body across all configured vaults.",
     obsidianSearchSchema,
     syncToolHandler((parsed) => {
+      requireSomeVault(DISCOVERY);
       const limit = parsed.limit ?? 50;
       const needle = parsed.query.toLowerCase();
       const targets =

@@ -494,8 +494,47 @@ describe("vault discovery does not follow links under a configured root", () => 
 });
 
 describe("obsidian vault discovery of a root that is not there", () => {
-  it("finds no vault and no note under a configured path that does not exist", async () => {
-    const configured = configureVaults(join(tmpdir(), "obsidian-never-created", "vault"));
-    expect((await configured.callJson("obsidian_list", {})) as unknown[]).toEqual([]);
+  const NO_VAULT = "No Obsidian vault was found from OBSIDIAN_VAULT_PATHS_JSON: ";
+
+  it("says a configured path does not exist, instead of listing nothing", async () => {
+    const missing = join(tmpdir(), "obsidian-never-created", "vault");
+    const configured = configureVaults(missing);
+    for (const [name, args] of [
+      ["obsidian_list", {}],
+      ["obsidian_search", { query: "a" }],
+    ] as const) {
+      const failure = await configured.call(name, args).then(
+        () => undefined,
+        (err: unknown) => err,
+      );
+      const message = (failure as Error).message;
+      expect(message).toBe(`${NO_VAULT}entry 1 is not a folder that exists`);
+      // By position only: a vault root is never repeated to a caller.
+      expect(message).not.toContain("obsidian-never-created");
+    }
+  });
+
+  it("says which entry is a file and which holds no vault, each by its position", async () => {
+    const plain = mkdtempSync(join(tmpdir(), "obsidian-plain-"));
+    tempDirs.push(plain);
+    writeFileSync(join(plain, "note.md"), "# Not in a vault\n", "utf8");
+    const file = join(plain, "note.md");
+    await expect(configureVaults(file, plain).call("obsidian_list", {})).rejects.toThrow(
+      `${NO_VAULT}entry 1 is a file, not a folder; ` +
+        "entry 2 holds no vault (no folder under it has a .obsidian folder)",
+    );
+  });
+
+  it("says an empty list of folders is empty", async () => {
+    await expect(configureVaults().call("obsidian_list", {})).rejects.toThrow(
+      `${NO_VAULT}the list is empty`,
+    );
+  });
+
+  it("still lists the vaults it found when another entry gives none", async () => {
+    const real = vault({ "a.md": "# A\n" });
+    const configured = configureVaults(join(tmpdir(), "obsidian-never-created"), real);
+    const out = (await configured.callJson("obsidian_list", {})) as { path: string }[];
+    expect(out.map((n) => n.path)).toEqual(["a.md"]);
   });
 });
