@@ -73,6 +73,11 @@ describe("obsidian_list", () => {
     const tagged = (await tools.callJson("obsidian_list", { tag: "alpha" })) as { path: string }[];
     expect(tagged.map((n) => n.path)).toEqual(["alpha.md"]);
 
+    // The tag as a person types it in a note: frontmatter lists it without the #.
+    const hashed = (await tools.callJson("obsidian_list", { tag: "#alpha" })) as { path: string }[];
+    expect(hashed.map((n) => n.path)).toEqual(["alpha.md"]);
+    await expect(tools.call("obsidian_list", { tag: "#" })).rejects.toThrow("tag names no tag");
+
     const none = (await tools.callJson("obsidian_list", { tag: "absent" })) as unknown[];
     expect(none).toEqual([]);
   });

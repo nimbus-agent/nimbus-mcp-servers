@@ -91,6 +91,18 @@ describe("localdb tools", () => {
     });
   });
 
+  it("get reads only a .sql file: another file in the folder is refused, not returned as SQL", async () => {
+    await writeFile(join(dir, "notes.txt"), "a note, not a query", "utf8");
+    await writeFile(join(dir, "UPPER.SQL"), "SELECT 2;", "utf8");
+    await expect(tools.call("localdb_get", { relativePath: "notes.txt" })).rejects.toThrow(
+      "Not a saved query (.sql): notes.txt",
+    );
+    const upper = (await tools.callJson("localdb_get", { relativePath: "UPPER.SQL" })) as {
+      item: Envelope | null;
+    };
+    expect(upper.item?.["sql"]).toBe("SELECT 2;");
+  });
+
   it("get refuses a path that escapes the scripts dir", async () => {
     await expect(
       tools.call("localdb_get", { relativePath: join("..", "elsewhere.sql") }),

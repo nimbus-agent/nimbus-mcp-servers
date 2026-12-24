@@ -11,7 +11,7 @@
  */
 
 import { createConnectorServer } from "../../../shared/connector-server.ts";
-import { requireProcessEnv } from "../../../shared/mcp-tool-kit.ts";
+import { requireAllProcessEnv } from "../../../shared/require-env.ts";
 import {
   createAppleCalDavClient,
   createAppleDraftAppender,
@@ -21,8 +21,11 @@ import {
 } from "./adapters.ts";
 import { registerAppleTools } from "./tools.ts";
 
-const email = requireProcessEnv("APPLE_ICLOUD_EMAIL");
-const appPw = requireProcessEnv("APPLE_ICLOUD_APP_PASSWORD");
+// Read together, so one failed start names both when both are missing.
+const { APPLE_ICLOUD_EMAIL: email, APPLE_ICLOUD_APP_PASSWORD: appPw } = requireAllProcessEnv([
+  "APPLE_ICLOUD_EMAIL",
+  "APPLE_ICLOUD_APP_PASSWORD",
+]);
 
 const calendar = createAppleCalDavClient(email, appPw);
 // CalDAV principal + calendar-home discovery, so subsequent requests are

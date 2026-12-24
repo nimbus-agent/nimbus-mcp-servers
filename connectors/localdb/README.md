@@ -48,8 +48,8 @@ Outside the gateway there is no Vault: set these in the environment your MCP cli
 
 - `localdb_list` — list saved SQL queries (relative path, title, size, line count, SQL text). A
   file over 2 MiB is not read; it is named under `skipped`, here and in `localdb_search`.
-- `localdb_get` — fetch one saved query by its relative path. `item: null` when no query is at the
-  path; a file over 2 MiB is an error that says so.
+- `localdb_get` — fetch one saved query by its relative path. Only a `.sql` file is read. `item: null`
+  when no query is at the path; a file over 2 MiB is an error that says so.
 - `localdb_search` — substring search over query title / path / SQL text.
 
 ## See also

@@ -29,7 +29,8 @@ const login = createAccessTokenCache({
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ username, password, provider: "db", refresh: true }),
       },
-      SELF_HOSTED,
+      // A sign-in changes nothing in Superset, so its refusal is worded as a read's.
+      { ...SELF_HOSTED, read: true },
     );
     return { ok: res.ok, status: res.status, text: await res.text() };
   },

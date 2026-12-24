@@ -30,6 +30,8 @@ export function registerNoteTools(kit: ObsidianRegistrars): void {
 
   reg(
     "obsidian_list",
+    // The text a tool lists is part of what an approval of it would cover, so a shipped tool keeps
+    // its description. What changed since is in the README: `tag` with or without its leading `#`.
     "List Obsidian notes (optionally filtered by vault id, vault path, or frontmatter tag).",
     obsidianListSchema,
     syncToolHandler((parsed) => {
@@ -40,6 +42,11 @@ export function registerNoteTools(kit: ObsidianRegistrars): void {
           ? undefined
           : requireVault(VAULTS, parsed.vault, "Unknown vault");
       const targetVaults = filterVault === undefined ? VAULTS : [filterVault];
+      // Frontmatter lists a tag without the `#` a person types in a note body.
+      const tag = parsed.tag?.replace(/^#+/, "");
+      if (tag === "") {
+        throw new Error("tag names no tag: give the tag's name after the #");
+      }
       const out: Array<{
         id: string;
         vault_id: string;
@@ -51,9 +58,9 @@ export function registerNoteTools(kit: ObsidianRegistrars): void {
         for (const rel of listNotesInVault(v.root)) {
           if (out.length >= limit) break;
           const { title, raw } = readNote(v.root, rel);
-          if (parsed.tag !== undefined) {
+          if (tag !== undefined) {
             const fm = FRONTMATTER_RE.exec(raw);
-            if (!fm?.[1]?.includes(parsed.tag)) continue;
+            if (!fm?.[1]?.includes(tag)) continue;
           }
           out.push({
             id: noteIdFor(v.id, rel),
@@ -76,7 +83,9 @@ export function registerNoteTools(kit: ObsidianRegistrars): void {
 
   reg(
     "obsidian_get",
-    "Read a single Obsidian note by id, or by (vault, path) pair. Reads `.md` files, which covers every note `obsidian_list` returns, and no other file in the vault: nothing under `.obsidian`.",
+    // As shipped (see obsidian_list above). Which files it reads is in the README and in the
+    // refusal a caller gets for any other file.
+    "Read a single Obsidian note by id, or by (vault, path) pair.",
     obsidianGetSchema,
     syncToolHandler((parsed) => {
       let v: VaultEntry | undefined;

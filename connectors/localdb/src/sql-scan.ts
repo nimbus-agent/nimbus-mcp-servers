@@ -54,12 +54,14 @@ export function assertWithinScriptsDir(candidate: string, root: string): void {
   assertWithinDir(candidate, root, "the configured local DB scripts dir");
 }
 
+const SQL_EXTENSION = ".sql";
+
 function collectSqlFiles(root: string): Promise<string[]> {
   return walkFiles(root, {
     maxFiles: MAX_FILES,
     maxDepth: MAX_WALK_DEPTH,
     rootSetBy: "LOCALDB_SCRIPTS_DIR",
-    select: byExtension(".sql"),
+    select: byExtension(SQL_EXTENSION),
   });
 }
 
@@ -140,13 +142,17 @@ export async function scanSavedQueriesWithSkips(): Promise<{
 }
 
 /**
- * Read one saved query by its relative path (path-guarded). `null` when no query is at the path; a
- * file over the size bound throws, saying so, so the two do not look alike.
+ * Read one saved query by its relative path (path-guarded). Only a `.sql` file is a saved query:
+ * the list shows no other kind, so the get reads no other kind either. `null` when no query is at
+ * the path; a file over the size bound throws, saying so, so the two do not look alike.
  */
 export async function getSavedQuery(relativePath: string): Promise<SavedQuery | null> {
   const root = scriptsDir();
   const candidate = resolve(root, relativePath);
   assertWithinScriptsDir(candidate, root);
+  if (!candidate.toLowerCase().endsWith(SQL_EXTENSION)) {
+    throw new Error(`Not a saved query (.sql): ${relativePath}`);
+  }
   const query = await readSavedQuery(candidate, root);
   if (query === null && (await isOverReadLimit(candidate))) {
     throw new Error(`${relative(root, candidate)} could not be read: ${OVER_READ_LIMIT}`);
