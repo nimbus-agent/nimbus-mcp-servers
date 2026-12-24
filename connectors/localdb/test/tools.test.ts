@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CapturedTools, captureTools } from "../../../scripts/connector-tool-harness.ts";
-import { scanSavedQueries } from "../src/sql-scan.ts";
+import { getSavedQuery, scanSavedQueries } from "../src/sql-scan.ts";
 import { LOCALDB_TOOL_NAMES, registerLocaldbTools } from "../src/tools.ts";
 
 const ACTIVE_USERS = "-- active users\nSELECT id, email\nFROM users\nWHERE active;\n";
@@ -142,5 +142,55 @@ describe("scanSavedQueries — size bound", () => {
       "active_users.sql",
       join("finance", "Revenue.SQL"),
     ]);
+  });
+
+  const OVER = "it is over 2 MiB, and a saved query larger than that is not read";
+
+  async function writeHuge(...segments: string[]): Promise<void> {
+    await writeFile(join(dir, ...segments), `SELECT 1;${" ".repeat(2 * 1024 * 1024)}`, "utf8");
+  }
+
+  it("list and search name the file they left out for its size", async () => {
+    await writeHuge("finance", "huge.sql");
+    const skipped = [{ relativePath: join("finance", "huge.sql"), reason: OVER }];
+    const listed = (await tools.callJson("localdb_list")) as {
+      items: Envelope[];
+      skipped?: unknown;
+    };
+    expect(listed.items.map((q) => q["relativePath"]).sort()).toEqual([
+      "active_users.sql",
+      join("finance", "Revenue.SQL"),
+    ]);
+    expect(listed.skipped).toEqual(skipped);
+    const found = (await tools.callJson("localdb_search", { query: "select" })) as {
+      skipped?: unknown;
+    };
+    expect(found.skipped).toEqual(skipped);
+  });
+
+  it("a folder with nothing left out has no `skipped` field, and a blank file is not reported", async () => {
+    await writeFile(join(dir, "blank.sql"), "  \n", "utf8");
+    const listed = (await tools.callJson("localdb_list")) as Record<string, unknown>;
+    expect(Object.keys(listed)).toEqual(["items"]);
+    const found = (await tools.callJson("localdb_search", { query: "select" })) as Record<
+      string,
+      unknown
+    >;
+    expect(Object.keys(found)).toEqual(["matches"]);
+  });
+
+  it("get says a file is over the size bound, instead of item: null", async () => {
+    await writeHuge("huge.sql");
+    await expect(tools.call("localdb_get", { relativePath: "huge.sql" })).rejects.toThrow(
+      `huge.sql could not be read: ${OVER}`,
+    );
+  });
+
+  it("get still answers item: null for a path with nothing at it, and for a blank file", async () => {
+    await writeFile(join(dir, "blank.sql"), "", "utf8");
+    expect(await getSavedQuery("nope.sql")).toBeNull();
+    expect(await tools.callJson("localdb_get", { relativePath: "blank.sql" })).toEqual({
+      item: null,
+    });
   });
 });

@@ -263,7 +263,12 @@ describe("an append fails closed", () => {
     const p = await tempLog();
     await mkdir(p);
     await expect(verifyAuditChain(p)).rejects.toThrow();
-    await expect(appendAuditEntry(p, entry("x", "executed"))).rejects.toThrow();
+    // In words, the same on every platform: left to the open or the read it is `EISDIR`,
+    // which names neither the setting nor what it should hold.
+    await expect(appendAuditEntry(p, entry("x", "executed"))).rejects.toThrow(
+      `audit log ${p}: this is a folder, and the log must be a file ` +
+        "(NIMBUS_MCP_AUDIT_LOG names it), so the entry was not written",
+    );
     expect(await leftovers(p)).toEqual([]);
   });
 

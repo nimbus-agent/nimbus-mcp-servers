@@ -45,7 +45,7 @@ export function registerDataprofileTools(reg: ZodToolRegistrar): void {
 
   reg(
     "dataprofile_get",
-    "Profile one local data file by its relative path (within the configured dir). Returns the SCHEMA only (columns + types + row-count estimate + size). NEVER returns cell values or row data.",
+    "Profile one local data file by its relative path (within the configured dir). Returns the SCHEMA only (columns + types + row-count estimate + size), or `item: null` when no data file is at the path; a file that is there but cannot be read as its format (broken JSON, a .json over 64 MiB, an unreadable Parquet footer) is an error that says which. NEVER returns cell values or row data.",
     z.object({ relativePath: z.string().min(1).max(1024) }),
     async (p) => {
       const m = await getDataModel(p.relativePath);

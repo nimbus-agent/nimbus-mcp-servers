@@ -43,7 +43,9 @@ read allow-list at spawn time; the connector has no network access.
 ## Tools
 
 - `dataprofile_list` — list profiled data files (path, format, columns + types, column count, row estimate, size).
-- `dataprofile_get` — profile one data file by its relative path.
+- `dataprofile_get` — profile one data file by its relative path. `item: null` when no data file is
+  at the path; a file that is there but cannot be read as its format (broken JSON, a `.json` over
+  64 MiB, an unreadable Parquet footer) is an error that says which.
 - `dataprofile_search` — substring search over relative path / format / column names.
 
 ## See also

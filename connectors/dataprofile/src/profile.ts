@@ -62,6 +62,12 @@ export function assertWithinDataDir(candidate: string, root: string): void {
   assertWithinDir(candidate, root, "the configured data-profile dir");
 }
 
+/**
+ * A file that is there but cannot be read as its format. Only `getDataModel` lets it out, with the
+ * reason in its message; a listing leaves such a file out, as it always has.
+ */
+class NotProfilable extends Error {}
+
 function extOf(name: string): string {
   const i = name.lastIndexOf(".");
   return i < 0 ? "" : name.slice(i).toLowerCase();
@@ -131,6 +137,10 @@ async function sizeViaHandle(path: string): Promise<number | null> {
   }
   try {
     const st = await fh.stat();
+    // POSIX opens a folder; it is no more a data file than a path with nothing at it.
+    if (!st.isFile()) {
+      return null;
+    }
     return Number.isFinite(st.size) ? st.size : 0;
   } finally {
     await fh.close();
@@ -149,14 +159,15 @@ async function profileParquet(
   readParquet: ParquetMetadataReader,
 ): Promise<ProfileFields | null> {
   const meta = await readParquet(path);
-  if (meta === null) {
-    return null;
-  }
-  const { columns, rowCountEstimate } = parquetColumnsFromMetadata(meta);
+  // The size probe is what tells a file that is not there from one whose footer cannot be read.
   const size = await sizeViaHandle(path);
   if (size === null) {
     return null;
   }
+  if (meta === null) {
+    throw new NotProfilable("its Parquet footer could not be read");
+  }
+  const { columns, rowCountEstimate } = parquetColumnsFromMetadata(meta);
   return { columns, rowCountEstimate, sizeBytes: size };
 }
 
@@ -170,9 +181,17 @@ async function profileTextFile(
   }
   if (format === "json") {
     if (slurp.truncated) {
-      return null;
+      throw new NotProfilable(
+        "it is over 64 MiB, and a .json file is profiled only when it can be read whole",
+      );
     }
-    const { columns, rowCountEstimate } = parseJsonColumns(JSON.parse(slurp.text) as unknown);
+    let doc: unknown;
+    try {
+      doc = JSON.parse(slurp.text) as unknown;
+    } catch {
+      throw new NotProfilable("it is not valid JSON");
+    }
+    const { columns, rowCountEstimate } = parseJsonColumns(doc);
     return { columns, rowCountEstimate, sizeBytes: slurp.sizeBytes };
   }
   const { firstLine, rowCountEstimate: rows } = firstLineAndRows(slurp.text, slurp.truncated);
@@ -181,7 +200,22 @@ async function profileTextFile(
   return { columns, rowCountEstimate, sizeBytes: slurp.sizeBytes };
 }
 
+/** One file's profile for a listing: `null` for a file that is gone or cannot be profiled. */
 async function profileFile(
+  path: string,
+  root: string,
+  format: DataFileFormat,
+  readParquet: ParquetMetadataReader,
+): Promise<DataModel | null> {
+  try {
+    return await profileFileOrWhyNot(path, root, format, readParquet);
+  } catch {
+    return null;
+  }
+}
+
+/** As `profileFile`, but a file that is there and cannot be read as its format throws `NotProfilable`. */
+async function profileFileOrWhyNot(
   path: string,
   root: string,
   format: DataFileFormat,
@@ -194,7 +228,10 @@ async function profileFile(
       format === "parquet"
         ? await profileParquet(path, readParquet)
         : await profileTextFile(path, format);
-  } catch {
+  } catch (err) {
+    if (err instanceof NotProfilable) {
+      throw err;
+    }
     return null;
   }
   if (fields === null) {
@@ -239,7 +276,11 @@ export async function listDataModels(
   return out;
 }
 
-/** Profile one data file by its relative path (path-guarded). */
+/**
+ * Profile one data file by its relative path (path-guarded). `null` when no data file is at the
+ * path; a file that is there but cannot be read as its format throws, saying why, so the two do not
+ * look alike.
+ */
 export async function getDataModel(
   relativePath: string,
   readParquet: ParquetMetadataReader = readParquetMetadata,
@@ -251,7 +292,14 @@ export async function getDataModel(
   if (format === undefined) {
     return null;
   }
-  return profileFile(candidate, root, format, readParquet);
+  try {
+    return await profileFileOrWhyNot(candidate, root, format, readParquet);
+  } catch (err) {
+    if (err instanceof NotProfilable) {
+      throw new Error(`${relative(root, candidate)} could not be profiled: ${err.message}`);
+    }
+    throw err;
+  }
 }
 
 /** Substring search over data-model relative path / format / column names. */

@@ -38,8 +38,10 @@ filesystem read allow-list at spawn time; the connector has no network access.
 
 ## Tools
 
-- `localdb_list` — list saved SQL queries (relative path, title, size, line count, SQL text).
-- `localdb_get` — fetch one saved query by its relative path.
+- `localdb_list` — list saved SQL queries (relative path, title, size, line count, SQL text). A
+  file over 2 MiB is not read; it is named under `skipped`, here and in `localdb_search`.
+- `localdb_get` — fetch one saved query by its relative path. `item: null` when no query is at the
+  path; a file over 2 MiB is an error that says so.
 - `localdb_search` — substring search over query title / path / SQL text.
 
 ## See also

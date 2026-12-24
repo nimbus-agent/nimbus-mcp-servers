@@ -110,6 +110,13 @@ describe("dataprofile tools", () => {
     });
   });
 
+  it("get says why a file that is there cannot be profiled, instead of item: null", async () => {
+    await writeFile(join(dir, "broken.json"), "{ not json", "utf8");
+    await expect(tools.call("dataprofile_get", { relativePath: "broken.json" })).rejects.toThrow(
+      "broken.json could not be profiled: it is not valid JSON",
+    );
+  });
+
   it("get refuses a path that escapes the configured dir", async () => {
     await expect(
       tools.call("dataprofile_get", { relativePath: join("..", "outside.csv") }),

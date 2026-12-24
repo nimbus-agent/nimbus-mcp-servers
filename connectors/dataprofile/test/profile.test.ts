@@ -151,8 +151,10 @@ describe("listDataModels / getDataModel (real fs, no parquet)", () => {
     const one = await getDataModel("orders.parquet", fakeReader);
     expect(one?.format).toBe("parquet");
 
-    // A reader returning null → the parquet file is skipped.
-    const none = await getDataModel("orders.parquet", async () => null);
-    expect(none).toBeNull();
+    // A reader returning null for a file that is there → asked for by name, it is an error
+    // that says why, not the `null` of a path with nothing at it.
+    await expect(getDataModel("orders.parquet", async () => null)).rejects.toThrow(
+      "orders.parquet could not be profiled: its Parquet footer could not be read",
+    );
   });
 });

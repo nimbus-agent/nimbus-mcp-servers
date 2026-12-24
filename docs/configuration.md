@@ -140,6 +140,14 @@ missing, or a file given in its place, is an error that names the path and the v
 empty result. `storybook` also says when the folder has no `index.json` or `stories.json`, and when
 the manifest is not JSON or is larger than 16 MiB.
 
+**A file that is there but cannot be read is not "nothing there".** `dataprofile_get` gives
+`item: null` only when no data file is at the path; broken JSON, a `.json` over 64 MiB and a
+`.parquet` whose footer cannot be read are each an error that says which. `localdb_get` does the same
+for a `.sql` file over 2 MiB, and `localdb_list` and `localdb_search` name such a file under
+`skipped`. `firebase_list` with no `FIREBASE_APP_IDS` returns its empty list with a `note` saying the
+variable is not set. `NIMBUS_MCP_AUDIT_LOG` must name a file: a folder is refused in those words, and
+the write does not run.
+
 ## Writes on one target run one after another
 
 Standalone, approved writes that name the same scope target run in turn, in the order they were

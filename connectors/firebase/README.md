@@ -56,7 +56,7 @@ Tools exposed:
 
 | Tool              | Purpose                                                                            |
 | ----------------- | --------------------------------------------------------------------------------- |
-| `firebase_list`   | List the configured app ids, or recent releases for an app (pageSize optional).   |
+| `firebase_list`   | List the configured app ids (with a `note` when none is configured), or recent releases for an app (pageSize optional). |
 | `firebase_get`    | Fetch a single release by `appId` + `releaseId`.                                   |
 | `firebase_search` | Substring search across an app's recent releases (display/build version, notes).   |
 | `firebase_app_distribution_distribute` | WRITE. `POST /v1/projects/<n>/apps/<appId>/releases/<releaseId>:distribute`, body `{ testerEmails, groupAliases }` with empty arrays omitted, at least one of the two, at most 999 together. **An email that is not yet a tester becomes a new tester and is sent an invitation email, and testers get a release email; none of it can be unsent.** The app must be in `FIREBASE_APP_IDS`. Mutates `firebase.release.distribute`; not recoverable, the release (version, build, test state) is audited first. Scope `app:<appId>`. |

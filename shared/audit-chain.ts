@@ -1,4 +1,4 @@
-import { appendFile, open, realpath } from "node:fs/promises";
+import { appendFile, open, realpath, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
   type AuditEntry,
@@ -62,8 +62,18 @@ export function appendAuditEntry(
  * The file a log path names, every symlink resolved. The log is created first if it does not exist
  * yet: a symlink to a log nobody has written to resolves to nothing, and its first append would
  * lock beside the symlink while later ones lock beside the file.
+ *
+ * A path that names a folder is refused here, in words: left alone it fails at the open or at the
+ * first read, by platform, as `EISDIR: illegal operation on a directory`.
  */
 async function logFile(named: string): Promise<string> {
+  const there = await stat(named).catch(() => undefined);
+  if (there?.isDirectory() === true) {
+    throw new Error(
+      `audit log ${named}: this is a folder, and the log must be a file ` +
+        "(NIMBUS_MCP_AUDIT_LOG names it), so the entry was not written",
+    );
+  }
   await (await open(named, "a")).close();
   return realpath(named);
 }
