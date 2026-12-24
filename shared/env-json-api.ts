@@ -182,13 +182,14 @@ function isTimeout(err: unknown): boolean {
 }
 
 /**
- * The default transport: the global `fetch` (read per request, so a stub sees each one) with a
- * signal that ends the request `ms` after it started. The signal also ends a body that stalls,
- * which a timer cleared when the headers arrive would not. A signal the caller set still counts.
+ * The default transport for ONE read: the global `fetch` (read per request, so a stub sees each
+ * one) under `limit`, a signal made once when the read starts. Every redirect hop is sent under
+ * that same signal, so the limit is on the whole answer: a signal made per hop gave each
+ * redirect a full limit of its own. The signal also ends a body that stalls, which a timer
+ * cleared when the headers arrive would not. A signal the caller set still counts.
  */
-function timedFetch(ms: number): JsonFetch {
+function fetchUnder(limit: AbortSignal): JsonFetch {
   return (url, init) => {
-    const limit = AbortSignal.timeout(ms);
     const signal =
       init.signal === undefined || init.signal === null
         ? limit
@@ -215,7 +216,6 @@ function sendFor(
   const { base, headers } = config;
   const snippetMax = config.snippetMax ?? DEFAULT_SNIPPET_MAX;
   const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const readFetch = config.fetch ?? timedFetch(timeoutMs);
   const writeFetch = config.fetch ?? ((url, init) => fetch(url, init));
   return async (path, init, errorPrefix) => {
     const root = typeof base === "string" ? base : base();
@@ -232,7 +232,8 @@ function sendFor(
     try {
       res = isRead
         ? await guardedFetch(errorPrefix, url, reqInit, {
-            fetch: readFetch,
+            // The limit starts here, once, for every hop and for the body read below.
+            fetch: config.fetch ?? fetchUnder(AbortSignal.timeout(timeoutMs)),
             requireSecureBase: false,
           })
         : await writeFetch(url, { ...reqInit, redirect: "manual" });

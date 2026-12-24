@@ -6,11 +6,22 @@
  * names neither the service nor the cause; passed on unparsed it read as a successful answer.
  */
 
-const HTML_PAGE_START = /^\s*<(?:!doctype\s+html|html|head|body)[\s>]/i;
+const HTML_PAGE_START = /^<(?:!doctype\s+html|html|head|body)[\s>]/i;
 
-/** True when a body is an HTML page rather than data. */
+/**
+ * True when a body is an HTML page rather than data. Comments may come before the doctype, so
+ * they are stepped over first; in a loop, not in the pattern, so a body of many comments cannot
+ * make the match backtrack. A comment that never closes is not a page.
+ */
 export function looksLikeHtmlPage(text: string): boolean {
-  return HTML_PAGE_START.test(text);
+  // `trimStart` also takes a byte order mark.
+  let rest = text.trimStart();
+  while (rest.startsWith("<!--")) {
+    const end = rest.indexOf("-->", 4);
+    if (end === -1) return false;
+    rest = rest.slice(end + 3).trimStart();
+  }
+  return HTML_PAGE_START.test(rest);
 }
 
 /**

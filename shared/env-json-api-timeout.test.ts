@@ -31,6 +31,26 @@ beforeAll(() => {
           headers: { "content-type": "text/html" },
         });
       }
+      if (path === "/commented") {
+        return new Response(
+          "\uFEFF <!-- served by the proxy -->\n<!-- v2 --><!doctype html><html></html>",
+        );
+      }
+      if (path === "/open-comment") return new Response("<!-- never closed <html>");
+      // Half the limit, a same-origin redirect, then half the limit again before the answer.
+      if (path === "/slow-redirect") {
+        return new Promise<Response>((done) =>
+          setTimeout(
+            () => done(new Response(null, { status: 302, headers: { location: "/slow-ok" } })),
+            250,
+          ),
+        );
+      }
+      if (path === "/slow-ok") {
+        return new Promise<Response>((done) =>
+          setTimeout(() => done(new Response('{"ok":true}')), 250),
+        );
+      }
       if (path === "/text") return new Response("pong");
       if (path === "/empty") return new Response("");
       if (path === "/stall") {
@@ -91,6 +111,17 @@ describe("the shared JSON client's time limit", () => {
     expect(signals.map((signal) => signal instanceof AbortSignal)).toEqual([false, true]);
   });
 
+  it("is on the whole answer: a redirect does not start it again", async () => {
+    // 250 ms to the redirect and 250 ms more to the answer: 500 ms in all, against a limit of
+    // 400. With a limit per hop this read succeeded.
+    const get = createJsonGetter(config({ timeoutMs: 400 }));
+    await expect(get("/slow-redirect")).rejects.toThrow("Svc: no answer within 400 ms");
+    // The same route is fine under a limit the whole answer fits in.
+    expect(await createJsonGetter(config({ timeoutMs: 5_000 }))("/slow-redirect")).toEqual({
+      ok: true,
+    });
+  });
+
   it("words whole seconds as seconds", async () => {
     const get = createJsonGetter(config({ timeoutMs: 1_000 }));
     await expect(get("/hang")).rejects.toThrow("Svc: no answer within 1 s");
@@ -145,6 +176,15 @@ describe("a read whose 2xx body is not JSON", () => {
         "proxy page: check the address, and that the credential is still valid.",
     );
     expect(failure.message).not.toContain("Sign in");
+  });
+
+  it("knows a page that starts with comments or a byte order mark, and not an unclosed comment", async () => {
+    expect((await failureOf("/commented")).message).toStartWith(
+      "Svc answered with an HTML page where JSON was expected.",
+    );
+    expect((await failureOf("/open-comment")).message).toBe(
+      "Svc answered with a body that is not JSON.",
+    );
   });
 
   it("names the service for any other body that is not JSON, and for an empty one", async () => {
