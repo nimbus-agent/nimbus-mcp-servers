@@ -127,6 +127,12 @@ redirects, only to the same origin or the same host's http -> https upgrade (nev
 A plain-http `GITLAB_API_BASE_URL` is accepted for a self-hosted server; the token is then sent in
 clear.
 
+**Time limits.** A read gives up when the service does not answer within 15 seconds, and the tool
+result says so (`<service>: no answer within 15 s`). A write is not cut off by the connectors
+built on the shared JSON client, since ending it early would hide whether it was applied; your
+client's own tool timeout still applies. `argocd`, `flux`, `mlflow` and `unleash` end a write
+after 15 seconds too.
+
 ## Writes on one target run one after another
 
 Standalone, approved writes that name the same scope target run in turn, in the order they were
