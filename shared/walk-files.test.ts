@@ -27,15 +27,31 @@ describe("walkFiles", () => {
     expect(found).toHaveLength(3);
   });
 
-  it("returns [] rather than throwing when the root cannot be read", async () => {
-    // The same catch that makes a permission-denied SUBdirectory a skip rather
-    // than a failed tool call — a scan of a user-configured tree meets those
-    // routinely, and one must not cost the caller every other result.
-    const found = await walkFiles(join(tmpdir(), "walk-does-not-exist-12345"), {
-      ...all,
-      select: byExtension(".json"),
-    });
-    expect(found).toEqual([]);
+  it("throws when the root itself is missing, naming it and the variable it came from", async () => {
+    // An empty list here read as "the folder holds nothing": a mistyped path looked like success.
+    // (An unreadable SUBdirectory is still a skip: see the next case.)
+    const missing = join(tmpdir(), "walk-does-not-exist-12345");
+    await expect(walkFiles(missing, { ...all, select: byExtension(".json") })).rejects.toThrow(
+      `The folder ${missing} does not exist`,
+    );
+    await expect(
+      walkFiles(missing, { ...all, select: byExtension(".json"), rootSetBy: "SOME_DIR" }),
+    ).rejects.toThrow(`The folder ${missing} (set by SOME_DIR) does not exist`);
+  });
+
+  it("throws when the root is a file", async () => {
+    const root = tree({ "a.json": "{}" });
+    const file = join(root, "a.json");
+    await expect(
+      walkFiles(file, { ...all, select: byExtension(".json"), rootSetBy: "SOME_DIR" }),
+    ).rejects.toThrow(`${file} (set by SOME_DIR) is a file, not a folder`);
+  });
+
+  it("an existing, empty root is still an empty list", async () => {
+    const root = tree({ "sub/x.txt": "x" });
+    expect(await walkFiles(join(root, "sub"), { ...all, select: byExtension(".json") })).toEqual(
+      [],
+    );
   });
 
   it("keeps the results found before an unreadable subdirectory", async () => {

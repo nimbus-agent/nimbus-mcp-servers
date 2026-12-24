@@ -83,6 +83,17 @@ nimbus ask "Summarize my unread iCloud mail from this week"
 nimbus ask "What meetings do I have next week in my iCloud Calendar?"
 ```
 
+## Standalone
+
+Outside the gateway there is no Vault: set these in the environment your MCP client starts the connector with.
+
+| Variable | Required | What it holds |
+| --- | --- | --- |
+| `APPLE_ICLOUD_EMAIL` | yes | The Apple ID's email address. |
+| `APPLE_ICLOUD_APP_PASSWORD` | yes | An app-specific password for that Apple ID, not the account password. |
+
+The connector does not start when either is unset.
+
 ## Tools
 
 ### Mail read tools (no HITL)

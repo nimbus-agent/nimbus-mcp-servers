@@ -110,6 +110,13 @@ describe("dataprofile tools", () => {
     });
   });
 
+  it("get says why a file that is there cannot be profiled, instead of item: null", async () => {
+    await writeFile(join(dir, "broken.json"), "{ not json", "utf8");
+    await expect(tools.call("dataprofile_get", { relativePath: "broken.json" })).rejects.toThrow(
+      "broken.json could not be profiled: it is not valid JSON",
+    );
+  });
+
   it("get refuses a path that escapes the configured dir", async () => {
     await expect(
       tools.call("dataprofile_get", { relativePath: join("..", "outside.csv") }),
@@ -138,6 +145,14 @@ describe("dataprofile tools", () => {
       matches: Envelope[];
     };
     expect(limited.matches).toHaveLength(1);
+  });
+
+  it("a DATAPROFILE_DIR that does not exist is an error naming it, not an empty list", async () => {
+    const missing = join(dir, "no-such-folder");
+    process.env["DATAPROFILE_DIR"] = missing;
+    await expect(tools.call("dataprofile_list", {})).rejects.toThrow(
+      `The folder ${missing} (set by DATAPROFILE_DIR) does not exist`,
+    );
   });
 
   it("every tool refuses when DATAPROFILE_DIR is unset", async () => {

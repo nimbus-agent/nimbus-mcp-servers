@@ -60,8 +60,25 @@ function collectSqlFiles(root: string): Promise<string[]> {
   return walkFiles(root, {
     maxFiles: MAX_FILES,
     maxDepth: MAX_WALK_DEPTH,
+    rootSetBy: "LOCALDB_SCRIPTS_DIR",
     select: byExtension(SQL_EXTENSION),
   });
+}
+
+/** Why the scan left a `.sql` file out. Only the size bound is reported: a blank file is no query. */
+const OVER_READ_LIMIT = "it is over 2 MiB, and a saved query larger than that is not read";
+
+/** A `.sql` file the scan left out, and why. */
+export interface SkippedSqlFile {
+  readonly relativePath: string;
+  readonly reason: string;
+}
+
+function isOverReadLimit(path: string): Promise<boolean> {
+  return stat(path).then(
+    (info) => info.size > MAX_FILE_BYTES,
+    () => false,
+  );
 }
 
 async function readSavedQuery(path: string, root: string): Promise<SavedQuery | null> {
@@ -96,22 +113,38 @@ async function readSavedQuery(path: string, root: string): Promise<SavedQuery | 
 
 /** Read all saved `.sql` queries under the configured scripts dir (bounded). */
 export async function scanSavedQueries(): Promise<SavedQuery[]> {
+  return (await scanSavedQueriesWithSkips()).queries;
+}
+
+/** As `scanSavedQueries`, plus the files left out for their size, so a listing can say so. */
+export async function scanSavedQueriesWithSkips(): Promise<{
+  readonly queries: SavedQuery[];
+  readonly skipped: SkippedSqlFile[];
+}> {
   const root = scriptsDir();
   const files = await collectSqlFiles(root);
   const out: SavedQuery[] = [];
+  const unread: string[] = [];
   for (const file of files) {
     assertWithinScriptsDir(file, root);
     const q = await readSavedQuery(file, root); // NOSONAR S9382: one file at a time on purpose — up to MAX_FILES (2000) files, each read whole before the 2 MiB cap is checked, so a fan-out would open thousands of descriptors and buffer every file at once.
-    if (q !== null) {
+    if (q === null) {
+      unread.push(file);
+    } else {
       out.push(q);
     }
   }
-  return out;
+  const tooLarge = await Promise.all(unread.map(isOverReadLimit));
+  const skipped = unread
+    .filter((_, i) => tooLarge[i] === true)
+    .map((file) => ({ relativePath: relative(root, file), reason: OVER_READ_LIMIT }));
+  return { queries: out, skipped };
 }
 
 /**
  * Read one saved query by its relative path (path-guarded). Only a `.sql` file is a saved query:
- * the list shows no other kind, so the get reads no other kind either.
+ * the list shows no other kind, so the get reads no other kind either. `null` when no query is at
+ * the path; a file over the size bound throws, saying so, so the two do not look alike.
  */
 export async function getSavedQuery(relativePath: string): Promise<SavedQuery | null> {
   const root = scriptsDir();
@@ -120,7 +153,11 @@ export async function getSavedQuery(relativePath: string): Promise<SavedQuery | 
   if (!candidate.toLowerCase().endsWith(SQL_EXTENSION)) {
     throw new Error(`Not a saved query (.sql): ${relativePath}`);
   }
-  return readSavedQuery(candidate, root);
+  const query = await readSavedQuery(candidate, root);
+  if (query === null && (await isOverReadLimit(candidate))) {
+    throw new Error(`${relative(root, candidate)} could not be read: ${OVER_READ_LIMIT}`);
+  }
+  return query;
 }
 
 /** Substring search over saved-query title / relative path / SQL text. */

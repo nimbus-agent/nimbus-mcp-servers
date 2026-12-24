@@ -17,6 +17,7 @@
   "files": [
     "connectors/*/src/**",
     "connectors/*/nimbus.extension.json",
+    "connectors/*/README.md",
     "shared/**",
     "standalone/**",
     "NOTICE",

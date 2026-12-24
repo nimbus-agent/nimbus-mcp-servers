@@ -20,7 +20,8 @@ Run `npm view <name>` before documenting any install command.
 `files` in `package.json` decides, and `scripts/package-contents.test.ts` asserts the result by
 asking `npm pack --dry-run` rather than reimplementing the glob semantics. It enforces:
 
-- every connector's `src/server.ts` and `nimbus.extension.json` are present;
+- every connector's `src/server.ts`, `nimbus.extension.json` and `README.md` are present (the root
+  README points a standalone user at `connectors/<id>/README.md`);
 - `shared/` is present, because 265 shipped connector source files import it by relative path;
 - the `bin` target is present;
 - **no test files** ship;

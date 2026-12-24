@@ -5,8 +5,14 @@ import {
   filterSavedQueries,
   getSavedQuery,
   type SavedQuery,
-  scanSavedQueries,
+  type SkippedSqlFile,
+  scanSavedQueriesWithSkips,
 } from "./sql-scan.ts";
+
+/** `skipped` is in a result only when the scan left a file out, so a clean folder reads as before. */
+function skippedField(skipped: readonly SkippedSqlFile[]): { skipped?: SkippedSqlFile[] } {
+  return skipped.length === 0 ? {} : { skipped: [...skipped] };
+}
 
 /**
  * Local DB Schema Indexing MCP tool surface. Reads saved `.sql` queries from the
@@ -35,9 +41,12 @@ export function registerLocaldbTools(reg: ZodToolRegistrar): void {
     "List saved SQL queries read from the configured local DB-tool scripts directory (DBeaver/DataGrip/pgAdmin). Returns each query's relative path, title, size, line count, and SQL text. A pure filesystem read — no database is connected to and no query is executed.",
     z.object({ limit: z.number().int().min(1).max(500).optional() }),
     async (p) => {
-      const all = await scanSavedQueries();
+      const { queries, skipped } = await scanSavedQueriesWithSkips();
       const limit = p.limit ?? 100;
-      return jsonResult({ items: all.slice(0, limit).map(toEnvelope) });
+      return jsonResult({
+        items: queries.slice(0, limit).map(toEnvelope),
+        ...skippedField(skipped),
+      });
     },
   );
 
@@ -59,9 +68,9 @@ export function registerLocaldbTools(reg: ZodToolRegistrar): void {
       limit: z.number().int().min(1).max(500).optional(),
     }),
     async (p) => {
-      const all = await scanSavedQueries();
-      const matches = filterSavedQueries(all, p.query).slice(0, p.limit ?? 100);
-      return jsonResult({ matches: matches.map(toEnvelope) });
+      const { queries, skipped } = await scanSavedQueriesWithSkips();
+      const matches = filterSavedQueries(queries, p.query).slice(0, p.limit ?? 100);
+      return jsonResult({ matches: matches.map(toEnvelope), ...skippedField(skipped) });
     },
   );
 }

@@ -94,12 +94,41 @@ describe("requiredBaseUrl / optionalBaseUrl", () => {
     }
   });
 
-  it("keeps accepting a plain base URL, and a value that is not a URL at all", () => {
-    // Not a URL: left to fail where it is used, as before. Only userinfo is refused here.
-    process.env[BASE_ENV] = "jenkins.internal:8080/";
-    expect(requiredBaseUrl(BASE_ENV)).toBe("jenkins.internal:8080");
+  it("keeps accepting a plain http or https base URL", () => {
     process.env[BASE_ENV] = "http://jenkins.internal:8080/ci/";
     expect(requiredBaseUrl(BASE_ENV)).toBe("http://jenkins.internal:8080/ci");
+    process.env[BASE_ENV] = "https://dbc-1234.cloud.databricks.example/";
+    expect(optionalBaseUrl(BASE_ENV, "https://fallback.example")).toBe(
+      "https://dbc-1234.cloud.databricks.example",
+    );
+  });
+
+  it("refuses a value with no http(s) scheme, naming the variable and never the value", () => {
+    // Each of these used to pass here and fail at the first request as "Invalid URL" or
+    // "fetch() URL is invalid", with no variable named.
+    for (const value of [
+      "dbc-1234.cloud.databricks.example",
+      "jenkins.internal:8080/",
+      "//host.example/api",
+      "ftp://host.example",
+      "user:secret@host.example",
+    ]) {
+      process.env[BASE_ENV] = value;
+      for (const read of [
+        () => requiredBaseUrl(BASE_ENV),
+        () => optionalBaseUrl(BASE_ENV, "https://fallback.example"),
+      ]) {
+        let message = "";
+        try {
+          read();
+        } catch (e) {
+          message = e instanceof Error ? e.message : String(e);
+        }
+        expect(message).toBe(
+          `${BASE_ENV} must be a full address that starts with https:// (or http://)`,
+        );
+      }
+    }
   });
 });
 

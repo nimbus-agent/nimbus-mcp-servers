@@ -70,11 +70,14 @@ describe("elasticsearch tools", () => {
     });
 
     it("throws if ELASTICSEARCH_API_KEY is not set", async () => {
-      await withEnv({ ELASTICSEARCH_URL: "url", ELASTICSEARCH_API_KEY: "" }, async () => {
-        await expect(handlers["elasticsearch_list"]({})).rejects.toThrow(
-          "ELASTICSEARCH_API_KEY is not set",
-        );
-      });
+      await withEnv(
+        { ELASTICSEARCH_URL: "http://localhost:9200", ELASTICSEARCH_API_KEY: "" },
+        async () => {
+          await expect(handlers["elasticsearch_list"]({})).rejects.toThrow(
+            "ELASTICSEARCH_API_KEY is not set",
+          );
+        },
+      );
     });
 
     it("fetches indices and returns jsonResult", async () => {

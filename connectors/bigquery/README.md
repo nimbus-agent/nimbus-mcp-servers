@@ -24,6 +24,16 @@ nimbus connector auth gcp
 nimbus ask "What tables are in my analytics dataset?"
 ```
 
+## Standalone
+
+Outside the gateway there is no Vault: set these in the environment your MCP client starts the connector with.
+
+| Variable | Required | What it holds |
+| --- | --- | --- |
+| `BIGQUERY_PROJECT` | unless each call names a project | The Google Cloud project whose datasets are read. |
+
+The access token comes from `gcloud auth print-access-token`, so the `gcloud` CLI must be installed and signed in.
+
 ## Tools
 
 - `bigquery_list` — list datasets, or the tables in a dataset (metadata only).

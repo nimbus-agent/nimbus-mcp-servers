@@ -129,6 +129,26 @@ refused on any redirect, so the secret in the request is never replayed.
 A plain-http `GITLAB_API_BASE_URL` is accepted for a self-hosted server; the token is then sent in
 clear.
 
+**A base address needs its scheme.** A variable that holds a service's address (`DATABRICKS_HOST`,
+`MLFLOW_HOST`, `WORKDAY_TENANT_HOST`, `ELASTICSEARCH_URL` and the like) must be a full address that
+starts with `https://` or `http://`. A bare host such as `dbc-1234.cloud.databricks.com` is refused
+with a message that names the variable.
+
+**A folder variable must name a folder that exists.** `DATAPROFILE_DIR`,
+`GREAT_EXPECTATIONS_RESULTS_DIR`, `LOCALDB_SCRIPTS_DIR` and `STORYBOOK_DIR`: a folder that is
+missing, or a file given in its place, is an error that names the path and the variable, not an
+empty result. `storybook` also says when the folder has no `index.json` or `stories.json`, and when
+the manifest is not JSON, is larger than 16 MiB, or is there and cannot be read (the error names
+the path and the system's code, such as `EACCES`).
+
+**A file that is there but cannot be read is not "nothing there".** `dataprofile_get` gives
+`item: null` only when no data file is at the path; broken JSON, a `.json` over 64 MiB and a
+`.parquet` whose footer cannot be read are each an error that says which. `localdb_get` does the same
+for a `.sql` file over 2 MiB, and `localdb_list` and `localdb_search` name such a file under
+`skipped`. `firebase_list` with no `FIREBASE_APP_IDS` returns its empty list with a `note` saying the
+variable is not set. `NIMBUS_MCP_AUDIT_LOG` must name a file: a folder is refused in those words, and
+the write does not run.
+
 **Time limits.** On the connectors built on the shared JSON client, a read sent as a GET gives up
 when the whole answer, redirects included, has not arrived within 15 seconds, and the tool result
 says so (`<service>: no answer within 15 s`). That limit is the shared client's own transport's:

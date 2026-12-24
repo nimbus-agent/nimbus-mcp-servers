@@ -19,7 +19,19 @@ import { filterTestflightBuilds } from "./search-filter.ts";
 const APPSTORECONNECT_API = "https://api.appstoreconnect.apple.com";
 
 function authHeader(): Record<string, string> {
-  const token = signAppStoreConnectJwt(jwtParamsFromEnv());
+  const params = jwtParamsFromEnv();
+  let token: string;
+  try {
+    token = signAppStoreConnectJwt(params);
+  } catch {
+    // The signer's own failure is the crypto library's (`PEM routines … NO_START_LINE`), which
+    // names neither the variable nor what it should hold. Nothing of the value is repeated.
+    throw new Error(
+      "TESTFLIGHT_PRIVATE_KEY is not a private key this connector can sign with. It must hold " +
+        "the whole text of the .p8 file from App Store Connect, with its BEGIN and END lines; " +
+        "no request was sent.",
+    );
+  }
   return { Authorization: `Bearer ${token}`, Accept: "application/json" };
 }
 

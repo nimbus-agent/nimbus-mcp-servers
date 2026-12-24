@@ -28,7 +28,7 @@ however it does.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `GOOGLE_APPLICATION_CREDENTIALS` | no | A key file for `gcloud`; re-set to its trimmed value when set and non-empty. The cost tools sign in with it; see [Signing in](#signing-in). |
+| `GOOGLE_APPLICATION_CREDENTIALS` | no | A Google key file; re-set to its trimmed value when set and non-empty. `gcloud` does not sign in with it. The cost tools sign in with it; see [Signing in](#signing-in). |
 | `NIMBUS_MCP_GCP_MAX_BYTES_BILLED` | no | The most bytes one `gcp_cost_list` query may bill, a whole number up to 1 TiB (1099511627776). Default ceiling: 100 GiB. |
 | `NIMBUS_CONNECTOR_SCRATCH_DIR` | no | An absolute path under which the GKE tools make their private kubeconfig directory; a relative value is refused. Default: the system temp directory. |
 | `NIMBUS_MCP_GCP_WRITE_SCOPE` | standalone writes only | The write allow-list; see [The writes](#the-writes). Unset means no write is authorised. |

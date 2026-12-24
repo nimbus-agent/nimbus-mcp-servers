@@ -132,6 +132,22 @@ describe("firebase tools", () => {
     expect(stub.calls).toEqual([]);
   });
 
+  it("list with no app and none configured says so, instead of a bare empty list", async () => {
+    const stub = serve("{}");
+    await withEnv(
+      { FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson, FIREBASE_APP_IDS: " , " },
+      async () => {
+        expect(await tools.callJson("firebase_list", {})).toEqual({
+          appIds: [],
+          note:
+            "FIREBASE_APP_IDS is not set, so no app is listed. This says nothing about which " +
+            "apps the project has: pass appId to read one app's releases.",
+        });
+      },
+    );
+    expect(stub.calls).toEqual([]);
+  });
+
   it("mints a token with a JWT-bearer assertion, then reuses it until it nears expiry", async () => {
     at("2031-01-01T00:00:00Z");
     const stub = serve(JSON.stringify(RELEASE_LIST));

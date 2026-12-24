@@ -52,10 +52,10 @@ function resolveRegion(explicit?: string): string {
 
 /**
  * Run `gcloud ai <args> --region <region> --format json` and parse stdout.
- * gcloud reads Application Default Credentials from
- * `GOOGLE_APPLICATION_CREDENTIALS` natively from the process env injected at
- * spawn time. The `<region>` is `isSafeCliArg`-guarded before use (argv flag
- * smuggling). Throws on non-zero exit.
+ * gcloud signs in with its own credentials (`gcloud auth login`, or the file
+ * `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE` names); it does not read
+ * `GOOGLE_APPLICATION_CREDENTIALS` for that. The `<region>` is
+ * `isSafeCliArg`-guarded before use (argv flag smuggling). Throws on non-zero exit.
  */
 const runGcloudAi = createCliJsonRunner(
   {
