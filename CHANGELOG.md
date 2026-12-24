@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.1](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.37.0...connectors-v0.37.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **connectors:** never replay a login or a token across a redirect ([#193](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/193)) ([06f7d64](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/06f7d640f82fc7a39fa7ee327dac3ed22dbd8738))
+
 ## [0.37.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.36.0...connectors-v0.37.0) (2026-12-23)
 
 
