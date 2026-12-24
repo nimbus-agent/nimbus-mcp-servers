@@ -26,6 +26,13 @@ beforeAll(() => {
     fetch(req) {
       const path = new URL(req.url).pathname;
       if (path === "/ok") return new Response('{"ok":true}');
+      if (path === "/signin") {
+        return new Response("<!doctype html><html><body>Sign in</body></html>", {
+          headers: { "content-type": "text/html" },
+        });
+      }
+      if (path === "/text") return new Response("pong");
+      if (path === "/empty") return new Response("");
       if (path === "/stall") {
         // Headers and a first chunk, then nothing: a body that never ends.
         return new Response(
@@ -119,5 +126,34 @@ describe("the shared JSON client's time limit", () => {
     );
     expect((failure as Error).name).toBe("TimeoutError");
     expect((failure as Error).message).not.toContain("no answer within");
+  });
+});
+
+describe("a read whose 2xx body is not JSON", () => {
+  const failureOf = (path: string): Promise<Error> =>
+    createJsonGetter(config())(path).then(
+      () => new Error("the read resolved"),
+      (err: unknown) => err as Error,
+    );
+
+  it("says an HTML page is not the service's answer, and repeats none of it", async () => {
+    // What an expired SSO session, a proxy or a captive portal answers with status 200. It used
+    // to fail as `JSON Parse error: Unrecognized token '<'`.
+    const failure = await failureOf("/signin");
+    expect(failure.message).toBe(
+      "Svc answered with an HTML page where JSON was expected. That is usually a sign-in or " +
+        "proxy page: check the address, and that the credential is still valid.",
+    );
+    expect(failure.message).not.toContain("Sign in");
+  });
+
+  it("names the service for any other body that is not JSON, and for an empty one", async () => {
+    expect((await failureOf("/text")).message).toBe("Svc answered with a body that is not JSON.");
+    expect((await failureOf("/empty")).message).toBe("Svc answered with a body that is not JSON.");
+  });
+
+  it("leaves a write's answer alone: applied is applied, whatever came back", async () => {
+    const send = createJsonSender(config());
+    expect(await send("POST", "/signin", {})).toEqual({});
   });
 });

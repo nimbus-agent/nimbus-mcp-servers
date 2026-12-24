@@ -39,6 +39,7 @@
  */
 
 import { guardedFetch } from "./guarded-fetch.ts";
+import { parseJsonRead } from "./json-read.ts";
 import { stripTrailingSlashes } from "./strip-trailing-slashes.ts";
 
 /** Body-snippet length in the thrown error. The value every connector used. */
@@ -257,7 +258,8 @@ function sendFor(
 
 /**
  * A `(path) => Promise<unknown>` GET client for `config`. Resolves to the parsed
- * JSON body, and throws `"<label> <status>: <body snippet>"` on any non-2xx.
+ * JSON body, and throws `"<label> <status>: <body snippet>"` on any non-2xx. A 2xx
+ * body that is not JSON (a sign-in page, say) throws too, naming the service.
  *
  * `path` is appended to the base as given — callers build it, and must
  * `encodeURIComponent` any user-supplied segment, exactly as before.
@@ -266,7 +268,7 @@ export function createJsonGetter(config: JsonApiConfig): (path: string) => Promi
   const { label } = config;
   const send = sendFor(config);
   return async (path: string): Promise<unknown> =>
-    JSON.parse(await send(path, (headers) => ({ headers }), label)) as unknown;
+    parseJsonRead(label, await send(path, (headers) => ({ headers }), label));
 }
 
 /**
