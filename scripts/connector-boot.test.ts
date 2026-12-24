@@ -221,6 +221,49 @@ describe("every connector entry point, booted as the gateway boots it", () => {
 });
 
 /**
+ * An entry point that reads its variables while starting names every missing one in the one error,
+ * so its owner does not learn them over one failed start each.
+ */
+describe("an entry point started without its variables", () => {
+  const unset = (names: readonly string[]): Record<string, undefined> =>
+    Object.fromEntries(names.map((name) => [name, undefined]));
+
+  test.each([
+    [
+      "imap",
+      [
+        "IMAP_HOST",
+        "IMAP_USERNAME",
+        "IMAP_PASSWORD",
+        "IMAP_SMTP_HOST",
+        "IMAP_SMTP_USERNAME",
+        "IMAP_SMTP_PASSWORD",
+      ],
+      "IMAP_HOST, IMAP_USERNAME, IMAP_PASSWORD, IMAP_SMTP_HOST, IMAP_SMTP_USERNAME and IMAP_SMTP_PASSWORD are not set",
+    ],
+    [
+      "protonmail",
+      [
+        "PROTONMAIL_USERNAME",
+        "PROTONMAIL_PASSWORD",
+        "PROTONMAIL_SMTP_USERNAME",
+        "PROTONMAIL_SMTP_PASSWORD",
+      ],
+      "PROTONMAIL_USERNAME, PROTONMAIL_PASSWORD, PROTONMAIL_SMTP_USERNAME and PROTONMAIL_SMTP_PASSWORD are not set",
+    ],
+    [
+      "apple",
+      ["APPLE_ICLOUD_EMAIL", "APPLE_ICLOUD_APP_PASSWORD"],
+      "APPLE_ICLOUD_EMAIL and APPLE_ICLOUD_APP_PASSWORD are not set",
+    ],
+  ] as const)("%s names all of them at once", async (id, names, message) => {
+    await withEnv(unset(names), async () => {
+      await expect(startEntryPoint(id, "?without-its-variables")).rejects.toThrow(message);
+    });
+  });
+});
+
+/**
  * The same entry points, booted STANDALONE: the mode of `nimbus-connector <id>`, where the server
  * is the layer server (`shared/layer-server.ts`) and not the upstream one. The upstream MCP
  * client connects over the process's stdio, so this is the legacy era end to end, through the

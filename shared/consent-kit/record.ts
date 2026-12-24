@@ -1,5 +1,6 @@
 /** The write scope and the audit/log record both registrars share, and the refusal they answer. */
 
+import { isAbsolute } from "node:path";
 import type { McpListResult } from "@nimbus-dev/sdk/connector-kit";
 
 import { type AuditOutcome, appendAuditEntry } from "../audit-chain.ts";
@@ -70,6 +71,12 @@ function defaultNotify(
 export function createConsentContext(server: ConsentServer, cfg: RegistrarConfig): ConsentContext {
   const scope = parseWriteScope(process.env[cfg.scopeEnv], cfg.scopeKinds);
   const auditLog = process.env["NIMBUS_MCP_AUDIT_LOG"];
+  // A relative path would be read against whatever folder the client started this process in, so
+  // the log would move with the client and two servers could keep two logs. Refused at startup,
+  // like a write scope that cannot be parsed.
+  if (auditLog !== undefined && auditLog !== "" && !isAbsolute(auditLog)) {
+    throw new Error("NIMBUS_MCP_AUDIT_LOG must be an absolute path");
+  }
   const notify = cfg.notify ?? defaultNotify(server, cfg.connector);
 
   async function record(

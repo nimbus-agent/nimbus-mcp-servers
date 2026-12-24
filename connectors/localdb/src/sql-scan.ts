@@ -54,11 +54,13 @@ export function assertWithinScriptsDir(candidate: string, root: string): void {
   assertWithinDir(candidate, root, "the configured local DB scripts dir");
 }
 
+const SQL_EXTENSION = ".sql";
+
 function collectSqlFiles(root: string): Promise<string[]> {
   return walkFiles(root, {
     maxFiles: MAX_FILES,
     maxDepth: MAX_WALK_DEPTH,
-    select: byExtension(".sql"),
+    select: byExtension(SQL_EXTENSION),
   });
 }
 
@@ -107,11 +109,17 @@ export async function scanSavedQueries(): Promise<SavedQuery[]> {
   return out;
 }
 
-/** Read one saved query by its relative path (path-guarded). */
+/**
+ * Read one saved query by its relative path (path-guarded). Only a `.sql` file is a saved query:
+ * the list shows no other kind, so the get reads no other kind either.
+ */
 export async function getSavedQuery(relativePath: string): Promise<SavedQuery | null> {
   const root = scriptsDir();
   const candidate = resolve(root, relativePath);
   assertWithinScriptsDir(candidate, root);
+  if (!candidate.toLowerCase().endsWith(SQL_EXTENSION)) {
+    throw new Error(`Not a saved query (.sql): ${relativePath}`);
+  }
   return readSavedQuery(candidate, root);
 }
 

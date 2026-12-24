@@ -39,7 +39,7 @@ filesystem read allow-list at spawn time; the connector has no network access.
 ## Tools
 
 - `localdb_list` — list saved SQL queries (relative path, title, size, line count, SQL text).
-- `localdb_get` — fetch one saved query by its relative path.
+- `localdb_get` — fetch one saved query by its relative path. Only a `.sql` file is read.
 - `localdb_search` — substring search over query title / path / SQL text.
 
 ## See also
