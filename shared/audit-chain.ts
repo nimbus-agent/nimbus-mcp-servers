@@ -67,15 +67,26 @@ export function appendAuditEntry(
  * first read, by platform, as `EISDIR: illegal operation on a directory`.
  */
 async function logFile(named: string): Promise<string> {
-  const there = await stat(named).catch(() => undefined);
-  if (there?.isDirectory() === true) {
-    throw new Error(
-      `audit log ${named}: this is a folder, and the log must be a file ` +
-        "(NIMBUS_MCP_AUDIT_LOG names it), so the entry was not written",
-    );
+  // Open first and ask the open handle what it is: a check of the path before the open could be
+  // overtaken by a change to the path between the two.
+  const handle = await open(named, "a").catch(async (error: unknown) => {
+    // Where a folder cannot be opened this way at all, say why; this look only words the error.
+    const there = await stat(named).catch(() => undefined);
+    throw there?.isDirectory() === true ? isAFolder(named) : error;
+  });
+  try {
+    if ((await handle.stat()).isDirectory()) throw isAFolder(named);
+  } finally {
+    await handle.close();
   }
-  await (await open(named, "a")).close();
   return realpath(named);
+}
+
+function isAFolder(named: string): Error {
+  return new Error(
+    `audit log ${named}: this is a folder, and the log must be a file ` +
+      "(NIMBUS_MCP_AUDIT_LOG names it), so the entry was not written",
+  );
 }
 
 async function appendUnderLock(
