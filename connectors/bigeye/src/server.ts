@@ -2,8 +2,9 @@ import { z } from "zod";
 import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
 import { cursorListInputSchema } from "../../../shared/cursor-list-tool.ts";
 import { envAuthHeaders, requiredEnv } from "../../../shared/env-json-api.ts";
+import { guardedFetch } from "../../../shared/guarded-fetch.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
-import { fetchWithTimeout, mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
+import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import {
   runReadOnlyMcpConnector,
   type ZodToolRegistrar,
@@ -12,6 +13,9 @@ import { asRecord } from "../../../shared/search-filter.ts";
 import { filterBigeyeIssues } from "./search-filter.ts";
 
 /** Only ONE trailing slash is dropped here — not `requiredBaseUrl`'s strip-them-all. */
+/** A self-hosted Bigeye may sit on plain http; what a redirect points at is still checked. */
+const SELF_HOSTED = { requireSecureBase: false } as const;
+
 function apiBase(): string {
   const v = requiredEnv("BIGEYE_BASE_URL");
   return v.endsWith("/") ? v.slice(0, -1) : v;
@@ -83,11 +87,17 @@ interface IssuesPage {
  * (https://docs.bigeye.com/reference/issueservice_getissues-1.md).
  */
 async function fetchIssuesPage(pageSize: number, pageCursor: string | null): Promise<IssuesPage> {
-  const res = await fetchWithTimeout(`${apiBase()}/api/v1/issues/fetch`, {
-    method: "POST",
-    headers: { ...authHeader(), "Content-Type": "application/json" },
-    body: JSON.stringify(pageCursor === null ? { pageSize } : { pageSize, pageCursor }),
-  });
+  // A read sent as a POST: its redirect is refused like a write's, and worded as a read's.
+  const res = await guardedFetch(
+    "Bigeye",
+    `${apiBase()}/api/v1/issues/fetch`,
+    {
+      method: "POST",
+      headers: { ...authHeader(), "Content-Type": "application/json" },
+      body: JSON.stringify(pageCursor === null ? { pageSize } : { pageSize, pageCursor }),
+    },
+    { ...SELF_HOSTED, read: true },
+  );
   const text = await res.text();
   if (!res.ok) {
     throw new Error(`Bigeye ${String(res.status)}: ${text.slice(0, 400)}`);
@@ -111,9 +121,12 @@ async function fetchIssue(id: string): Promise<Record<string, unknown> | undefin
   // A non-integer, or an int32 overflow, cannot name an issue; nor does it reach the URL path.
   const issueId = int32Id(id);
   if (issueId === undefined) return undefined;
-  const res = await fetchWithTimeout(`${apiBase()}/api/v1/issues/${issueId}`, {
-    headers: authHeader(),
-  });
+  const res = await guardedFetch(
+    "Bigeye",
+    `${apiBase()}/api/v1/issues/${issueId}`,
+    { headers: authHeader() },
+    SELF_HOSTED,
+  );
   const text = await res.text();
   if (res.status === 404) return undefined;
   if (!res.ok) {
@@ -138,11 +151,16 @@ async function updateIssueStatus(issueId: string, newStatus: string): Promise<vo
   if (id === undefined) {
     throw new Error(`Bigeye issue id must be an int32: ${issueId}`);
   }
-  const res = await fetchWithTimeout(`${apiBase()}/api/v1/issues/${id}`, {
-    method: "PUT",
-    headers: { ...authHeader(), "Content-Type": "application/json" },
-    body: JSON.stringify({ statusUpdate: { newStatus } }),
-  });
+  const res = await guardedFetch(
+    "Bigeye",
+    `${apiBase()}/api/v1/issues/${id}`,
+    {
+      method: "PUT",
+      headers: { ...authHeader(), "Content-Type": "application/json" },
+      body: JSON.stringify({ statusUpdate: { newStatus } }),
+    },
+    SELF_HOSTED,
+  );
   if (!res.ok) {
     throw new Error(
       `Bigeye updateIssue ${String(res.status)}: ${(await res.text()).slice(0, 400)}`,

@@ -2,8 +2,9 @@ import { z } from "zod";
 import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
 import { cursorListInputSchema } from "../../../shared/cursor-list-tool.ts";
 import { requiredEnv } from "../../../shared/env-json-api.ts";
+import { guardedFetch } from "../../../shared/guarded-fetch.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
-import { fetchWithTimeout, mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
+import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import {
   runReadOnlyMcpConnector,
   type ZodToolRegistrar,
@@ -62,17 +63,25 @@ async function mcGraphql(
   apiToken: string,
   query: string,
   variables: Record<string, unknown>,
+  kind: "read" | "write" = "read",
 ): Promise<Record<string, unknown>> {
-  const res = await fetchWithTimeout(GRAPHQL_URL, {
-    method: "POST",
-    headers: {
-      "x-mcd-id": apiId,
-      "x-mcd-token": apiToken,
-      "Content-Type": "application/json",
-      Accept: "application/json",
+  // `x-mcd-id` and `x-mcd-token` are custom headers, which a runtime re-sends on a cross-origin
+  // redirect: every redirect is refused, and worded by whether anything was being written.
+  const res = await guardedFetch(
+    "Monte Carlo",
+    GRAPHQL_URL,
+    {
+      method: "POST",
+      headers: {
+        "x-mcd-id": apiId,
+        "x-mcd-token": apiToken,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ query, variables }),
     },
-    body: JSON.stringify({ query, variables }),
-  });
+    { read: kind === "read" },
+  );
   const text = await res.text();
   if (!res.ok) {
     throw new Error(`Monte Carlo API error ${String(res.status)}: ${text.slice(0, 400)}`);
@@ -215,7 +224,13 @@ async function updateAlertStatus(
   if (!UUID_RE.test(incidentId)) {
     throw new Error(`Monte Carlo incident id must be an alert UUID: ${incidentId}`);
   }
-  await mcGraphql(apiId, apiToken, UPDATE_ALERT_STATUS_MUTATION, { uuid: incidentId, status });
+  await mcGraphql(
+    apiId,
+    apiToken,
+    UPDATE_ALERT_STATUS_MUTATION,
+    { uuid: incidentId, status },
+    "write",
+  );
 }
 
 /** One page (up to 500) of the last 59 days' alerts, for `_search`, which does not paginate. */

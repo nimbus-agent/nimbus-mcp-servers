@@ -2,8 +2,9 @@ import { z } from "zod";
 import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
 import { cursorListInputSchema } from "../../../shared/cursor-list-tool.ts";
 import { requiredBaseUrl, requiredEnv } from "../../../shared/env-json-api.ts";
+import { guardedFetch } from "../../../shared/guarded-fetch.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
-import { fetchWithTimeout, mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
+import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import {
   runReadOnlyMcpConnector,
   type ZodToolRegistrar,
@@ -15,19 +16,40 @@ function apiBase(): string {
   return requiredBaseUrl("LOOKER_BASE_URL");
 }
 
+/** A self-hosted Looker may sit on plain http; what a redirect points at is still checked. */
+const SELF_HOSTED = { requireSecureBase: false } as const;
+/** The login is a POST that writes nothing: its redirect is refused, and worded as a read's. */
+const LOGIN = { ...SELF_HOSTED, read: true } as const;
+
+/**
+ * Every Looker request goes through here, so neither the client secret of the login nor the
+ * access token of a later call is ever sent to an origin a redirect names.
+ */
+function lookerFetch(
+  url: string,
+  init: RequestInit,
+  options: typeof SELF_HOSTED | typeof LOGIN = SELF_HOSTED,
+): Promise<Response> {
+  return guardedFetch("Looker", url, init, options);
+}
+
 async function lookerLogin(): Promise<string> {
   const base = apiBase();
   const clientId = encodeURIComponent(requiredEnv("LOOKER_CLIENT_ID"));
   const clientSecret = encodeURIComponent(requiredEnv("LOOKER_CLIENT_SECRET"));
   const body = `client_id=${clientId}&client_secret=${clientSecret}`;
-  const res = await fetchWithTimeout(`${base}/api/4.0/login`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      Accept: "application/json",
+  const res = await lookerFetch(
+    `${base}/api/4.0/login`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+      },
+      body,
     },
-    body,
-  });
+    LOGIN,
+  );
   const text = await res.text();
   if (!res.ok) {
     throw new Error(`Looker login ${String(res.status)}: ${text.slice(0, 400)}`);
@@ -48,7 +70,7 @@ async function getArray(
 ): Promise<unknown[]> {
   const base = apiBase();
   const qs = page === undefined ? "" : `?limit=${page.limit}&offset=${page.offset}`;
-  const res = await fetchWithTimeout(`${base}${path}${qs}`, {
+  const res = await lookerFetch(`${base}${path}${qs}`, {
     headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
   });
   const text = await res.text();
@@ -155,7 +177,7 @@ export function registerLookerTools(reg: ZodToolRegistrar, server: unknown): voi
       const token = await lookerLogin();
       const base = apiBase();
       const epochSeconds = Math.floor(Date.now() / 1000);
-      const res = await fetchWithTimeout(
+      const res = await lookerFetch(
         `${base}/api/4.0/datagroups/${encodeURIComponent(p.datagroupId)}`,
         {
           method: "PATCH",
@@ -193,7 +215,7 @@ export function registerLookerTools(reg: ZodToolRegistrar, server: unknown): voi
     async (p) => {
       const token = await lookerLogin();
       const base = apiBase();
-      const res = await fetchWithTimeout(
+      const res = await lookerFetch(
         `${base}/api/4.0/scheduled_plans/${encodeURIComponent(p.scheduledPlanId)}/run_once`,
         {
           method: "POST",

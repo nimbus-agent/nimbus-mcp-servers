@@ -2,8 +2,9 @@ import { z } from "zod";
 import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
 import { cursorListInputSchema } from "../../../shared/cursor-list-tool.ts";
 import { requiredEnv } from "../../../shared/env-json-api.ts";
+import { guardedFetch } from "../../../shared/guarded-fetch.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
-import { fetchWithTimeout, mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
+import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import {
   runReadOnlyMcpConnector,
   type ZodToolRegistrar,
@@ -22,14 +23,21 @@ async function fetchAccessToken(
     `&client_id=${encodeURIComponent(clientId)}` +
     `&client_secret=${encodeURIComponent(clientSecret)}` +
     `&scope=${encodeURIComponent("https://analysis.windows.net/powerbi/api/.default")}`;
-  const res = await fetchWithTimeout(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      Accept: "application/json",
+  // The token request is a POST that writes nothing: a redirect is refused, so the client secret
+  // goes to login.microsoftonline.com and nowhere else.
+  const res = await guardedFetch(
+    "Power BI",
+    url,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+      },
+      body,
     },
-    body,
-  });
+    { read: true },
+  );
   const text = await res.text();
   if (!res.ok) {
     throw new Error(`Power BI token error ${String(res.status)}: ${text.slice(0, 400)}`);
@@ -57,7 +65,7 @@ async function accessToken(): Promise<string> {
 }
 
 async function listReports(accessToken: string): Promise<unknown[]> {
-  const res = await fetchWithTimeout("https://api.powerbi.com/v1.0/myorg/reports", {
+  const res = await guardedFetch("Power BI", "https://api.powerbi.com/v1.0/myorg/reports", {
     headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
   });
   const text = await res.text();
@@ -70,7 +78,8 @@ async function listReports(accessToken: string): Promise<unknown[]> {
 
 /** Fetch a dataset's table names for lineage (`GET /datasets/{id}/tables`); empty on any failure. */
 async function fetchDatasetTables(accessToken: string, datasetId: string): Promise<string[]> {
-  const res = await fetchWithTimeout(
+  const res = await guardedFetch(
+    "Power BI",
     `https://api.powerbi.com/v1.0/myorg/datasets/${encodeURIComponent(datasetId)}/tables`,
     { headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" } },
   );
@@ -106,7 +115,7 @@ async function queueRefresh(
   url: string,
   what: "dataset" | "dataflow",
 ): Promise<void> {
-  const res = await fetchWithTimeout(url, {
+  const res = await guardedFetch("Power BI", url, {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
     body: JSON.stringify({ notifyOption: "NoNotification" }),
