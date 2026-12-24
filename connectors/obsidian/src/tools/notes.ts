@@ -105,11 +105,14 @@ function isNotFound(err: unknown): boolean {
  * settings folder and the ignored folders, and nothing else in the vault: not another kind of
  * file, and nothing under `.obsidian`, where sync and publishing plugins keep their tokens. Every
  * note `obsidian_list` returns passes; so does a note of a vault nested in this one, which the
- * list gives under its own vault. The check is made on the path
- * as asked and again on the place it really names, so no other spelling of the settings folder
- * (a link inside the vault, a trailing dot on Windows) gets past it.
+ * list gives under its own vault. The check is made on the path as asked and again on the place it
+ * really names, so no other spelling of the settings folder (a link inside the vault, a trailing
+ * dot on Windows) gets past it.
  *
- * `relPath` in the result uses forward slashes, so the note has the one id it is listed under.
+ * `relPath` in the result parts folders with forward slashes on every platform, so a note of this
+ * vault gets the id it is listed under however its path was typed. A note of a nested vault read
+ * this way does not: its id here is this vault's with the path from this vault, while the list
+ * gives it the nested vault's id and the path from there.
  * A note that is not there is "Note not found", never the runtime's message with its full path.
  */
 export function readRequestedNote(

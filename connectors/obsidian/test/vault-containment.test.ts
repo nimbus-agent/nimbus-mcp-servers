@@ -435,8 +435,16 @@ describe("obsidian_get reads notes only, as obsidian_list lists them", () => {
     const got = (await configured.callJson("obsidian_get", {
       vault: outer,
       path: "team/inner.md",
-    })) as { title: string };
+    })) as { id: string; path: string; title: string };
     expect(got.title).toBe("Inner");
+    // The reply names the vault that was asked, so its id is not the one the list gives the note.
+    expect(got.path).toBe("team/inner.md");
+    const listed = (await configured.callJson("obsidian_list", {})) as {
+      id: string;
+      path: string;
+    }[];
+    expect(listed.find((n) => n.path === "inner.md")?.id).toBeDefined();
+    expect(listed.map((n) => n.id)).not.toContain(got.id);
   });
 
   // A backslash separates folders on Windows only. Elsewhere it is a character of a file's
