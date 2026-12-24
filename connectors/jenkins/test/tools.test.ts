@@ -127,8 +127,27 @@ describe("jenkins reads", () => {
     });
     const url = new URL(stub.only.url);
     expect(`${url.origin}${url.pathname}`).toBe(`${BASE}/api/json`);
-    expect(url.searchParams.get("tree")).toStartWith("jobs[name,fullname,url,jobs[");
+    expect(url.searchParams.get("tree")).toStartWith("jobs[name,fullName,url,jobs[");
     expect(stub.only.headers["authorization"]).toBe(BASIC);
+  });
+
+  // Jenkins matches a `tree` name exactly: asked for `fullname` it leaves the field out, and a
+  // job in a folder was then listed by its short name, which `jenkins_job_get` cannot find.
+  // Checked against a public Jenkins on 2026-12-24: `fullname` returns no field, `fullName` does.
+  it("job_list asks for fullName as Jenkins spells it, so a nested job keeps its folder", async () => {
+    fetchStub?.restore();
+    fetchStub = stubFetch((req) => {
+      const tree = new URL(req.url).searchParams.get("tree") ?? "";
+      const full = (name: string) => (/\bfullName\b/.test(tree) ? { fullName: name } : {});
+      return JSON.stringify({
+        jobs: [
+          { name: "folder", ...full("folder"), jobs: [{ name: "inner", ...full("folder/inner") }] },
+        ],
+      });
+    });
+    expect(await tools.callJson("jenkins_job_list")).toEqual({
+      jobs: [{ fullName: "folder" }, { fullName: "folder/inner" }],
+    });
   });
 
   it("job_list answers an empty list when the root carries no jobs array", async () => {
