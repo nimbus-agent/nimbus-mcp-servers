@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { envAuthHeaders, requiredEnv } from "../../../shared/env-json-api.ts";
 import { guardedFetch } from "../../../shared/guarded-fetch.ts";
+import { htmlInsteadOfJson, looksLikeHtmlPage } from "../../../shared/json-read.ts";
 import {
   createRegisterSimpleTool,
   createZodToolRegistrar,
@@ -32,6 +33,11 @@ async function grafanaGet(path: string): Promise<unknown> {
   try {
     return JSON.parse(text) as unknown;
   } catch {
+    // Text that is not JSON is passed on as it is, but not an HTML page: that is a sign-in or
+    // proxy page answering in Grafana's place, and passing it on read as a successful answer.
+    if (looksLikeHtmlPage(text)) {
+      throw new Error(htmlInsteadOfJson("Grafana"));
+    }
     return { raw: text };
   }
 }

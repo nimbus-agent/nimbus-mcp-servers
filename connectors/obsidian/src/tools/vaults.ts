@@ -41,11 +41,54 @@ export function loadVaultPaths(): readonly string[] {
 export type VaultEntry = { id: string; root: string; name: string };
 
 export function discoverVaults(roots: readonly string[]): readonly VaultEntry[] {
-  const out: VaultEntry[] = [];
-  for (const r of roots) {
-    walkForVaults(r, out);
+  return discoverVaultsAndProblems(roots).vaults;
+}
+
+export interface VaultDiscovery {
+  readonly vaults: readonly VaultEntry[];
+  /**
+   * One line for each configured entry that gave no vault, or one for an empty list. An entry is
+   * named by its position and never by its path: a vault root is not repeated to a caller.
+   */
+  readonly problems: readonly string[];
+}
+
+export function discoverVaultsAndProblems(roots: readonly string[]): VaultDiscovery {
+  const vaults: VaultEntry[] = [];
+  const problems: string[] = roots.length === 0 ? ["the list is empty"] : [];
+  roots.forEach((root, i) => {
+    const found: VaultEntry[] = [];
+    walkForVaults(root, found);
+    vaults.push(...found);
+    if (found.length === 0) {
+      problems.push(`entry ${String(i + 1)} ${whyNoVault(root)}`);
+    }
+  });
+  return { vaults, problems };
+}
+
+function whyNoVault(root: string): string {
+  let isFolder: boolean;
+  try {
+    isFolder = statSync(root).isDirectory();
+  } catch {
+    return "is not a folder that exists";
   }
-  return out;
+  return isFolder
+    ? `holds no vault (no folder under it has a ${VAULT_MARKER} folder)`
+    : "is a file, not a folder";
+}
+
+/**
+ * Refuses when discovery found no vault at all, saying why. Without it a listing over no vault is
+ * an empty list, which reads as "the vault has no notes" when the configured folder is simply not
+ * there.
+ */
+export function requireSomeVault(discovery: VaultDiscovery): void {
+  if (discovery.vaults.length > 0) return;
+  throw new Error(
+    `No Obsidian vault was found from OBSIDIAN_VAULT_PATHS_JSON: ${discovery.problems.join("; ")}`,
+  );
 }
 
 function walkForVaults(dir: string, out: VaultEntry[]): void {

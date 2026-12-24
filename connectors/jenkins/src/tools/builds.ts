@@ -1,6 +1,7 @@
 /** Build tools: list, read, trigger, abort and log. */
 
 import { z } from "zod";
+import { htmlInsteadOfJson } from "../../../../shared/json-read.ts";
 import { mcpJsonResult as jsonResult } from "../../../../shared/mcp-tool-kit.ts";
 import {
   jenkinsAuthHeader,
@@ -96,6 +97,11 @@ export function registerBuildTools(kit: JenkinsRegistrars): void {
       const text = await res.text();
       if (!res.ok) {
         throw new Error(`Jenkins log ${String(res.status)}: ${text.slice(0, 400)}`);
+      }
+      // A console log is plain text. An answer typed as HTML is a sign-in or proxy page, which
+      // used to come back as the log. The type decides, not the text: a log may print HTML.
+      if (/^\s*text\/html\b/i.test(res.headers.get("content-type") ?? "")) {
+        throw new Error(htmlInsteadOfJson("Jenkins", "the build log"));
       }
       const maxLines = parsed.maxLines ?? 200;
       const lines = text.split(/\r?\n/);

@@ -6,7 +6,7 @@ import {
   createRegisterSimpleTool,
   createZodToolRegistrar,
 } from "../../../../shared/mcp-tool-kit.ts";
-import { discoverVaults, loadVaultPaths } from "./vaults.ts";
+import { discoverVaultsAndProblems, loadVaultPaths } from "./vaults.ts";
 
 export function createObsidianRegistrars(
   server: ConsentServer & { tool: (...args: never) => unknown },
@@ -26,9 +26,10 @@ export function createObsidianRegistrars(
     scopeKinds: ["vault"],
   });
 
-  const VAULTS = discoverVaults(loadVaultPaths());
+  const DISCOVERY = discoverVaultsAndProblems(loadVaultPaths());
+  const VAULTS = DISCOVERY.vaults;
 
-  return { VAULTS, reg, registerWriteTool };
+  return { VAULTS, DISCOVERY, reg, registerWriteTool };
 }
 
 export type ObsidianRegistrars = ReturnType<typeof createObsidianRegistrars>;

@@ -10,8 +10,10 @@ import { jenkinsGetJsonExpectOk } from "./rest.ts";
 export function registerJobTools(kit: JenkinsRegistrars): void {
   const { reg } = kit;
 
+  // `fullName`, exactly: Jenkins matches a `tree` name case-sensitively and leaves an unknown
+  // one out without an error, so `fullname` returned short names only.
   const JOBS_TREE =
-    "jobs[name,fullname,url,jobs[name,fullname,url,jobs[name,fullname,url,jobs[name,fullname,url]]]]";
+    "jobs[name,fullName,url,jobs[name,fullName,url,jobs[name,fullName,url,jobs[name,fullName,url]]]]";
 
   type JobNode = {
     name?: string;
