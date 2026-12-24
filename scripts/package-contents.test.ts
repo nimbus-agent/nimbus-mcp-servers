@@ -23,6 +23,37 @@ describe("published tarball", () => {
     expect(missing).toEqual([]);
   });
 
+  // The root README sends a standalone user to `connectors/<id>/README.md` for a connector's tools
+  // and variables. Those files were not in the package, so after an install the pointer led nowhere.
+  test("ships every connector's README", () => {
+    const missing = connectorDirs(ROOT)
+      .map((id) => `connectors/${id}/README.md`)
+      .filter((f) => !files.includes(f));
+    expect(missing).toEqual([]);
+  });
+
+  // A connector that reads a variable of its own must name it in its README: outside the gateway
+  // the README is the only place a user can learn it before the first error.
+  test("a connector README names the variables its server file and tools read directly", () => {
+    const read = /(?:requireProcessEnv|requiredEnv|requiredBaseUrl)\(\s*"([A-Z][A-Z0-9_]+)"/g;
+    const unnamed = connectorDirs(ROOT).flatMap((id) => {
+      const readme = readFileSync(join(ROOT, "connectors", id, "README.md"), "utf8");
+      return ["server.ts", "tools.ts"].flatMap((file) => {
+        let source: string;
+        try {
+          source = readFileSync(join(ROOT, "connectors", id, "src", file), "utf8");
+        } catch {
+          return [];
+        }
+        return [...source.matchAll(read)]
+          .map((m) => m[1] ?? "")
+          .filter((name) => !name.startsWith("NIMBUS_MCP_") && !readme.includes(name))
+          .map((name) => `${id}: ${name}`);
+      });
+    });
+    expect(unnamed).toEqual([]);
+  });
+
   test("ships the launcher the bin field points at", () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
       bin: Record<string, string>;

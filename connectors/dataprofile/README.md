@@ -40,6 +40,14 @@ nimbus ask "which local dataset has an order_id column?"
 The configured directory (`dataprofile.dir`) is added to the sandbox filesystem
 read allow-list at spawn time; the connector has no network access.
 
+## Standalone
+
+Outside the gateway there is no Vault: set these in the environment your MCP client starts the connector with.
+
+| Variable | Required | What it holds |
+| --- | --- | --- |
+| `DATAPROFILE_DIR` | yes | The folder of data files to profile. It must exist. |
+
 ## Tools
 
 - `dataprofile_list` — list profiled data files (path, format, columns + types, column count, row estimate, size).

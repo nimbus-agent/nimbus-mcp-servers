@@ -26,6 +26,10 @@ nimbus connector auth aws
 nimbus ask "What tables are in my analytics database in Athena?"
 ```
 
+## Standalone
+
+This connector has no variable of its own. It runs the `aws` CLI, which must be installed, and uses that tool's own credentials and Region: `AWS_PROFILE`, or `AWS_ACCESS_KEY_ID` with `AWS_SECRET_ACCESS_KEY`, and `AWS_DEFAULT_REGION`.
+
 ## Tools
 
 - `athena_list` — list data catalogs, databases, or table metadata (metadata only).

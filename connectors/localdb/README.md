@@ -36,6 +36,14 @@ nimbus ask "find the SQL query I wrote that joins orders and customers"
 The configured scripts directory (`localdb.scripts_dir`) is added to the sandbox
 filesystem read allow-list at spawn time; the connector has no network access.
 
+## Standalone
+
+Outside the gateway there is no Vault: set these in the environment your MCP client starts the connector with.
+
+| Variable | Required | What it holds |
+| --- | --- | --- |
+| `LOCALDB_SCRIPTS_DIR` | yes | The folder of saved `.sql` files. It must exist. |
+
 ## Tools
 
 - `localdb_list` — list saved SQL queries (relative path, title, size, line count, SQL text). A

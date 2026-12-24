@@ -26,7 +26,10 @@ nimbus vault set sonarqube.url https://sonarqube.example.com
 ```
 
 The Gateway injects `sonarqube.token` as `SONARQUBE_TOKEN` env at spawn
-time; the connector itself never touches the vault. The gateway-side
+time; the connector itself never touches the vault. Standalone, set `SONARQUBE_TOKEN` yourself.
+Two more variables are optional: `SONARQUBE_URL` for a self-hosted server (default
+`https://sonarcloud.io`), and `SONARQUBE_ORGANIZATION`, which limits the project list to one
+organization. The gateway-side
 syncable (`packages/gateway/src/connectors/sonarqube-sync.ts`) walks
 `/api/components/search?qualifiers=TRK` → `/api/issues/search` and
 upserts each open issue with metadata
