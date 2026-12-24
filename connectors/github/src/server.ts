@@ -2,7 +2,7 @@ import { createConnectorServer } from "../../../shared/connector-server.ts";
 import { registerGithubTools } from "./tools.ts";
 
 const { server, start } = createConnectorServer(
-  { name: "nimbus-github", version: "0.1.0" },
+  { name: "nimbus-github" },
   {
     // Machine-readable security tiering, so a client can surface it rather than relying on a
     // human having read the NOTICE file.

@@ -35,7 +35,7 @@ const env = requireAllProcessEnv([
   "PROTONMAIL_SMTP_PASSWORD",
 ]);
 
-const { server, start } = createConnectorServer({ name: "nimbus-protonmail", version: "0.1.0" });
+const { server, start } = createConnectorServer({ name: "nimbus-protonmail" });
 
 registerProtonmailTools(
   server,

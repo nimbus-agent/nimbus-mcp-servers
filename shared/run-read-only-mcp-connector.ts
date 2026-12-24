@@ -29,10 +29,7 @@ export interface BuiltConnector {
  * the one place a connector's server is built.
  */
 export interface BuildReadOnlyMcpConnectorOptions {
-  readonly createConnector?: (info: {
-    readonly name: string;
-    readonly version: string;
-  }) => BuiltConnector;
+  readonly createConnector?: (info: { readonly name: string }) => BuiltConnector;
 }
 
 export type RunReadOnlyMcpConnectorOptions = BuildReadOnlyMcpConnectorOptions;
@@ -43,7 +40,7 @@ function build(
   options: BuildReadOnlyMcpConnectorOptions | undefined,
 ): BuiltConnector {
   const make = options?.createConnector ?? createConnectorServer;
-  const built = make({ name: serverName, version: "0.1.0" });
+  const built = make({ name: serverName });
   const reg = createZodToolRegistrar(createRegisterSimpleTool(built.server));
   // The SERVER is passed to `register` as a second argument. Despite this helper's name, several
   // of its connectors expose write tools, and those need the server to build a consent registrar.

@@ -41,7 +41,7 @@ try {
   // non-fatal; listEvents/list tools will re-discover on demand
 }
 
-const { server, start } = createConnectorServer({ name: "nimbus-apple", version: "0.1.0" });
+const { server, start } = createConnectorServer({ name: "nimbus-apple" });
 
 registerAppleTools(server, {
   client: createAppleImapClient(email, appPw),

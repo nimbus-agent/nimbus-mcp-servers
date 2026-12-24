@@ -31,7 +31,7 @@ const env = requireAllProcessEnv([
   "IMAP_SMTP_PASSWORD",
 ]);
 
-const { server, start } = createConnectorServer({ name: "nimbus-imap", version: "0.1.0" });
+const { server, start } = createConnectorServer({ name: "nimbus-imap" });
 
 registerImapTools(
   server,
