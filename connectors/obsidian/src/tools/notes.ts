@@ -1,7 +1,7 @@
 /** Listing a vault's notes and reading one with its frontmatter and title. */
 
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, join, relative, resolve, sep } from "node:path";
 import { assertRealpathWithinVault, assertWithinVault } from "./vault-paths.ts";
 import { DEFAULT_IGNORED_DIR_NAMES, VAULT_MARKER } from "./vaults.ts";
 
@@ -21,7 +21,7 @@ function walkNotes(currentDir: string, vaultRoot: string, out: string[]): void {
   }
   if (currentDir !== vaultRoot && entries.includes(VAULT_MARKER)) return;
   for (const e of entries) {
-    if (e === VAULT_MARKER || DEFAULT_IGNORED_DIR_NAMES.has(e)) continue;
+    if (isSettingsFolderName(e) || DEFAULT_IGNORED_DIR_NAMES.has(e)) continue;
     const full = join(currentDir, e);
     let isFile = false;
     let isDir = false;
@@ -36,7 +36,7 @@ function walkNotes(currentDir: string, vaultRoot: string, out: string[]): void {
       continue;
     }
     if (isFile && full.toLowerCase().endsWith(".md")) {
-      out.push(relative(vaultRoot, full).replaceAll("\\", "/"));
+      out.push(slashed(relative(vaultRoot, full)));
     } else if (isDir) {
       walkNotes(full, vaultRoot, out);
     }
@@ -64,21 +64,32 @@ export function readNote(
   return { title, body, raw };
 }
 
-/** `rel` with forward slashes, as the walk spells a note's path. */
+/**
+ * A note's path as its id spells it: folders parted by forward slashes. Only Windows parts folders
+ * with a backslash; elsewhere it is a character of a file's name and stays one, so the path still
+ * names that file.
+ */
 function slashed(rel: string): string {
-  return rel.replaceAll("\\", "/");
+  return sep === "\\" ? rel.replaceAll("\\", "/") : rel;
 }
 
 /**
- * Whether the walk could list `rel` (forward slashes, relative to the vault): a `.md` file with no
- * part of its path in the vault's settings folder or an ignored folder. The settings folder is
- * matched whatever its case, since most filesystems open `.OBSIDIAN` as `.obsidian`.
+ * The vault's settings folder, whatever its case: most filesystems open `.OBSIDIAN` as `.obsidian`.
+ * One rule for the walk and for a requested path, so every note that is listed can be read.
  */
-function isListableNotePath(rel: string): boolean {
+function isSettingsFolderName(name: string): boolean {
+  return name.toLowerCase() === VAULT_MARKER;
+}
+
+/**
+ * Whether `rel` (as {@link slashed} spells it, relative to the vault) is a note the tools serve: a
+ * `.md` file with no part of its path in the settings folder or an ignored folder.
+ */
+function isServedNotePath(rel: string): boolean {
   if (!rel.toLowerCase().endsWith(".md")) return false;
   return !rel
     .split("/")
-    .some((part) => part.toLowerCase() === VAULT_MARKER || DEFAULT_IGNORED_DIR_NAMES.has(part));
+    .some((part) => isSettingsFolderName(part) || DEFAULT_IGNORED_DIR_NAMES.has(part));
 }
 
 /** The codes of "there is no such note": nothing there, a folder there, or a file on the way. */
@@ -90,9 +101,11 @@ function isNotFound(err: unknown): boolean {
 }
 
 /**
- * The note `obsidian_get` was asked for by a path the caller wrote. Reads what `obsidian_list`
- * could list and nothing else in the vault: not another kind of file, and nothing under
- * `.obsidian`, where sync and publishing plugins keep their tokens. The check is made on the path
+ * The note `obsidian_get` was asked for by a path the caller wrote. Reads a `.md` file outside the
+ * settings folder and the ignored folders, and nothing else in the vault: not another kind of
+ * file, and nothing under `.obsidian`, where sync and publishing plugins keep their tokens. Every
+ * note `obsidian_list` returns passes; so does a note of a vault nested in this one, which the
+ * list gives under its own vault. The check is made on the path
  * as asked and again on the place it really names, so no other spelling of the settings folder
  * (a link inside the vault, a trailing dot on Windows) gets past it.
  *
@@ -106,7 +119,7 @@ export function readRequestedNote(
   const root = resolve(vaultRoot);
   const abs = assertWithinVault(root, requested);
   const relPath = slashed(relative(root, abs));
-  if (!isListableNotePath(relPath)) {
+  if (!isServedNotePath(relPath)) {
     throw new Error(`Not a note in this vault: ${requested}`);
   }
   assertRealpathWithinVault(root, abs, requested);
@@ -117,7 +130,7 @@ export function readRequestedNote(
     if (isNotFound(err)) throw new Error(`Note not found: ${requested}`);
     throw err;
   }
-  if (!isListableNotePath(slashed(relative(realpathSync.native(root), real)))) {
+  if (!isServedNotePath(slashed(relative(realpathSync.native(root), real)))) {
     throw new Error(`Not a note in this vault: ${requested}`);
   }
   try {

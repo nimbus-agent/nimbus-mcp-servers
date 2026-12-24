@@ -76,7 +76,7 @@ export function registerNoteTools(kit: ObsidianRegistrars): void {
 
   reg(
     "obsidian_get",
-    "Read a single Obsidian note by id, or by (vault, path) pair. Reads the notes `obsidian_list` returns (`.md` files) and no other file in the vault: nothing under `.obsidian`.",
+    "Read a single Obsidian note by id, or by (vault, path) pair. Reads `.md` files, which covers every note `obsidian_list` returns, and no other file in the vault: nothing under `.obsidian`.",
     obsidianGetSchema,
     syncToolHandler((parsed) => {
       let v: VaultEntry | undefined;

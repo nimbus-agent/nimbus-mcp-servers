@@ -416,6 +416,29 @@ describe("obsidian_get reads notes only, as obsidian_list lists them", () => {
     }
   });
 
+  it("lists no note from a settings folder spelled in another case, so every listed note reads", async () => {
+    // The walk matched the folder's name exactly and the read matched it in any case, so a note
+    // under `.OBSIDIAN` was listed and then refused by the id the list gave it.
+    const root = vault({ "alpha.md": NOTE_A, "sub/.OBSIDIAN/kept.md": "# Kept by a plugin\n" });
+    const configured = configureVaults(root);
+    const listed = (await configured.callJson("obsidian_list", {})) as { id: string }[];
+    expect(listed.map((n) => n.id.split("#")[1])).toEqual(["alpha.md"]);
+    await expect(
+      configured.call("obsidian_get", { vault: root, path: "sub/.OBSIDIAN/kept.md" }),
+    ).rejects.toThrow("Not a note in this vault: sub/.OBSIDIAN/kept.md");
+  });
+
+  it("reads a note of a vault nested in this one by path, which the list gives under its own vault", async () => {
+    const outer = vault({ "outer.md": "# Outer\n", "team/inner.md": "# Inner\n" });
+    mkdirSync(join(outer, "team", ".obsidian"));
+    const configured = configureVaults(outer);
+    const got = (await configured.callJson("obsidian_get", {
+      vault: outer,
+      path: "team/inner.md",
+    })) as { title: string };
+    expect(got.title).toBe("Inner");
+  });
+
   // A backslash separates folders on Windows only. Elsewhere it is a character of a file's
   // name, so the same request names a file that is not there; both halves are held, each on
   // the platforms where it is true.
@@ -444,6 +467,29 @@ describe("obsidian_get reads notes only, as obsidian_list lists them", () => {
           (err: unknown) => err,
         );
       expect((failure as Error).message).toBe("Note not found: sub\\deep note.md");
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "reads the file whose name holds a backslash, not the note in the folder (not Windows)",
+    async () => {
+      // The path was turned to forward slashes before the read, so this request opened
+      // `sub/deep note.md`, another note, and the list gave the file an id that named that one.
+      const { root, configured } = vaultWithOtherFiles();
+      writeFileSync(join(root, "sub\\deep note.md"), "# Backslash In The Name\n", "utf8");
+      const got = (await configured.callJson("obsidian_get", {
+        vault: root,
+        path: "sub\\deep note.md",
+      })) as { id: string; path: string; title: string };
+      expect(got.title).toBe("Backslash In The Name");
+      expect(got.path).toBe("sub\\deep note.md");
+      const listed = (await configured.callJson("obsidian_list", {})) as { id: string }[];
+      expect(listed.map((n) => n.id)).toContain(got.id);
+      const inFolder = (await configured.callJson("obsidian_get", {
+        vault: root,
+        path: "sub/deep note.md",
+      })) as { title: string };
+      expect(inFolder.title).toBe("Beta Note");
     },
   );
 
