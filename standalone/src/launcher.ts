@@ -267,9 +267,29 @@ export async function runStandalone(
     );
   }
 
-  const mod = await importConnector(entry);
-  // Mirrors run-bundled-connector.ts: most connectors connect their transport at module scope, ten
-  // guard on import.meta.main and export startConnector() instead.
-  await mod.startConnector?.();
+  try {
+    const mod = await importConnector(entry);
+    // Mirrors run-bundled-connector.ts: most connectors connect their transport at module scope,
+    // ten guard on import.meta.main and export startConnector() instead.
+    await mod.startConnector?.();
+  } catch (e) {
+    process.stderr.write(startFailure(id, e));
+    return 1;
+  }
   return 0;
+}
+
+/**
+ * What a connector that failed while starting says on stderr.
+ *
+ * The reason comes first, on a line of its own: a client shows "failed to start" and a person
+ * reads the first line. A plain `Error` is a refusal the connector worded itself (a variable that
+ * is not set, a write scope that cannot be parsed), so its message is the whole story. Anything
+ * else is a fault nobody worded, and its stack follows for the bug report.
+ */
+function startFailure(id: string, e: unknown): string {
+  const reason = e instanceof Error ? e.message : String(e);
+  const line = `nimbus-connector ${id}: failed to start: ${reason}\n`;
+  const worded = e instanceof Error && e.constructor === Error;
+  return worded || !(e instanceof Error) || e.stack === undefined ? line : `${line}${e.stack}\n`;
 }

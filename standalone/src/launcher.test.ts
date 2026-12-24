@@ -171,6 +171,53 @@ describe("arguments after the connector id", () => {
   });
 });
 
+describe("a connector that fails while starting", () => {
+  /** Run the launcher with an importer that fails, and return its code and stderr. */
+  async function failedStart(
+    importer: Parameters<typeof runStandalone>[1],
+  ): Promise<{ code: number; err: string }> {
+    const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      const code = await runStandalone(["github"], importer);
+      return { code, err: stderr.mock.calls.map((c) => String(c[0])).join("") };
+    } finally {
+      stderr.mockRestore();
+    }
+  }
+
+  test("a refusal the connector worded is one line naming the connector, and exit code 1", async () => {
+    const out = await failedStart(() => Promise.reject(new Error("IMAP_HOST is not set")));
+    expect(out).toEqual({
+      code: 1,
+      err: "nimbus-connector github: failed to start: IMAP_HOST is not set\n",
+    });
+  });
+
+  test("a failure inside startConnector is reported the same way", async () => {
+    const out = await failedStart(() =>
+      Promise.resolve({ startConnector: () => Promise.reject(new Error("no vault configured")) }),
+    );
+    expect(out).toEqual({
+      code: 1,
+      err: "nimbus-connector github: failed to start: no vault configured\n",
+    });
+  });
+
+  test("a fault nobody worded keeps its stack, after the line that says why", async () => {
+    const out = await failedStart(() => Promise.reject(new TypeError("x is not a function")));
+    const [first, ...rest] = out.err.split("\n");
+    expect(out.code).toBe(1);
+    expect(first).toBe("nimbus-connector github: failed to start: x is not a function");
+    expect(rest.join("\n")).toContain("launcher.test.ts");
+  });
+
+  test("something thrown that is not an Error is still one line", async () => {
+    const notAnError: unknown = "plain text";
+    const out = await failedStart(() => Promise.reject(notAnError));
+    expect(out).toEqual({ code: 1, err: "nimbus-connector github: failed to start: plain text\n" });
+  });
+});
+
 describe("connector startup shapes", () => {
   test("calls startConnector when the connector exports one", async () => {
     let started = 0;
