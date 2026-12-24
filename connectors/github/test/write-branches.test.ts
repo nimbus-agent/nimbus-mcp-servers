@@ -208,13 +208,19 @@ describe("github branch create / ref get (gateway mode)", () => {
   });
 
   it("refuses a lookup body that is not a 40-hex sha, and sends no POST", async () => {
-    const stub = serve(table({ [`GET ${COMMITS}/refs/heads/main`]: "<html>oops</html>" }));
-    await run(async () => {
-      await expect(
-        tools.call("github_branch_create", { ...REPO_ARGS, branch: "b", fromRef: "main" }),
-      ).rejects.toThrow(/sha/i);
-    });
-    expect(stub.calls).toHaveLength(1);
+    // A sign-in page is named as one; any other body fails the sha check. Neither reaches the POST.
+    for (const [body, said] of [
+      ["oops, no such ref", /sha/i],
+      ["<html>oops</html>", /answered with an HTML page/],
+    ] as const) {
+      const stub = serve(table({ [`GET ${COMMITS}/refs/heads/main`]: body }));
+      await run(async () => {
+        await expect(
+          tools.call("github_branch_create", { ...REPO_ARGS, branch: "b", fromRef: "main" }),
+        ).rejects.toThrow(said);
+      });
+      expect(stub.calls).toHaveLength(1);
+    }
   });
 
   it("surfaces the 422 body when GitHub refuses the ref", async () => {

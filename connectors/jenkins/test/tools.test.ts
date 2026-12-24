@@ -93,7 +93,7 @@ describe("jenkins build actions", () => {
 
 describe("jenkins reads", () => {
   /** Answer every request with `reply`, replacing any stub already installed. */
-  function serve(reply: string | { status?: number; body?: string }): FetchStub {
+  function serve(reply: Parameters<typeof stubFetch>[0]): FetchStub {
     fetchStub?.restore();
     fetchStub = stubFetch(reply);
     return fetchStub;
@@ -169,6 +169,55 @@ describe("jenkins reads", () => {
     const limited = serve('{"builds":[]}');
     await tools.call("jenkins_build_list", { jobName: "api", limit: 5 });
     expect(limited.only.url).toBe(`${BASE}/job/api/api/json?tree=${tree(5)}`);
+  });
+
+  it("a read answered with an HTML page and status 200 is an error, not a null result", async () => {
+    // What an expired SSO session or a proxy answers. The four JSON reads returned `null`.
+    const page = "<!DOCTYPE html><html><body>Sign in to Jenkins</body></html>";
+    const said =
+      "Jenkins answered with an HTML page where JSON was expected. That is usually a sign-in or " +
+      "proxy page: check the address, and that the credential is still valid.";
+    for (const [tool, args] of [
+      ["jenkins_job_list", {}],
+      ["jenkins_job_get", { jobName: "api" }],
+      ["jenkins_build_list", { jobName: "api" }],
+      ["jenkins_build_get", { jobName: "api", buildNumber: 3 }],
+    ] as const) {
+      serve(page);
+      const failure = await tools.call(tool, args).then(
+        () => undefined,
+        (err: unknown) => err,
+      );
+      expect((failure as Error).message).toBe(said);
+    }
+  });
+
+  it("build_log_tail refuses an answer typed as HTML, and keeps a log that prints HTML", async () => {
+    serve({
+      body: "<html><body>Sign in to Jenkins</body></html>",
+      headers: { "content-type": "text/html;charset=utf-8" },
+    });
+    const failure = await tools
+      .call("jenkins_build_log_tail", { jobName: "api", buildNumber: 3 })
+      .then(
+        () => undefined,
+        (err: unknown) => err,
+      );
+    expect((failure as Error).message).toBe(
+      "Jenkins answered with an HTML page where the build log was expected. That is usually a " +
+        "sign-in or proxy page: check the address, and that the credential is still valid.",
+    );
+    expect((failure as Error).message).not.toContain("Sign in to");
+
+    serve({ body: "<html>\nrendered by the build", headers: { "content-type": "text/plain" } });
+    expect(
+      await tools.callJson("jenkins_build_log_tail", { jobName: "api", buildNumber: 3 }),
+    ).toEqual({
+      jobName: "api",
+      buildNumber: 3,
+      lineCount: 2,
+      tail: "<html>\nrendered by the build",
+    });
   });
 
   it("a failed read throws Jenkins' status and body", async () => {

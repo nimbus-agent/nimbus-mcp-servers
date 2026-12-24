@@ -129,6 +129,25 @@ refused on any redirect, so the secret in the request is never replayed.
 A plain-http `GITLAB_API_BASE_URL` is accepted for a self-hosted server; the token is then sent in
 clear.
 
+**Time limits.** On the connectors built on the shared JSON client, a read sent as a GET gives up
+when the whole answer, redirects included, has not arrived within 15 seconds, and the tool result
+says so (`<service>: no answer within 15 s`). That limit is the shared client's own transport's:
+a connector that hands the client a transport of its own gets that transport's limit instead,
+for a GET as for a POST (`cloudhealth` and `flexera` allow a read 60 seconds; `datadog` allows a
+GET 15 seconds and a query 60). A read sent as a POST (a search or filter endpoint) on the shared
+transport has no limit. Connectors with a client of their own, `grafana`, `github` and `jenkins` among
+them, end a request after 15 seconds too, with their transport's own error text. A write is not
+cut off by the connectors built on the shared JSON client, since ending it early would hide
+whether it was applied; your client's own tool timeout still applies. `argocd`, `flux`, `mlflow` and `unleash` end a write
+after 15 seconds too.
+
+**A sign-in page is not an answer.** When a service answers a read with an HTML page and status
+200 (an expired SSO session, a proxy, a captive portal), the connectors built on the shared JSON
+client, and `grafana`, say so: `<service> answered with an HTML page where JSON was expected`.
+Nothing of the page is repeated. `github` and `jenkins` reads say the same, and
+`jenkins_build_log_tail` refuses an answer typed as HTML instead of returning it as the log. The
+other connectors with a client of their own do not check this yet.
+
 ## Writes on one target run one after another
 
 Standalone, approved writes that name the same scope target run in turn, in the order they were

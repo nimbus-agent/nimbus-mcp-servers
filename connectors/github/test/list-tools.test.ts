@@ -72,3 +72,42 @@ describe("github list tools build GitHub's paged query, in a stable parameter or
     );
   });
 });
+
+describe("a GitHub read answered with an HTML page and status 200", () => {
+  // What a GitHub Enterprise server behind an expired SSO session, or a proxy, answers. Eight read
+  // tools returned `null` for it, a success.
+  const PAGE = "<!DOCTYPE html>\n<html><body>Sign in to GitHub Enterprise</body></html>";
+  const SAID =
+    "GitHub answered with an HTML page where JSON was expected. That is usually a sign-in or " +
+    "proxy page: check the address, and that the credential is still valid.";
+
+  it("is an error that names the cause and repeats none of the page", async () => {
+    fetchStub.restore();
+    fetchStub = stubFetch(PAGE);
+    for (const [tool, args] of [
+      ["github_repo_list", {}],
+      ["github_repo_get", REPO],
+      ["github_pr_list", REPO],
+      ["github_pr_get", { ...REPO, pullNumber: 4 }],
+      ["github_issue_list", REPO],
+      ["github_issue_get", { ...REPO, issueNumber: 4 }],
+      ["github_ci_runs", REPO],
+      ["github_ci_run_get", { ...REPO, runId: 4 }],
+    ] as const) {
+      const failure = await tools.call(tool, args).then(
+        () => undefined,
+        (err: unknown) => err,
+      );
+      expect(`${tool}: ${(failure as Error | undefined)?.message ?? "resolved"}`).toBe(
+        `${tool}: ${SAID}`,
+      );
+    }
+  });
+
+  it("leaves a write's answer alone: the request was sent, so it is not reported as failed", async () => {
+    fetchStub.restore();
+    fetchStub = stubFetch(PAGE);
+    await tools.call("github_issue_create", { ...REPO, title: "t" });
+    expect(fetchStub.only.method).toBe("POST");
+  });
+});
