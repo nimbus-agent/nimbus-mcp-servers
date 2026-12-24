@@ -58,6 +58,7 @@ function collectSqlFiles(root: string): Promise<string[]> {
   return walkFiles(root, {
     maxFiles: MAX_FILES,
     maxDepth: MAX_WALK_DEPTH,
+    rootSetBy: "LOCALDB_SCRIPTS_DIR",
     select: byExtension(".sql"),
   });
 }

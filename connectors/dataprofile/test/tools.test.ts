@@ -140,6 +140,14 @@ describe("dataprofile tools", () => {
     expect(limited.matches).toHaveLength(1);
   });
 
+  it("a DATAPROFILE_DIR that does not exist is an error naming it, not an empty list", async () => {
+    const missing = join(dir, "no-such-folder");
+    process.env["DATAPROFILE_DIR"] = missing;
+    await expect(tools.call("dataprofile_list", {})).rejects.toThrow(
+      `The folder ${missing} (set by DATAPROFILE_DIR) does not exist`,
+    );
+  });
+
   it("every tool refuses when DATAPROFILE_DIR is unset", async () => {
     delete process.env["DATAPROFILE_DIR"];
     for (const [name, args] of [

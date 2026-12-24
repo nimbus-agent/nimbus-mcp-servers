@@ -68,11 +68,12 @@ export function optionalEnv(name: string, fallback: string): string {
 }
 
 /**
- * `value` of variable `name`, refused when it is a URL with userinfo (`https://user:pass@host`).
- * Credentials in a base URL ride along into every request line and every library error that
- * quotes it; each connector has its own credential variables for them. The message names the
- * variable, never the value. A value that does not parse as a URL is left to fail where it is
- * used, as it did before this check.
+ * `value` of variable `name`, refused when it is not an `http(s)` address or is one with userinfo
+ * (`https://user:pass@host`). Credentials in a base URL ride along into every request line and
+ * every library error that quotes it; each connector has its own credential variables for them.
+ * A bare host (`dbc-1234.cloud.databricks.com`) used to pass here and fail at the first request
+ * as `Invalid URL`, which names neither the variable nor what is wrong with it. Either message
+ * names the variable, never the value.
  */
 function withoutUserinfo(name: string, value: string): string {
   let parsed: URL | undefined;
@@ -81,7 +82,10 @@ function withoutUserinfo(name: string, value: string): string {
   } catch {
     parsed = undefined;
   }
-  if (parsed !== undefined && (parsed.username !== "" || parsed.password !== "")) {
+  if (parsed === undefined || (parsed.protocol !== "https:" && parsed.protocol !== "http:")) {
+    throw new Error(`${name} must be a full address that starts with https:// (or http://)`);
+  }
+  if (parsed.username !== "" || parsed.password !== "") {
     throw new Error(
       `${name} must not carry credentials; set them in the connector's credential variables instead`,
     );

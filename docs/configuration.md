@@ -129,6 +129,17 @@ refused on any redirect, so the secret in the request is never replayed.
 A plain-http `GITLAB_API_BASE_URL` is accepted for a self-hosted server; the token is then sent in
 clear.
 
+**A base address needs its scheme.** A variable that holds a service's address (`DATABRICKS_HOST`,
+`MLFLOW_HOST`, `WORKDAY_TENANT_HOST`, `ELASTICSEARCH_URL` and the like) must be a full address that
+starts with `https://` or `http://`. A bare host such as `dbc-1234.cloud.databricks.com` is refused
+with a message that names the variable.
+
+**A folder variable must name a folder that exists.** `DATAPROFILE_DIR`,
+`GREAT_EXPECTATIONS_RESULTS_DIR`, `LOCALDB_SCRIPTS_DIR` and `STORYBOOK_DIR`: a folder that is
+missing, or a file given in its place, is an error that names the path and the variable, not an
+empty result. `storybook` also says when the folder has no `index.json` or `stories.json`, and when
+the manifest is not JSON or is larger than 16 MiB.
+
 ## Writes on one target run one after another
 
 Standalone, approved writes that name the same scope target run in turn, in the order they were

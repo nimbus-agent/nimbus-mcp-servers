@@ -214,6 +214,7 @@ function collectDataFiles(root: string): Promise<Array<{ path: string; format: D
   return walkFiles(root, {
     maxFiles: MAX_FILES,
     maxDepth: MAX_WALK_DEPTH,
+    rootSetBy: "DATAPROFILE_DIR",
     select: (entry, full) => {
       const format = EXT_FORMAT[extOf(entry.name)];
       return format === undefined ? undefined : { path: full, format };

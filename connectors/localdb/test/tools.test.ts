@@ -113,6 +113,14 @@ describe("localdb tools", () => {
     expect(await paths("drop table")).toEqual([]);
   });
 
+  it("a LOCALDB_SCRIPTS_DIR that does not exist is an error naming it, not an empty list", async () => {
+    const missing = join(dir, "no-such-folder");
+    process.env["LOCALDB_SCRIPTS_DIR"] = missing;
+    await expect(tools.call("localdb_list", {})).rejects.toThrow(
+      `The folder ${missing} (set by LOCALDB_SCRIPTS_DIR) does not exist`,
+    );
+  });
+
   it("every tool refuses when LOCALDB_SCRIPTS_DIR is unset", async () => {
     delete process.env["LOCALDB_SCRIPTS_DIR"];
     for (const [name, args] of [

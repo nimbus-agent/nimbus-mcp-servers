@@ -203,6 +203,14 @@ describe("great_expectations tools", () => {
     expect(limited.matches).toHaveLength(1);
   });
 
+  it("a GREAT_EXPECTATIONS_RESULTS_DIR that does not exist is an error naming it, not an empty list", async () => {
+    const missing = join(dir, "no-such-folder");
+    process.env["GREAT_EXPECTATIONS_RESULTS_DIR"] = missing;
+    await expect(tools.call("great_expectations_list", {})).rejects.toThrow(
+      `The folder ${missing} (set by GREAT_EXPECTATIONS_RESULTS_DIR) does not exist`,
+    );
+  });
+
   it("every tool refuses when GREAT_EXPECTATIONS_RESULTS_DIR is unset", async () => {
     delete process.env["GREAT_EXPECTATIONS_RESULTS_DIR"];
     for (const [name, args] of [

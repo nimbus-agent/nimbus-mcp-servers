@@ -224,6 +224,7 @@ function collectJsonFiles(root: string): Promise<string[]> {
   return walkFiles(root, {
     maxFiles: MAX_FILES,
     maxDepth: MAX_WALK_DEPTH,
+    rootSetBy: "GREAT_EXPECTATIONS_RESULTS_DIR",
     select: byExtension(".json"),
   });
 }
