@@ -416,16 +416,36 @@ describe("obsidian_get reads notes only, as obsidian_list lists them", () => {
     }
   });
 
-  it("gives a note reached with backslashes the id it is listed under", async () => {
-    const { root, configured } = vaultWithOtherFiles();
-    const listed = (await configured.callJson("obsidian_list", {})) as { id: string }[];
-    const got = (await configured.callJson("obsidian_get", {
-      vault: root,
-      path: "sub\\deep note.md",
-    })) as { id: string; path: string };
-    expect(got.path).toBe("sub/deep note.md");
-    expect(listed.map((n) => n.id)).toContain(got.id);
-  });
+  // A backslash separates folders on Windows only. Elsewhere it is a character of a file's
+  // name, so the same request names a file that is not there; both halves are held, each on
+  // the platforms where it is true.
+  it.skipIf(process.platform !== "win32")(
+    "gives a note reached with backslashes the id it is listed under (Windows)",
+    async () => {
+      const { root, configured } = vaultWithOtherFiles();
+      const listed = (await configured.callJson("obsidian_list", {})) as { id: string }[];
+      const got = (await configured.callJson("obsidian_get", {
+        vault: root,
+        path: "sub\\deep note.md",
+      })) as { id: string; path: string };
+      expect(got.path).toBe("sub/deep note.md");
+      expect(listed.map((n) => n.id)).toContain(got.id);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "reads a backslash as part of the file name where it is one (not Windows)",
+    async () => {
+      const { root, configured } = vaultWithOtherFiles();
+      const failure = await configured
+        .call("obsidian_get", { vault: root, path: "sub\\deep note.md" })
+        .then(
+          () => undefined,
+          (err: unknown) => err,
+        );
+      expect((failure as Error).message).toBe("Note not found: sub\\deep note.md");
+    },
+  );
 
   it("says a missing note is not found, without the folder it looked in", async () => {
     const { root, configured } = vaultWithOtherFiles();
