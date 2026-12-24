@@ -47,10 +47,10 @@ Tools exposed:
 
 | Tool | Purpose |
 | --- | --- |
-| `obsidian_list` | List notes (id, vault, path, title), optionally for one `vault` (id or path), or those whose frontmatter contains `tag`; `limit` 1-500 (default 200). |
+| `obsidian_list` | List notes (id, vault, path, title), optionally for one `vault` (id or path), or those whose frontmatter contains `tag` (with or without its leading `#`); `limit` 1-500 (default 200). |
 | `obsidian_get` | Read one note, by `id` (`obsidian:<vaultId>#<path>`) or by `vault` plus `path`. Returns the title and the body without its frontmatter. |
 | `obsidian_search` | Case-insensitive substring search of note titles and bodies, optionally in one `vault`: `limit` 1-200 (default 50). Each hit carries a snippet of up to 240 characters. |
-| `obsidian_append_to_daily_note` (write) | Append `content` to the daily note of `vault_id` for `date_iso` (`YYYY-MM-DD`, today in UTC when omitted). |
+| `obsidian_append_to_daily_note` (write) | Append `content` to the daily note of `vault_id` for `date_iso` (`YYYY-MM-DD`, a day on the calendar; today in UTC when omitted). |
 | `obsidian_daily_note_get` | Read the end of the same daily note that the append would write: the last 16 KiB at most, starting on a character boundary. A missing note is `exists: false`. |
 
 The daily note's location follows the vault's own `.obsidian/daily-notes.json` (`folder` and

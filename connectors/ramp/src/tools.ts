@@ -22,15 +22,21 @@ const token = createAccessTokenCache({
     const clientSecret = requiredEnv("RAMP_CLIENT_SECRET");
     const body = new URLSearchParams({ grant_type: "client_credentials", scope: TOKEN_SCOPE });
     // A 3xx on this POST is refused: the client secret must never be replayed to a redirect target.
-    const res = await guardedFetch("Ramp", `${BASE}${TOKEN_PATH}`, {
-      method: "POST",
-      headers: {
-        Authorization: encodeBasicAuthHeader(clientId, clientSecret),
-        "Content-Type": "application/x-www-form-urlencoded",
-        Accept: "application/json",
+    const res = await guardedFetch(
+      "Ramp",
+      `${BASE}${TOKEN_PATH}`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: encodeBasicAuthHeader(clientId, clientSecret),
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json",
+        },
+        body: body.toString(),
       },
-      body: body.toString(),
-    });
+      // A token exchange changes nothing in Ramp, so its refusal is worded as a read's.
+      { read: true },
+    );
     return { ok: res.ok, status: res.status, text: await res.text() };
   },
 });

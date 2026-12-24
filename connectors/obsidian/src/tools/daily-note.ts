@@ -18,6 +18,21 @@ import {
 } from "./vault-paths.ts";
 import { requireVault, type VaultEntry } from "./vaults.ts";
 
+/**
+ * A `YYYY-MM-DD` that is a day on the calendar. `new Date("2020-02-30T00:00:00Z")` is 1 March, so
+ * without this a write asked for 30 February lands in another day's note.
+ */
+function isCalendarDate(dateIso: string): boolean {
+  const date = new Date(`${dateIso}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === dateIso;
+}
+
+const dateIsoSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine(isCalendarDate, { message: "date_iso is not a day on the calendar" })
+  .optional();
+
 export function registerDailyNoteTools(kit: ObsidianRegistrars): void {
   const { VAULTS, reg, registerWriteTool } = kit;
 
@@ -43,10 +58,7 @@ export function registerDailyNoteTools(kit: ObsidianRegistrars): void {
   const appendDailyNoteSchema = z.object({
     vault_id: z.string().min(1),
     content: z.string().min(1),
-    date_iso: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .optional(),
+    date_iso: dateIsoSchema,
   });
 
   registerWriteTool(
@@ -101,10 +113,7 @@ export function registerDailyNoteTools(kit: ObsidianRegistrars): void {
 
   const dailyNoteGetSchema = z.object({
     vault_id: z.string().min(1),
-    date_iso: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .optional(),
+    date_iso: dateIsoSchema,
   });
 
   reg(

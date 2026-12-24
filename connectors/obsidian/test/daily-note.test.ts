@@ -1,7 +1,7 @@
 // Daily notes: file names, appending and reading.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, readSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, readSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   type CapturedTools,
@@ -322,6 +322,26 @@ describe("obsidian_daily_note_get", () => {
     await expect(
       tools.call("obsidian_daily_note_get", { vault_id: "x", date_iso: "2026-3-4" }),
     ).rejects.toThrow();
+  });
+
+  it("rejects a date that is not on the calendar, for the read and for the write", async () => {
+    const { configured, id, root } = await dailyVault(undefined);
+    for (const date_iso of ["2020-02-30", "2021-02-29", "2026-13-01", "2026-00-10", "2026-04-31"]) {
+      await expect(
+        configured.call("obsidian_daily_note_get", { vault_id: id, date_iso }),
+      ).rejects.toThrow();
+      await expect(
+        configured.call("obsidian_append_to_daily_note", { vault_id: id, content: "x", date_iso }),
+      ).rejects.toThrow();
+    }
+    // Nothing was written under another day's name (30 February used to land in 1 March).
+    expect(readdirSync(root).filter((name) => /^\d{4}-\d{2}-\d{2}\.md$/.test(name))).toEqual([]);
+    // A leap day that exists is still a date.
+    const leap = (await configured.callJson("obsidian_daily_note_get", {
+      vault_id: id,
+      date_iso: "2024-02-29",
+    })) as DailyNoteReply;
+    expect(leap).toMatchObject({ path: "2024-02-29.md" });
   });
 
   it("rejects a daily-note path that is a folder, not a file", async () => {

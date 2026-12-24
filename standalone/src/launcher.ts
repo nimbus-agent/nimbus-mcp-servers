@@ -183,12 +183,20 @@ const USAGE = `usage: nimbus-connector <connector-id>
 
 Starts one connector as an MCP server over stdio.
 
-  --list    print every connector id, one per line
-  --help    print this text
+  --list       print every connector id, one per line
+  --version    print the package version
+  --help       print this text
 
 Credentials come from environment variables. Setup for each MCP client:
 https://github.com/nimbus-agent/nimbus-mcp-servers#readme
 `;
+
+/** The version of the package this launcher was installed from. */
+export function packageVersion(): string {
+  const manifest = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "package.json");
+  const parsed = JSON.parse(readFileSync(manifest, "utf8")) as { version?: unknown };
+  return typeof parsed.version === "string" ? parsed.version : "unknown";
+}
 
 /** How a connector entrypoint is loaded. Injectable so tests need not import a real stdio server. */
 export type ConnectorImporter = (entry: string) => Promise<{
@@ -215,9 +223,15 @@ export async function runStandalone(
     return 2;
   }
   // Matched before `resolveConnectorEntry`: the id pattern allows a leading hyphen, so it would take
-  // each for the id of a connector that does not exist.
-  if (id === "--help" || id === "-h") {
+  // each for the id of a connector that does not exist. A request for help wins wherever it stands,
+  // so `nimbus-connector github --help` prints the usage and does not start a server that waits
+  // on stdin.
+  if (argv.includes("--help") || argv.includes("-h")) {
     process.stdout.write(USAGE);
+    return 0;
+  }
+  if (id === "--version") {
+    process.stdout.write(`${packageVersion()}\n`);
     return 0;
   }
   if (id === "--list") {
@@ -240,6 +254,17 @@ export async function runStandalone(
   if (!verdict.eligible) {
     process.stderr.write(`${verdict.reason}\n`);
     return 3;
+  }
+
+  // A connector takes no argument: its settings are environment variables. Said, not refused: a
+  // client configuration that passes one (`--stdio` is common) worked before and still does.
+  if (argv.length > 1) {
+    process.stderr.write(
+      `nimbus-connector: ignoring ${argv
+        .slice(1)
+        .map((a) => JSON.stringify(a))
+        .join(" ")}; a connector takes no arguments\n`,
+    );
   }
 
   const mod = await importConnector(entry);

@@ -18,7 +18,7 @@ export function registerNoteTools(kit: ObsidianRegistrars): void {
 
   reg(
     "obsidian_list",
-    "List Obsidian notes (optionally filtered by vault id, vault path, or frontmatter tag).",
+    "List Obsidian notes (optionally filtered by vault id, vault path, or frontmatter tag; the tag with or without its leading #).",
     obsidianListSchema,
     syncToolHandler((parsed) => {
       const limit = parsed.limit ?? 200;
@@ -27,6 +27,11 @@ export function registerNoteTools(kit: ObsidianRegistrars): void {
           ? undefined
           : requireVault(VAULTS, parsed.vault, "Unknown vault");
       const targetVaults = filterVault === undefined ? VAULTS : [filterVault];
+      // Frontmatter lists a tag without the `#` a person types in a note body.
+      const tag = parsed.tag?.replace(/^#+/, "");
+      if (tag === "") {
+        throw new Error("tag names no tag: give the tag's name after the #");
+      }
       const out: Array<{
         id: string;
         vault_id: string;
@@ -38,9 +43,9 @@ export function registerNoteTools(kit: ObsidianRegistrars): void {
         for (const rel of listNotesInVault(v.root)) {
           if (out.length >= limit) break;
           const { title, raw } = readNote(v.root, rel);
-          if (parsed.tag !== undefined) {
+          if (tag !== undefined) {
             const fm = FRONTMATTER_RE.exec(raw);
-            if (!fm?.[1]?.includes(parsed.tag)) continue;
+            if (!fm?.[1]?.includes(tag)) continue;
           }
           out.push({
             id: noteIdFor(v.id, rel),

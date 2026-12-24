@@ -7,8 +7,12 @@ connector as a standalone MCP server over stdio.
 npx @nimbus-dev/connectors github
 ```
 
-`nimbus-connector --list` prints every connector id, one per line, and `--help` prints the usage.
-Neither starts a connector.
+`nimbus-connector --list` prints every connector id, one per line, `--version` prints the package
+version, and `--help` prints the usage. None of them starts a connector, and `--help` wins wherever
+it stands: `nimbus-connector github --help` prints the usage too.
+
+A connector takes no argument of its own; its settings are environment variables. Anything after
+the id is named on stderr as ignored, and the connector starts.
 
 The id is validated against a strict allow-list — lowercase letters, digits and hyphens — **before**
 it is joined into a path, so a separator or `..` cannot escape the connectors directory and import
@@ -18,8 +22,8 @@ an arbitrary module.
 
 | Code | Meaning |
 | --- | --- |
-| `0` | The server ran and exited normally — your client closed the connection — or `--list` or `--help` printed its answer. |
-| `1` | The connector itself failed while starting: a variable it reads at startup is unset (`IMAP_HOST is not set`), or the write-scope variable holds a term it cannot parse. The error is on stderr. |
+| `0` | The server ran and exited normally — your client closed the connection — or `--list`, `--version` or `--help` printed its answer. |
+| `1` | The connector itself failed while starting: a variable it reads at startup is unset (`IMAP_HOST is not set`), the write-scope variable holds a term it cannot parse, or `NIMBUS_MCP_AUDIT_LOG` is a relative path. The error is on stderr. |
 | `2` | No id given, an id that is not a valid shape, or an id with no matching connector. |
 | `3` | The connector exists but is **not eligible** to run standalone. |
 

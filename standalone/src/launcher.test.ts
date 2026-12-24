@@ -23,6 +23,7 @@ import {
 import { resetConnectorModeForTests } from "../../shared/connector-mode.ts";
 import {
   listConnectorIds,
+  packageVersion,
   resolveConnectorEntry,
   runStandalone,
   standaloneEligibility,
@@ -119,6 +120,54 @@ describe("--list and --help", () => {
       expect(out).toContain("usage: nimbus-connector <connector-id>");
       expect(out).toContain("--list");
     }
+  });
+
+  test("a request for help after a connector id prints the usage and starts nothing", async () => {
+    for (const argv of [
+      ["github", "--help"],
+      ["github", "-h"],
+      ["--list", "--help"],
+    ]) {
+      const { code, out } = await stdoutOf(argv);
+      expect({ argv, code }).toEqual({ argv, code: 0 });
+      expect(out).toContain("usage: nimbus-connector <connector-id>");
+    }
+  });
+
+  test("--version prints the version of the package, the one in its package.json", async () => {
+    const { code, out } = await stdoutOf(["--version"]);
+    const manifest = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")) as {
+      version: string;
+    };
+    expect(code).toBe(0);
+    expect(out).toBe(`${manifest.version}\n`);
+    expect(packageVersion()).toMatch(/^\d+\.\d+\.\d+/);
+    expect(out).not.toContain("unknown");
+  });
+});
+
+describe("arguments after the connector id", () => {
+  /** Run the launcher with a connector that starts at once, and return what it wrote to stderr. */
+  async function stderrOf(argv: readonly string[]): Promise<{ code: number; err: string }> {
+    const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      const code = await runStandalone(argv, () => Promise.resolve({}));
+      return { code, err: stderr.mock.calls.map((c) => String(c[0])).join("") };
+    } finally {
+      stderr.mockRestore();
+    }
+  }
+
+  test("are named on stderr as ignored, and the connector still starts", async () => {
+    const { code, err } = await stderrOf(["github", "--stdio", "extra arg"]);
+    expect(code).toBe(0);
+    expect(err).toBe(
+      'nimbus-connector: ignoring "--stdio" "extra arg"; a connector takes no arguments\n',
+    );
+  });
+
+  test("nothing is written when there are none", async () => {
+    expect(await stderrOf(["github"])).toEqual({ code: 0, err: "" });
   });
 });
 
