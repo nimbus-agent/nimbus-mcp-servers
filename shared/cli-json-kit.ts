@@ -166,8 +166,10 @@ export function gcloudProjectArgs(): string[] {
 
 /**
  * The environment for a `gcloud` spawn: the process environment, with
- * `GOOGLE_APPLICATION_CREDENTIALS` — the key file gcloud reads natively — re-set to its trimmed
- * value when it is set.
+ * `GOOGLE_APPLICATION_CREDENTIALS` re-set to its trimmed value when it is set. That variable is
+ * for Google's client libraries: gcloud does not sign in with it (its own sign-in, or the file
+ * `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE` names, does that), so a caller must not present it as
+ * the way to give gcloud a credential.
  */
 export function gcloudEnv(): Record<string, string | undefined> {
   const env = { ...process.env } as Record<string, string | undefined>;

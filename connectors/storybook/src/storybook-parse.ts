@@ -42,13 +42,32 @@ function parseManifest(buf: Buffer, path: string): unknown {
   }
 }
 
+/** The system's code for a failed read (`EACCES`, `EISDIR`, ...); the message is left out, it can hold more than the path. */
+function failureCode(cause: unknown): string {
+  const code = (cause as { code?: unknown } | null)?.code;
+  return typeof code === "string" && code !== "" ? code : "unknown error";
+}
+
+/**
+ * Whether a failed read says nothing is there. `ENOTDIR` is the answer for a name under a file,
+ * which is the mistyped-folder case `whyNoManifest` explains. Any other failure (no permission, a
+ * folder where the file should be) is a path that exists and cannot be read, and saying "missing"
+ * for it sends the reader to look for a file that is already there.
+ */
+function isMissing(cause: unknown): boolean {
+  const code = failureCode(cause);
+  return code === "ENOENT" || code === "ENOTDIR";
+}
+
 /** Why neither manifest name could be read under `root`. */
 async function whyNoManifest(root: string): Promise<string> {
   const where = `${root} (set by STORYBOOK_DIR)`;
   try {
     if (!(await stat(root)).isDirectory()) return `${where} is a file, not a folder`;
-  } catch {
-    return `The folder ${where} does not exist`;
+  } catch (cause) {
+    return isMissing(cause)
+      ? `The folder ${where} does not exist`
+      : `The folder ${where} could not be read (${failureCode(cause)})`;
   }
   return `No ${MANIFEST_NAMES.join(" or ")} in the folder ${where}`;
 }
@@ -65,6 +84,11 @@ async function readManifest(root: string): Promise<unknown> {
       return parseManifest(buf, join(root, name));
     } catch (cause) {
       if (cause instanceof ManifestProblem) problem ??= cause;
+      else if (!isMissing(cause)) {
+        problem ??= new ManifestProblem(
+          `${join(root, name)} could not be read (${failureCode(cause)})`,
+        );
+      }
       // otherwise it is not there: try the next candidate name
     }
   }

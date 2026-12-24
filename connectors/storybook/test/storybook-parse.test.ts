@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -144,4 +144,26 @@ describe("loadStories (real fs)", () => {
     );
     expect((await loadStories()).map((s) => s.id)).toEqual(["a--b"]);
   });
+
+  test("a manifest that is there but cannot be read is not reported as missing", async () => {
+    // A folder under the manifest's name: the read fails, and not because nothing is there. The
+    // same branch answers a file the process may not read.
+    await mkdir(join(dir, "index.json"));
+    const unreadable = new RegExp(
+      `^${escapeRegExp(join(dir, "index.json"))} could not be read \\(E[A-Z]+\\)$`,
+    );
+    await expect(loadStories()).rejects.toThrow(unreadable);
+
+    // The other manifest is still tried, and used when it can be read.
+    await writeFile(
+      join(dir, "stories.json"),
+      JSON.stringify({ v: 3, stories: { "a--b": { id: "a--b", kind: "A", story: "B" } } }),
+      "utf8",
+    );
+    expect((await loadStories()).map((s) => s.id)).toEqual(["a--b"]);
+  });
 });
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

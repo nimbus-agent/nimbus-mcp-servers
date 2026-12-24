@@ -138,7 +138,8 @@ with a message that names the variable.
 `GREAT_EXPECTATIONS_RESULTS_DIR`, `LOCALDB_SCRIPTS_DIR` and `STORYBOOK_DIR`: a folder that is
 missing, or a file given in its place, is an error that names the path and the variable, not an
 empty result. `storybook` also says when the folder has no `index.json` or `stories.json`, and when
-the manifest is not JSON or is larger than 16 MiB.
+the manifest is not JSON, is larger than 16 MiB, or is there and cannot be read (the error names
+the path and the system's code, such as `EACCES`).
 
 **A file that is there but cannot be read is not "nothing there".** `dataprofile_get` gives
 `item: null` only when no data file is at the path; broken JSON, a `.json` over 64 MiB and a
