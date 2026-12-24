@@ -2,8 +2,9 @@ import { z } from "zod";
 import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
 import { cursorListInputSchema } from "../../../shared/cursor-list-tool.ts";
 import { requiredBaseUrl, requiredEnv } from "../../../shared/env-json-api.ts";
+import { guardedFetch } from "../../../shared/guarded-fetch.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
-import { fetchWithTimeout, mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
+import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import {
   runReadOnlyMcpConnector,
   type ZodToolRegistrar,
@@ -20,19 +21,41 @@ interface SigninResult {
   siteId: string;
 }
 
+/** A self-hosted Tableau Server may sit on plain http; what a redirect points at is still checked. */
+const SELF_HOSTED = { requireSecureBase: false } as const;
+/** The sign-in is a POST that writes nothing: its redirect is refused, and worded as a read's. */
+const SIGNIN = { ...SELF_HOSTED, read: true } as const;
+
+/**
+ * Every Tableau request goes through here, so neither the personal access token of the sign-in
+ * nor the `X-Tableau-Auth` session token (a custom header, which a runtime re-sends on a
+ * cross-origin redirect) is ever sent to an origin a redirect names.
+ */
+function tableauFetch(
+  url: string,
+  init: RequestInit,
+  options: typeof SELF_HOSTED | typeof SIGNIN = SELF_HOSTED,
+): Promise<Response> {
+  return guardedFetch("Tableau", url, init, options);
+}
+
 async function tableauSignin(): Promise<SigninResult> {
   const base = apiBase();
-  const res = await fetchWithTimeout(`${base}/api/3.4/auth/signin`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({
-      credentials: {
-        personalAccessTokenName: requiredEnv("TABLEAU_PAT_NAME"),
-        personalAccessTokenSecret: requiredEnv("TABLEAU_PAT_SECRET"),
-        site: { contentUrl: "" },
-      },
-    }),
-  });
+  const res = await tableauFetch(
+    `${base}/api/3.4/auth/signin`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        credentials: {
+          personalAccessTokenName: requiredEnv("TABLEAU_PAT_NAME"),
+          personalAccessTokenSecret: requiredEnv("TABLEAU_PAT_SECRET"),
+          site: { contentUrl: "" },
+        },
+      }),
+    },
+    SIGNIN,
+  );
   const text = await res.text();
   if (!res.ok) {
     throw new Error(`Tableau signin ${String(res.status)}: ${text.slice(0, 400)}`);
@@ -59,10 +82,9 @@ async function listViews(
 ): Promise<{ views: unknown[]; totalAvailable: number }> {
   const base = apiBase();
   const qs = page === undefined ? "" : `?pageSize=${page.pageSize}&pageNumber=${page.pageNumber}`;
-  const res = await fetchWithTimeout(
-    `${base}/api/3.4/sites/${encodeURIComponent(siteId)}/views${qs}`,
-    { headers: { "X-Tableau-Auth": token, Accept: "application/json" } },
-  );
+  const res = await tableauFetch(`${base}/api/3.4/sites/${encodeURIComponent(siteId)}/views${qs}`, {
+    headers: { "X-Tableau-Auth": token, Accept: "application/json" },
+  });
   const text = await res.text();
   if (!res.ok) {
     throw new Error(`Tableau views ${String(res.status)}: ${text.slice(0, 400)}`);
@@ -79,7 +101,7 @@ async function listViews(
 async function tableauRefresh(kind: "datasources" | "workbooks", id: string): Promise<string> {
   const { token, siteId } = await tableauSignin();
   const base = apiBase();
-  const res = await fetchWithTimeout(
+  const res = await tableauFetch(
     `${base}/api/3.4/sites/${encodeURIComponent(siteId)}/${kind}/${encodeURIComponent(id)}/refresh`,
     {
       method: "POST",

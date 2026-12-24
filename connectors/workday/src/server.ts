@@ -1,10 +1,7 @@
 import { z } from "zod";
+import { guardedFetch } from "../../../shared/guarded-fetch.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
-import {
-  fetchWithTimeout,
-  mcpJsonResult as jsonResult,
-  requireProcessEnv,
-} from "../../../shared/mcp-tool-kit.ts";
+import { mcpJsonResult as jsonResult, requireProcessEnv } from "../../../shared/mcp-tool-kit.ts";
 import {
   runReadOnlyMcpConnector,
   type ZodToolRegistrar,
@@ -30,7 +27,14 @@ function authHeader(): Record<string, string> {
 }
 
 async function wdGet(path: string): Promise<unknown> {
-  const res = await fetchWithTimeout(`${apiBase()}${path}`, { headers: authHeader() });
+  // The tenant host is the owner's own setting, so a plain-http one keeps working; a redirect
+  // is followed only on that host, so the access token goes nowhere else.
+  const res = await guardedFetch(
+    "Workday",
+    `${apiBase()}${path}`,
+    { headers: authHeader() },
+    { requireSecureBase: false },
+  );
   const text = await res.text();
   if (!res.ok) {
     throw new Error(`Workday ${String(res.status)}: ${text.slice(0, 400)}`);
