@@ -9,7 +9,7 @@
  */
 import {
   createMcpServer,
-  type McpInputRequired,
+  McpInputRequired,
   type McpJsonObject,
   type McpServer,
   McpStateError,
@@ -21,6 +21,13 @@ import {
 } from "@nimbus-dev/sdk/mcp-server";
 import { z } from "zod";
 import { scrubErrorText } from "./error-text.ts";
+import {
+  limitFor,
+  MAX_RESULT_BYTES_ENV,
+  oversizeMessage,
+  parseMaxResultBytes,
+  resultBytes,
+} from "./result-size-limit.ts";
 
 /** What a tool callback may return: a result, or (the consent kit only) a request for input. */
 export type LayerToolReturn = McpToolResult | McpInputRequired;
@@ -79,6 +86,11 @@ export interface LayerServer {
 
 export interface LayerServerOptions {
   readonly instructions?: string;
+  /**
+   * The most one tool result may weigh, in UTF-8 bytes (`shared/result-size-limit.ts`). Default:
+   * what `NIMBUS_MCP_MAX_RESULT_BYTES` says, or 4 MiB. For a test; a connector does not pass it.
+   */
+  readonly maxResultBytes?: number;
 }
 
 type Registered = {
@@ -101,6 +113,9 @@ export function createLayerServer(
   options: LayerServerOptions = {},
 ): LayerServer {
   const tools = new Map<string, Registered>();
+  // Read once, here: an invalid value stops the connector as it starts, as the write budget's does.
+  const maxResultBytes =
+    options.maxResultBytes ?? parseMaxResultBytes(process.env[MAX_RESULT_BYTES_ENV]);
 
   const toolsFor: LayerServer["toolsFor"] = (purpose, client) => {
     const out: McpTool[] = [];
@@ -147,8 +162,9 @@ export function createLayerServer(
           }
           parsed = result.data;
         }
+        let returned: LayerToolReturn;
         try {
-          return await cb(parsed, ctx);
+          returned = await cb(parsed, ctx);
         } catch (e) {
           // A request state that failed verification is a protocol error; the layer answers it.
           if (e instanceof McpStateError) throw e;
@@ -160,6 +176,14 @@ export function createLayerServer(
           // a CLI's stderr or a library's error: `scrubErrorText` replaces those.
           throw new McpToolError(scrubErrorText(messageOf(e)));
         }
+        // After the catch, not inside it: this message is ours and is sent as written. A request
+        // for input (the consent kit's) is not a result and is passed on.
+        if (!(returned instanceof McpInputRequired)) {
+          const bytes = resultBytes(returned);
+          const limit = limitFor(name, maxResultBytes);
+          if (bytes > limit) throw new McpToolError(oversizeMessage(name, bytes, limit));
+        }
+        return returned;
       },
     };
     const entry: Registered = {
