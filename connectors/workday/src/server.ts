@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { requiredBaseUrl } from "../../../shared/env-json-api.ts";
 import { guardedFetch } from "../../../shared/guarded-fetch.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
 import { mcpJsonResult as jsonResult, requireProcessEnv } from "../../../shared/mcp-tool-kit.ts";
@@ -8,12 +9,8 @@ import {
 } from "../../../shared/run-read-only-mcp-connector.ts";
 import { filterWorkdayWorkers } from "./search-filter.ts";
 
-function trimSlash(s: string): string {
-  return s.endsWith("/") ? s.slice(0, -1) : s;
-}
-
 function apiBase(): string {
-  const host = trimSlash(requireProcessEnv("WORKDAY_TENANT_HOST"));
+  const host = requiredBaseUrl("WORKDAY_TENANT_HOST");
   const tenant = requireProcessEnv("WORKDAY_TENANT");
   // Workday Staffing REST: /ccx/api/staffing/v6/<tenant>/workers
   return `${host}/ccx/api/staffing/v6/${encodeURIComponent(tenant)}`;

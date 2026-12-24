@@ -36,10 +36,14 @@ export function registerIssueTools(kit: JiraRegistrars): void {
           "assignee",
         ],
       });
-      const res = await jiraFetch(baseUrl, email, token, JQL_SEARCH_PATH, {
-        method: "POST",
-        body,
-      });
+      const res = await jiraFetch(
+        baseUrl,
+        email,
+        token,
+        JQL_SEARCH_PATH,
+        { method: "POST", body },
+        { read: true },
+      );
       return mcpJsonResultFromTextIfOk("Jira", res, {
         jsonParseErrorMessage: "Jira: invalid JSON from search",
       });

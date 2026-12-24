@@ -35,6 +35,17 @@ key (e.g. `europe-west4`); when absent it defaults to `us-central1`:
 nimbus vault set gcp.region europe-west4
 ```
 
+## Standalone
+
+Outside the gateway there is no Vault: set these in the environment your MCP client starts the connector with.
+
+| Variable | Required | What it holds |
+| --- | --- | --- |
+| `VERTEX_AI_REGION` | no | The region to read. Default `us-central1`; a call can name another. |
+| `GOOGLE_CLOUD_PROJECT` | no | Passed to `gcloud` as `--project` when set; otherwise the project `gcloud` is configured with. |
+
+The connector runs the `gcloud` CLI, which must be installed, and uses that tool's own credentials: a sign-in made with `gcloud auth login` (or `gcloud auth activate-service-account` for a service account key), or a credential file named by `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE`. `GOOGLE_APPLICATION_CREDENTIALS` does not sign `gcloud` in.
+
 ## Tools
 
 - `vertex_ai_list` — list models in a region (metadata only).

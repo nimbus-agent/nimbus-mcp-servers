@@ -47,6 +47,23 @@ The IMAP host is contacted on its IMAP port (typically 993) and the SMTP host on
 its submission port (typically 465 or 587). These non-443 host:port entries are
 added to the sandbox network allow-list at spawn time.
 
+## Standalone
+
+Outside the gateway there is no Vault: set these in the environment your MCP client starts the connector with.
+
+| Variable | Required | What it holds |
+| --- | --- | --- |
+| `IMAP_HOST` | yes | The IMAP server's host name. |
+| `IMAP_PORT` | no | The IMAP port. Default `993`. |
+| `IMAP_USERNAME` | yes | The IMAP sign-in name. |
+| `IMAP_PASSWORD` | yes | The IMAP password. |
+| `IMAP_SMTP_HOST` | yes | The SMTP server's host name. |
+| `IMAP_SMTP_PORT` | no | The SMTP port. Default `465`. |
+| `IMAP_SMTP_USERNAME` | yes | The SMTP sign-in name. |
+| `IMAP_SMTP_PASSWORD` | yes | The SMTP password. |
+
+All six required variables are read when the connector starts, the SMTP ones too: it does not start when one is unset, even to read mail.
+
 ## Tools
 
 - `imap_list` — list recent messages (headers + attachment metadata + preview).

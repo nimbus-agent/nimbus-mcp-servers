@@ -120,19 +120,28 @@ describe("profile.ts — I/O edges (real fs)", () => {
     });
   });
 
-  test("an oversized JSON document is skipped rather than parsed from a fragment", async () => {
+  test("an oversized JSON document is never parsed from a fragment: an error by name, left out of a listing", async () => {
     // The first 64 KiB — all a header peek reads — is a complete, valid JSON document, so only
     // the oversized-JSON rule keeps it from being profiled from that fragment.
     const peek = `[{"a":1}]${" ".repeat(HEADER_PEEK_BYTES)}`;
     await writeOversized(join(dir, "huge.json"), peek);
     await writeFile(join(dir, "small.json"), '[{"a":1}]', "utf8");
-    expect(await getDataModel("huge.json")).toBeNull();
+    await expect(getDataModel("huge.json")).rejects.toThrow(
+      "huge.json could not be profiled: it is over 64 MiB, and a .json file is profiled only when it can be read whole",
+    );
     expect((await listDataModels()).map((m) => m.relativePath)).toEqual(["small.json"]);
   });
 
-  test("a .json file that is not valid JSON is skipped, not thrown", async () => {
+  test("a .json file that is not valid JSON is left out of a listing, and says so by name", async () => {
     await writeFile(join(dir, "broken.json"), "{ not json", "utf8");
-    expect(await getDataModel("broken.json")).toBeNull();
+    // Not the `null` of a missing file, and nothing of the file's content in the message.
+    const failure = await getDataModel("broken.json").then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+    expect((failure as Error).message).toBe(
+      "broken.json could not be profiled: it is not valid JSON",
+    );
     expect(await listDataModels()).toEqual([]);
   });
 

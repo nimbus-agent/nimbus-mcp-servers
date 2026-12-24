@@ -38,6 +38,14 @@ nimbus ask "which Storybook stories cover the Button component?"
 The configured directory (`storybook.dir`) is added to the sandbox filesystem
 read allow-list at spawn time; the connector has no network access.
 
+## Standalone
+
+Outside the gateway there is no Vault: set these in the environment your MCP client starts the connector with.
+
+| Variable | Required | What it holds |
+| --- | --- | --- |
+| `STORYBOOK_DIR` | yes | The built Storybook folder, the one that holds `index.json` or `stories.json`. It must exist. |
+
 ## Tools
 
 - `storybook_list` — list stories (id, component title, story name, import path, tags, type).

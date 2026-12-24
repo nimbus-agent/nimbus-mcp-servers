@@ -44,6 +44,15 @@ JMAP is contacted over HTTPS at `api.fastmail.com` (the session and API
 endpoints), which is the only host on the connector's sandbox network
 allow-list. An optional base-URL override supports JMAP-compatible hosts.
 
+## Standalone
+
+Outside the gateway there is no Vault: set these in the environment your MCP client starts the connector with.
+
+| Variable | Required | What it holds |
+| --- | --- | --- |
+| `FASTMAIL_API_TOKEN` | yes | A Fastmail API token. |
+| `FASTMAIL_BASE_URL` | no | The JMAP server's address. Default `https://api.fastmail.com`. |
+
 ## Tools
 
 - `fastmail_list` — list recent emails (headers + attachment metadata + preview).

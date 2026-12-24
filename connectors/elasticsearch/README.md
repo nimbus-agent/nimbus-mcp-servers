@@ -27,6 +27,15 @@ nimbus vault set elasticsearch.api_key <your-elasticsearch-api-key>
 nimbus ask "Which Elasticsearch indices are red?"
 ```
 
+## Standalone
+
+Outside the gateway there is no Vault: set these in the environment your MCP client starts the connector with.
+
+| Variable | Required | What it holds |
+| --- | --- | --- |
+| `ELASTICSEARCH_URL` | yes | The cluster's address, with its scheme (`https://es.example.com:9200`). |
+| `ELASTICSEARCH_API_KEY` | yes | An API key, sent as `Authorization: ApiKey <key>`. |
+
 ## Tools
 
 - `elasticsearch_list` — list indices with health/status/counts (metadata only).

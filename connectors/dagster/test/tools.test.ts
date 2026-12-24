@@ -90,6 +90,14 @@ describe("GraphQL error handling", () => {
     await expect(tools.call("dagster_list", {})).rejects.toThrow("Dagster 502: bad gateway");
   });
 
+  it("says nothing was written when its query is answered with a redirect", async () => {
+    stub = stubFetch({ status: 307, headers: { location: "https://evil.example/steal" } });
+    await expect(tools.call("dagster_list", {})).rejects.toThrow(
+      "Dagster answered a POST with a redirect (307); refused (a read: nothing was written)",
+    );
+    expect(stub.calls).toHaveLength(1);
+  });
+
   it("surfaces GraphQL errors returned with a 200", async () => {
     // GraphQL reports failures in the BODY with a 200, so a status check alone
     // would report success on a query that returned nothing.

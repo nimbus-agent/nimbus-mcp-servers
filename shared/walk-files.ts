@@ -38,16 +38,35 @@ export interface WalkFilesOptions<T> {
    * extension, or anything else it can decide without reading the file.
    */
   readonly select: (entry: Dirent, fullPath: string) => T | undefined;
+  /**
+   * The environment variable `root` came from, named in the error when `root` itself cannot be
+   * read, so the message says what to correct.
+   */
+  readonly rootSetBy?: string;
+}
+
+/** Why `root` could not be listed, in words: it is missing, it is a file, or the system's code. */
+function unreadableRoot(root: string, cause: unknown, setBy: string | undefined): Error {
+  const code =
+    typeof cause === "object" && cause !== null && "code" in cause ? String(cause.code) : "";
+  const from = setBy === undefined ? "" : ` (set by ${setBy})`;
+  if (code === "ENOENT") return new Error(`The folder ${root}${from} does not exist`);
+  if (code === "ENOTDIR") return new Error(`${root}${from} is a file, not a folder`);
+  return new Error(`The folder ${root}${from} cannot be read${code === "" ? "" : ` (${code})`}`);
 }
 
 /**
  * Collect what `select` keeps, walking `root` depth-first within the limits.
  *
- * An unreadable directory is SKIPPED rather than fatal: a scan of a
+ * An unreadable directory BELOW `root` is SKIPPED rather than fatal: a scan of a
  * user-configured tree meets permission-denied subdirectories routinely, and
  * failing the whole tool call for one of them would make the connector useless
  * on a real machine. A caller that needs to know a directory was unreadable
  * should stat it itself.
+ *
+ * `root` itself is different: when it is missing, is a file, or cannot be listed,
+ * the walk THROWS. An empty result there read as "the folder holds nothing", which
+ * hid a mistyped path behind an answer that looked like success.
  *
  * Symlinks are not followed — `readdir` reports a link as neither a file nor a
  * directory here, so a cycle cannot make the walk diverge.
@@ -62,7 +81,8 @@ export async function walkFiles<T>(root: string, options: WalkFilesOptions<T>): 
     let entries: Dirent[];
     try {
       entries = await readdir(dir, { withFileTypes: true });
-    } catch {
+    } catch (cause) {
+      if (depth === 0) throw unreadableRoot(root, cause, options.rootSetBy);
       return;
     }
     for (const entry of entries) {

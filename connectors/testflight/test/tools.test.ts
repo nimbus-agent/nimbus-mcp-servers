@@ -135,6 +135,33 @@ describe("testflight tools", () => {
     });
   });
 
+  it("says which variable holds a key it cannot sign with, before any request", async () => {
+    const stub = serve();
+    for (const bad of [
+      "not a key at all",
+      "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----",
+    ]) {
+      const failure = await withEnv(
+        { TESTFLIGHT_ISSUER_ID: "i", TESTFLIGHT_KEY_ID: "k", TESTFLIGHT_PRIVATE_KEY: bad },
+        () =>
+          tools.call("testflight_list", {}).then(
+            () => undefined,
+            (err: unknown) => err,
+          ),
+      );
+      const message = (failure as Error).message;
+      expect(message).toBe(
+        "TESTFLIGHT_PRIVATE_KEY is not a private key this connector can sign with. It must hold " +
+          "the whole text of the .p8 file from App Store Connect, with its BEGIN and END lines; " +
+          "no request was sent.",
+      );
+      // Nothing of the value, and nothing of the crypto library's own wording.
+      expect(message).not.toContain("AAAA");
+      expect(message).not.toContain("routines");
+    }
+    expect(stub.calls).toEqual([]);
+  });
+
   it("refuses without its credentials, before any request, and quotes an API failure", async () => {
     const stub = serve();
     await withEnv({ TESTFLIGHT_ISSUER_ID: "i", TESTFLIGHT_KEY_ID: undefined }, async () => {

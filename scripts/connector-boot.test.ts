@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { DAVClient } from "tsdav";
 import { ICLOUD_CALDAV_BOOTSTRAP_URL } from "../connectors/apple/src/adapters.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../shared/connector-mode.ts";
+import { CONNECTORS_VERSION } from "../shared/package-version.ts";
 import {
   bootOverStubbedStdio,
   byToolName,
@@ -153,7 +154,11 @@ async function expectServesItsSurface(id: string, stdio: StubbedStdio): Promise<
   const surface = await expectedSurface(id);
   const client = await connectOverStubbedStdio(stdio);
   try {
-    expect(client.getServerVersion()?.name).toBe(`nimbus-${id}`);
+    // The package's version, not a number written into each entry point (it was "0.1.0" in all).
+    expect(client.getServerVersion()).toMatchObject({
+      name: `nimbus-${id}`,
+      version: CONNECTORS_VERSION,
+    });
     const served = (await client.listTools()).tools.map((t) => t.name).sort(byToolName);
     expect(served.length).toBeGreaterThan(0);
     expect(served).toEqual(surface);
@@ -221,6 +226,49 @@ describe("every connector entry point, booted as the gateway boots it", () => {
 });
 
 /**
+ * An entry point that reads its variables while starting names every missing one in the one error,
+ * so its owner does not learn them over one failed start each.
+ */
+describe("an entry point started without its variables", () => {
+  const unset = (names: readonly string[]): Record<string, undefined> =>
+    Object.fromEntries(names.map((name) => [name, undefined]));
+
+  test.each([
+    [
+      "imap",
+      [
+        "IMAP_HOST",
+        "IMAP_USERNAME",
+        "IMAP_PASSWORD",
+        "IMAP_SMTP_HOST",
+        "IMAP_SMTP_USERNAME",
+        "IMAP_SMTP_PASSWORD",
+      ],
+      "IMAP_HOST, IMAP_USERNAME, IMAP_PASSWORD, IMAP_SMTP_HOST, IMAP_SMTP_USERNAME and IMAP_SMTP_PASSWORD are not set",
+    ],
+    [
+      "protonmail",
+      [
+        "PROTONMAIL_USERNAME",
+        "PROTONMAIL_PASSWORD",
+        "PROTONMAIL_SMTP_USERNAME",
+        "PROTONMAIL_SMTP_PASSWORD",
+      ],
+      "PROTONMAIL_USERNAME, PROTONMAIL_PASSWORD, PROTONMAIL_SMTP_USERNAME and PROTONMAIL_SMTP_PASSWORD are not set",
+    ],
+    [
+      "apple",
+      ["APPLE_ICLOUD_EMAIL", "APPLE_ICLOUD_APP_PASSWORD"],
+      "APPLE_ICLOUD_EMAIL and APPLE_ICLOUD_APP_PASSWORD are not set",
+    ],
+  ] as const)("%s names all of them at once", async (id, names, message) => {
+    await withEnv(unset(names), async () => {
+      await expect(startEntryPoint(id, "?without-its-variables")).rejects.toThrow(message);
+    });
+  });
+});
+
+/**
  * The same entry points, booted STANDALONE: the mode of `nimbus-connector <id>`, where the server
  * is the layer server (`shared/layer-server.ts`) and not the upstream one. The upstream MCP
  * client connects over the process's stdio, so this is the legacy era end to end, through the
@@ -238,7 +286,10 @@ describe("every connector entry point, booted standalone on the layer server", (
     );
     const client = await connectOverStubbedStdio(stdio, { elicitation: {} });
     try {
-      expect(client.getServerVersion()?.name).toBe(`nimbus-${id}`);
+      expect(client.getServerVersion()).toMatchObject({
+        name: `nimbus-${id}`,
+        version: CONNECTORS_VERSION,
+      });
       // The layer server sends no notifications, so it declares no `logging` capability.
       expect(client.getServerCapabilities()).toEqual({ tools: {} });
       const served = (await client.listTools()).tools.map((t) => t.name).sort(byToolName);

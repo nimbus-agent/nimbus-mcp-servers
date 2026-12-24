@@ -8,6 +8,7 @@ import { z } from "zod";
 import { resetConnectorModeForTests, setConnectorMode } from "./connector-mode.ts";
 import { createConnectorServer } from "./connector-server.ts";
 import { createLayerServer, type LayerServer } from "./layer-server.ts";
+import { CONNECTORS_VERSION } from "./package-version.ts";
 
 const MODERN = "2026-07-28";
 const META = (capabilities: Record<string, unknown> = {}) => ({
@@ -288,22 +289,33 @@ describe("createConnectorServer", () => {
   afterEach(resetConnectorModeForTests);
 
   test("standalone, the default: the layer server, with the instructions it was given", async () => {
-    const built = createConnectorServer(
-      { name: "nimbus-t", version: "0.1.0" },
-      { instructions: "Read the NOTICE." },
-    );
+    const built = createConnectorServer({ name: "nimbus-t" }, { instructions: "Read the NOTICE." });
     expect("layer" in built.server).toBe(true);
     const discovered = await ask(built.server as LayerServer, "server/discover");
     expect(discovered.result?.["instructions"]).toBe("Read the NOTICE.");
     expect(typeof built.start).toBe("function");
   });
 
+  test("standalone, the server reports the package's version", async () => {
+    const standalone = createConnectorServer({ name: "nimbus-t" });
+    const discovered = await ask(standalone.server as LayerServer, "server/discover");
+    const meta = discovered.result?.["_meta"] as Record<string, unknown> | undefined;
+    expect(meta?.["io.modelcontextprotocol/serverInfo"]).toEqual({
+      name: "nimbus-t",
+      version: CONNECTORS_VERSION,
+    });
+  });
+
+  test("gateway: the server reports the package's version too", () => {
+    setConnectorMode("gateway");
+    const forGateway = createConnectorServer({ name: "nimbus-t" });
+    const upstream = forGateway.server as unknown as { server: { _serverInfo?: unknown } };
+    expect(upstream.server._serverInfo).toEqual({ name: "nimbus-t", version: CONNECTORS_VERSION });
+  });
+
   test("gateway: the upstream server, declaring logging, with the same instructions", () => {
     setConnectorMode("gateway");
-    const built = createConnectorServer(
-      { name: "nimbus-t", version: "0.1.0" },
-      { instructions: "Read the NOTICE." },
-    );
+    const built = createConnectorServer({ name: "nimbus-t" }, { instructions: "Read the NOTICE." });
     expect("layer" in built.server).toBe(false);
     const upstream = built.server as unknown as {
       server: { _capabilities?: unknown; _instructions?: unknown };
@@ -313,7 +325,7 @@ describe("createConnectorServer", () => {
     expect(upstream.server._capabilities).toMatchObject({ logging: {} });
     expect(upstream.server._instructions).toBe("Read the NOTICE.");
     // And with none given, none is sent.
-    const plain = createConnectorServer({ name: "nimbus-t", version: "0.1.0" });
+    const plain = createConnectorServer({ name: "nimbus-t" });
     expect(
       (plain.server as unknown as { server: { _instructions?: unknown } }).server._instructions,
     ).toBeUndefined();

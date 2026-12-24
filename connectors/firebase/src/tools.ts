@@ -143,6 +143,10 @@ const groupAliasArg = z
   .regex(/^[A-Za-z0-9_-]{1,128}$/, "letters, digits, '_' and '-' only");
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
+const NO_APP_IDS_NOTE =
+  "FIREBASE_APP_IDS is not set, so no app is listed. This says nothing about which apps the " +
+  "project has: pass appId to read one app's releases.";
+
 export const FIREBASE_TOOL_NAMES = [
   "firebase_list",
   "firebase_get",
@@ -169,7 +173,9 @@ export function registerFirebaseTools(
     }),
     async (p) => {
       if (p.appId === undefined) {
-        return jsonResult({ appIds: configuredAppIds() });
+        const appIds = configuredAppIds();
+        // An empty list alone reads as "this project has no apps"; it only means none was named.
+        return jsonResult(appIds.length === 0 ? { appIds, note: NO_APP_IDS_NOTE } : { appIds });
       }
       return jsonResult(await appDistGet(releasesPath(p.appId, p.pageSize ?? 50)));
     },

@@ -137,4 +137,25 @@ describe("workday reads", () => {
     }
     expect(stub.calls).toEqual([]);
   });
+
+  it("refuses a tenant host with no https:// or with credentials in it, and sends nothing", async () => {
+    const stub = serve("{}");
+    for (const [host, message] of [
+      [
+        "wd5.workday.example",
+        "WORKDAY_TENANT_HOST must be a full address that starts with https:// (or http://)",
+      ],
+      [
+        "https://user:secret@wd5.workday.example",
+        "WORKDAY_TENANT_HOST must not carry credentials; set them in the connector's credential variables instead",
+      ],
+    ] as const) {
+      await configured(async () => {
+        await withEnv({ WORKDAY_TENANT_HOST: host }, async () => {
+          await expect(tools.call("workday_search", { query: "x" })).rejects.toThrow(message);
+        });
+      });
+    }
+    expect(stub.calls).toEqual([]);
+  });
 });

@@ -67,6 +67,14 @@ Tools exposed:
 All three tools are read-only; `hitlRequired` is intentionally empty.
 v1 indexes bibliographic reference metadata only; PDF contents are never fetched.
 
+## Standalone
+
+Outside the gateway there is no Vault: set these in the environment your MCP client starts the connector with.
+
+| Variable | Required | What it holds |
+| --- | --- | --- |
+| `MENDELEY_ACCESS_TOKEN` | yes | A Mendeley OAuth access token, sent as a bearer token. Standalone, nothing refreshes it: set a new one when it expires. |
+
 ## See also
 
 - [Nimbus Connectors Overview](https://nimbus-agent.dev/user-guide/connectors/)

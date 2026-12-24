@@ -131,10 +131,20 @@ describe("listDataModels / getDataModel — additional branches (real fs)", () =
     expect(model).toBeNull();
   });
 
-  test("parquet reader returning null causes profileFile to return null", async () => {
+  test("a file named .parquet that is not Parquet says so when asked for by name", async () => {
     await writeFile(join(dir, "bad.parquet"), "garbage", "utf8");
-    const result = await getDataModel("bad.parquet", async () => null);
-    expect(result).toBeNull();
+    // The real reader, on bytes that are not Parquet.
+    await expect(getDataModel("bad.parquet")).rejects.toThrow(
+      "bad.parquet could not be profiled: its Parquet footer could not be read",
+    );
+    expect(await listDataModels()).toEqual([]);
+  });
+
+  test("a folder named like a Parquet file is no data file: null, on every platform", async () => {
+    // POSIX opens a folder and reports a size for it; without the is-a-file check that would
+    // read as "there, footer unreadable".
+    await mkdir(join(dir, "folder.parquet"));
+    expect(await getDataModel("folder.parquet")).toBeNull();
   });
 
   test("listDataModels skips parquet when reader returns null", async () => {

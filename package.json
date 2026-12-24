@@ -1,6 +1,6 @@
 {
   "name": "@nimbus-dev/connectors",
-  "version": "0.37.1",
+  "version": "0.37.2",
   "publishConfig": {
     "access": "public"
   },
@@ -17,6 +17,7 @@
   "files": [
     "connectors/*/src/**",
     "connectors/*/nimbus.extension.json",
+    "connectors/*/README.md",
     "shared/**",
     "standalone/**",
     "NOTICE",

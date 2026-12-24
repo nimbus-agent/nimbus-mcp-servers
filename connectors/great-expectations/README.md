@@ -32,6 +32,14 @@ nimbus vault set great_expectations.results_dir /path/to/great_expectations/unco
 nimbus ask "Which data-quality expectations failed in the latest run?"
 ```
 
+## Standalone
+
+Outside the gateway there is no Vault: set these in the environment your MCP client starts the connector with.
+
+| Variable | Required | What it holds |
+| --- | --- | --- |
+| `GREAT_EXPECTATIONS_RESULTS_DIR` | yes | The folder of validation result files. It must exist. |
+
 ## Tools
 
 - `great_expectations_list` — recent validation results (metadata only).
