@@ -21,7 +21,7 @@ const SMTPS_PORT = 465;
 
 const smtpPort = envInt("IMAP_SMTP_PORT", DEFAULT_SMTP_PORT);
 
-const { server, start } = createConnectorServer({ name: "nimbus-imap", version: "0.1.0" });
+const { server, start } = createConnectorServer({ name: "nimbus-imap" });
 
 registerImapTools(
   server,

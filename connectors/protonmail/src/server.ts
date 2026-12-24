@@ -27,7 +27,7 @@ const DEFAULT_SMTP_PORT = 1025;
  */
 const BRIDGE_TLS = { secure: false, rejectUnauthorized: false } as const;
 
-const { server, start } = createConnectorServer({ name: "nimbus-protonmail", version: "0.1.0" });
+const { server, start } = createConnectorServer({ name: "nimbus-protonmail" });
 
 registerProtonmailTools(
   server,

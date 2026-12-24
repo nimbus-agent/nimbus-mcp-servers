@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { DAVClient } from "tsdav";
 import { ICLOUD_CALDAV_BOOTSTRAP_URL } from "../connectors/apple/src/adapters.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../shared/connector-mode.ts";
+import { CONNECTORS_VERSION } from "../shared/package-version.ts";
 import {
   bootOverStubbedStdio,
   byToolName,
@@ -153,7 +154,11 @@ async function expectServesItsSurface(id: string, stdio: StubbedStdio): Promise<
   const surface = await expectedSurface(id);
   const client = await connectOverStubbedStdio(stdio);
   try {
-    expect(client.getServerVersion()?.name).toBe(`nimbus-${id}`);
+    // The package's version, not a number written into each entry point (it was "0.1.0" in all).
+    expect(client.getServerVersion()).toMatchObject({
+      name: `nimbus-${id}`,
+      version: CONNECTORS_VERSION,
+    });
     const served = (await client.listTools()).tools.map((t) => t.name).sort(byToolName);
     expect(served.length).toBeGreaterThan(0);
     expect(served).toEqual(surface);
@@ -238,7 +243,10 @@ describe("every connector entry point, booted standalone on the layer server", (
     );
     const client = await connectOverStubbedStdio(stdio, { elicitation: {} });
     try {
-      expect(client.getServerVersion()?.name).toBe(`nimbus-${id}`);
+      expect(client.getServerVersion()).toMatchObject({
+        name: `nimbus-${id}`,
+        version: CONNECTORS_VERSION,
+      });
       // The layer server sends no notifications, so it declares no `logging` capability.
       expect(client.getServerCapabilities()).toEqual({ tools: {} });
       const served = (await client.listTools()).tools.map((t) => t.name).sort(byToolName);

@@ -22,14 +22,15 @@ beforeEach(resetConnectorModeForTests);
 afterEach(resetConnectorModeForTests);
 
 describe("buildReadOnlyMcpConnector", () => {
-  test("passes serverName and version 0.1.0 to the createConnector factory", () => {
-    const factory = mock((_info: { readonly name: string; readonly version: string }) => ({
+  test("passes the server name, and no version of its own, to the createConnector factory", () => {
+    const factory = mock((_info: { readonly name: string }) => ({
       server: { tool: () => undefined },
       start: async () => undefined,
     }));
     buildReadOnlyMcpConnector("nimbus-acme", () => undefined, { createConnector: factory });
     expect(factory).toHaveBeenCalledTimes(1);
-    expect(factory.mock.calls[0]?.[0]).toEqual({ name: "nimbus-acme", version: "0.1.0" });
+    // The version is the package's, set where the server is built: see createConnectorServer.
+    expect(factory.mock.calls[0]?.[0]).toEqual({ name: "nimbus-acme" });
   });
 
   test("invokes register with a registrar that delegates to server.tool", () => {
