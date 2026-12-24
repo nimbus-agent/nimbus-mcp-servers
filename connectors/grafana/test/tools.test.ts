@@ -98,12 +98,32 @@ describe("grafana tools", () => {
   });
 
   it("returns a non-JSON answer as raw text rather than failing to parse it", async () => {
-    serve("<html>Grafana</html>");
+    serve("rules: none");
     await configured(async () => {
-      expect(await tools.callJson("grafana_alert_list", {})).toEqual({
-        raw: "<html>Grafana</html>",
-      });
+      expect(await tools.callJson("grafana_alert_list", {})).toEqual({ raw: "rules: none" });
     });
+  });
+
+  it("says an HTML page with status 200 is not Grafana's answer, and repeats none of it", async () => {
+    // What an expired SSO session or a proxy answers. It used to come back as `{ raw: "<html>…" }`.
+    for (const page of [
+      "<html><body>Sign in to continue</body></html>",
+      '\n<!DOCTYPE html>\n<html lang="en"><title>Sign in</title></html>',
+    ]) {
+      serve(page);
+      await configured(async () => {
+        const failure = await tools.call("grafana_dashboard_list", {}).then(
+          () => undefined,
+          (err: unknown) => err,
+        );
+        const message = (failure as Error).message;
+        expect(message).toBe(
+          "Grafana answered with an HTML page where JSON was expected. That is usually a sign-in " +
+            "or proxy page: check the address, and that the credential is still valid.",
+        );
+        expect(message).not.toContain("Sign in");
+      });
+    }
   });
 
   it("refuses without GRAFANA_URL, before any request, and quotes an API failure", async () => {

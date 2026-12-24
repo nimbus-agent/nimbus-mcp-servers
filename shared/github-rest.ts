@@ -11,6 +11,7 @@
 import { resolveUrlWithBase } from "@nimbus-dev/sdk/connector-kit";
 import { optionalBaseUrl } from "./env-json-api.ts";
 import { guardedFetch } from "./guarded-fetch.ts";
+import { refuseHtmlPageRead } from "./json-read.ts";
 import { type RestFetchResult, toRestFetchResult } from "./rest-tool-kit.ts";
 
 export const GH_API = "https://api.github.com";
@@ -52,7 +53,12 @@ export async function ghFetch(
     for (const [k, v] of new Headers(init.headers)) headers.set(k, v);
   }
   const res = await guardedFetch("GitHub", url, { ...init, headers }, { requireSecureBase: false });
-  return toRestFetchResult(res);
+  const result = await toRestFetchResult(res);
+  // Reads only (a GET): a write was applied whatever its answer looks like.
+  if ((init?.method ?? "GET").toUpperCase() === "GET") {
+    refuseHtmlPageRead("GitHub", result);
+  }
+  return result;
 }
 
 /**

@@ -39,6 +39,7 @@
  */
 
 import { guardedFetch } from "./guarded-fetch.ts";
+import { parseJsonRead } from "./json-read.ts";
 import { stripTrailingSlashes } from "./strip-trailing-slashes.ts";
 
 /** Body-snippet length in the thrown error. The value every connector used. */
@@ -138,13 +139,19 @@ export function envAuthHeaders(cfg: {
   };
 }
 
+/** How long the default transport waits for an answer, body included. The SDK's own default. */
+export const DEFAULT_TIMEOUT_MS = 15_000;
+
 /**
- * The fetch the getter and the poster use. Defaults to the global `fetch`.
+ * The fetch the getter and the poster use. Defaults to the global `fetch`: under a time limit
+ * for a GET or HEAD ({@link JsonApiConfig.timeoutMs}), so a server that stops answering fails
+ * the tool call instead of hanging it, whether it stops before the headers or in the middle of
+ * the body; and with no limit for any other method, since cutting a write off would hide
+ * whether it was applied.
  *
- * A seam because the connectors that reach a self-hosted control plane (argocd,
- * flux, mlflow) use `fetchWithTimeout` instead: a server that stops answering
- * should fail the tool call, not hang it. A timeout was the whole reason they
- * had carried hand-written copies of this getter.
+ * A seam because some connectors bring their own transport (argocd, flux, mlflow and unleash the
+ * SDK's `fetchWithTimeout`, for writes too; datadog and cloudhealth for the POSTs that read;
+ * vantage a rate limiter). A supplied transport is used as it is: no limit is added to it.
  */
 export type JsonFetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -161,6 +168,38 @@ export interface JsonApiConfig {
   readonly snippetMax?: number;
   /** Overrides the global `fetch` — see {@link JsonFetch}. */
   readonly fetch?: JsonFetch;
+  /**
+   * How long the default transport waits for the whole answer to a GET or HEAD, in ms. Defaults
+   * to {@link DEFAULT_TIMEOUT_MS}. Ignored when `fetch` is supplied.
+   */
+  readonly timeoutMs?: number;
+}
+
+/** `15 s` for whole seconds, `80 ms` otherwise. */
+function waited(ms: number): string {
+  return ms % 1000 === 0 ? `${String(ms / 1000)} s` : `${String(ms)} ms`;
+}
+
+/** Whether `err` is the abort `AbortSignal.timeout` raises. */
+function isTimeout(err: unknown): boolean {
+  return err instanceof Error && err.name === "TimeoutError";
+}
+
+/**
+ * The default transport for ONE read: the global `fetch` (read per request, so a stub sees each
+ * one) under `limit`, a signal made once when the read starts. Every redirect hop is sent under
+ * that same signal, so the limit is on the whole answer: a signal made per hop gave each
+ * redirect a full limit of its own. The signal also ends a body that stalls, which a timer
+ * cleared when the headers arrive would not. A signal the caller set still counts.
+ */
+function fetchUnder(limit: AbortSignal): JsonFetch {
+  return (url, init) => {
+    const signal =
+      init.signal === undefined || init.signal === null
+        ? limit
+        : AbortSignal.any([init.signal, limit]);
+    return fetch(url, { ...init, signal });
+  };
 }
 
 /**
@@ -180,7 +219,8 @@ function sendFor(
 ) => Promise<string> {
   const { base, headers } = config;
   const snippetMax = config.snippetMax ?? DEFAULT_SNIPPET_MAX;
-  const doFetch = config.fetch ?? ((url, init) => fetch(url, init));
+  const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const writeFetch = config.fetch ?? ((url, init) => fetch(url, init));
   return async (path, init, errorPrefix) => {
     const root = typeof base === "string" ? base : base();
     // A credential must go only where the base names, and a runtime follows a 3xx by default
@@ -190,19 +230,30 @@ function sendFor(
     const reqInit = init(headers());
     const url = `${root}${path}`;
     const method = (reqInit.method ?? "GET").toUpperCase();
-    const res =
-      method === "GET" || method === "HEAD"
+    const isRead = method === "GET" || method === "HEAD";
+    let res: Response;
+    let text: string;
+    try {
+      res = isRead
         ? await guardedFetch(errorPrefix, url, reqInit, {
-            fetch: doFetch,
+            // The limit starts here, once, for every hop and for the body read below.
+            fetch: config.fetch ?? fetchUnder(AbortSignal.timeout(timeoutMs)),
             requireSecureBase: false,
           })
-        : await doFetch(url, { ...reqInit, redirect: "manual" });
-    if (res.status >= 300 && res.status < 400) {
-      throw new Error(
-        `${errorPrefix}: the server answered with a redirect (${String(res.status)}); the write may or may not have been applied`,
-      );
+        : await writeFetch(url, { ...reqInit, redirect: "manual" });
+      if (res.status >= 300 && res.status < 400) {
+        throw new Error(
+          `${errorPrefix}: the server answered with a redirect (${String(res.status)}); the write may or may not have been applied`,
+        );
+      }
+      // Inside the same limit: the signal ends a body that stalls, and that is a timeout too.
+      text = await res.text();
+    } catch (err) {
+      // Only the limit set here is reworded: a supplied transport's own failure, and any failure
+      // of a write (which has no limit here), passes as it is.
+      if (config.fetch !== undefined || !isRead || !isTimeout(err)) throw err;
+      throw new Error(`${errorPrefix}: no answer within ${waited(timeoutMs)}`);
     }
-    const text = await res.text();
     if (!res.ok) {
       throw new Error(`${errorPrefix} ${String(res.status)}: ${text.slice(0, snippetMax)}`);
     }
@@ -212,7 +263,8 @@ function sendFor(
 
 /**
  * A `(path) => Promise<unknown>` GET client for `config`. Resolves to the parsed
- * JSON body, and throws `"<label> <status>: <body snippet>"` on any non-2xx.
+ * JSON body, and throws `"<label> <status>: <body snippet>"` on any non-2xx. A 2xx
+ * body that is not JSON (a sign-in page, say) throws too, naming the service.
  *
  * `path` is appended to the base as given — callers build it, and must
  * `encodeURIComponent` any user-supplied segment, exactly as before.
@@ -221,7 +273,7 @@ export function createJsonGetter(config: JsonApiConfig): (path: string) => Promi
   const { label } = config;
   const send = sendFor(config);
   return async (path: string): Promise<unknown> =>
-    JSON.parse(await send(path, (headers) => ({ headers }), label)) as unknown;
+    parseJsonRead(label, await send(path, (headers) => ({ headers }), label));
 }
 
 /**
