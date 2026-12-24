@@ -166,7 +166,7 @@ export function registerFirebaseTools(
 
   reg(
     "firebase_list",
-    "List Firebase App Distribution resources. When `appId` is omitted, returns the connector's configured app ids (with a `note` when none is configured). When `appId` is provided, returns that app's most-recent releases via GET /v1/projects/<n>/apps/<appId>/releases (pageSize optional, default 50).",
+    "List Firebase App Distribution resources. When `appId` is omitted, returns the connector's configured app ids. When `appId` is provided, returns that app's most-recent releases via GET /v1/projects/<n>/apps/<appId>/releases (pageSize optional, default 50).",
     z.object({
       appId: z.string().min(1).optional(),
       pageSize: z.number().int().min(1).max(100).optional(),
