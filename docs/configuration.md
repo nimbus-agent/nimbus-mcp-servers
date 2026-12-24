@@ -131,9 +131,11 @@ clear.
 
 **Time limits.** On the connectors built on the shared JSON client, a read sent as a GET gives up
 when the whole answer, redirects included, has not arrived within 15 seconds, and the tool result
-says so (`<service>: no answer within 15 s`). A read sent as a POST (a search or filter endpoint)
-has no limit there unless the connector brings a transport of its own, as `datadog` and
-`cloudhealth` do. Connectors with a client of their own, `grafana`, `github` and `jenkins` among
+says so (`<service>: no answer within 15 s`). That limit is the shared client's own transport's:
+a connector that hands the client a transport of its own gets that transport's limit instead,
+for a GET as for a POST (`cloudhealth` and `flexera` allow a read 60 seconds; `datadog` allows a
+GET 15 seconds and a query 60). A read sent as a POST (a search or filter endpoint) on the shared
+transport has no limit. Connectors with a client of their own, `grafana`, `github` and `jenkins` among
 them, end a request after 15 seconds too, with their transport's own error text. A write is not
 cut off by the connectors built on the shared JSON client, since ending it early would hide
 whether it was applied; your client's own tool timeout still applies. `argocd`, `flux`, `mlflow` and `unleash` end a write
