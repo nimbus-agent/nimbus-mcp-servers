@@ -327,12 +327,14 @@ describe("obsidian_daily_note_get", () => {
   it("rejects a date that is not on the calendar, for the read and for the write", async () => {
     const { configured, id, root } = await dailyVault(undefined);
     for (const date_iso of ["2020-02-30", "2021-02-29", "2026-13-01", "2026-00-10", "2026-04-31"]) {
+      // By its message: any other failure of the write (no consent, no write tool) would also
+      // throw, and would also leave the folder empty.
       await expect(
         configured.call("obsidian_daily_note_get", { vault_id: id, date_iso }),
-      ).rejects.toThrow();
+      ).rejects.toThrow("date_iso is not a day on the calendar");
       await expect(
         configured.call("obsidian_append_to_daily_note", { vault_id: id, content: "x", date_iso }),
-      ).rejects.toThrow();
+      ).rejects.toThrow("date_iso is not a day on the calendar");
     }
     // Nothing was written under another day's name (30 February used to land in 1 March).
     expect(readdirSync(root).filter((name) => /^\d{4}-\d{2}-\d{2}\.md$/.test(name))).toEqual([]);

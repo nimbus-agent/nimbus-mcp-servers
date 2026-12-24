@@ -30,7 +30,9 @@ export function registerNoteTools(kit: ObsidianRegistrars): void {
 
   reg(
     "obsidian_list",
-    "List Obsidian notes (optionally filtered by vault id, vault path, or frontmatter tag; the tag with or without its leading #).",
+    // The text a tool lists is part of what an approval of it would cover, so a shipped tool keeps
+    // its description. What changed since is in the README: `tag` with or without its leading `#`.
+    "List Obsidian notes (optionally filtered by vault id, vault path, or frontmatter tag).",
     obsidianListSchema,
     syncToolHandler((parsed) => {
       requireSomeVault(DISCOVERY);
@@ -81,7 +83,9 @@ export function registerNoteTools(kit: ObsidianRegistrars): void {
 
   reg(
     "obsidian_get",
-    "Read a single Obsidian note by id, or by (vault, path) pair. Reads `.md` files, which covers every note `obsidian_list` returns, and no other file in the vault: nothing under `.obsidian`.",
+    // As shipped (see obsidian_list above). Which files it reads is in the README and in the
+    // refusal a caller gets for any other file.
+    "Read a single Obsidian note by id, or by (vault, path) pair.",
     obsidianGetSchema,
     syncToolHandler((parsed) => {
       let v: VaultEntry | undefined;
