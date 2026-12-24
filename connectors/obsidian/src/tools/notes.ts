@@ -1,7 +1,7 @@
 /** Listing a vault's notes and reading one with its frontmatter and title. */
 
-import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, join, relative, resolve } from "node:path";
 import { assertRealpathWithinVault, assertWithinVault } from "./vault-paths.ts";
 import { DEFAULT_IGNORED_DIR_NAMES, VAULT_MARKER } from "./vaults.ts";
 
@@ -62,6 +62,71 @@ export function readNote(
       ? h1[1].trim()
       : basename(relPath).replace(/\.md$/i, "");
   return { title, body, raw };
+}
+
+/** `rel` with forward slashes, as the walk spells a note's path. */
+function slashed(rel: string): string {
+  return rel.replaceAll("\\", "/");
+}
+
+/**
+ * Whether the walk could list `rel` (forward slashes, relative to the vault): a `.md` file with no
+ * part of its path in the vault's settings folder or an ignored folder. The settings folder is
+ * matched whatever its case, since most filesystems open `.OBSIDIAN` as `.obsidian`.
+ */
+function isListableNotePath(rel: string): boolean {
+  if (!rel.toLowerCase().endsWith(".md")) return false;
+  return !rel
+    .split("/")
+    .some((part) => part.toLowerCase() === VAULT_MARKER || DEFAULT_IGNORED_DIR_NAMES.has(part));
+}
+
+/** The codes of "there is no such note": nothing there, a folder there, or a file on the way. */
+const NOT_FOUND_CODES: ReadonlySet<string> = new Set(["ENOENT", "EISDIR", "ENOTDIR"]);
+
+function isNotFound(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === "string" && NOT_FOUND_CODES.has(code);
+}
+
+/**
+ * The note `obsidian_get` was asked for by a path the caller wrote. Reads what `obsidian_list`
+ * could list and nothing else in the vault: not another kind of file, and nothing under
+ * `.obsidian`, where sync and publishing plugins keep their tokens. The check is made on the path
+ * as asked and again on the place it really names, so no other spelling of the settings folder
+ * (a link inside the vault, a trailing dot on Windows) gets past it.
+ *
+ * `relPath` in the result uses forward slashes, so the note has the one id it is listed under.
+ * A note that is not there is "Note not found", never the runtime's message with its full path.
+ */
+export function readRequestedNote(
+  vaultRoot: string,
+  requested: string,
+): { relPath: string; title: string; body: string } {
+  const root = resolve(vaultRoot);
+  const abs = assertWithinVault(root, requested);
+  const relPath = slashed(relative(root, abs));
+  if (!isListableNotePath(relPath)) {
+    throw new Error(`Not a note in this vault: ${requested}`);
+  }
+  assertRealpathWithinVault(root, abs, requested);
+  let real: string;
+  try {
+    real = realpathSync.native(abs);
+  } catch (err) {
+    if (isNotFound(err)) throw new Error(`Note not found: ${requested}`);
+    throw err;
+  }
+  if (!isListableNotePath(slashed(relative(realpathSync.native(root), real)))) {
+    throw new Error(`Not a note in this vault: ${requested}`);
+  }
+  try {
+    const { title, body } = readNote(root, relPath);
+    return { relPath, title, body };
+  } catch (err) {
+    if (isNotFound(err)) throw new Error(`Note not found: ${requested}`);
+    throw err;
+  }
 }
 
 export function noteIdFor(vaultId: string, relPath: string): string {

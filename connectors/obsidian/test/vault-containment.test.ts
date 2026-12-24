@@ -342,6 +342,101 @@ describe("obsidian_get, obsidian_list and obsidian_search: realpath containment"
   });
 });
 
+// `obsidian_list` and `obsidian_search` keep to the vault's notes. `obsidian_get` read any file
+// in the vault: `.obsidian/plugins/*/data.json` is where sync and publishing plugins keep tokens.
+describe("obsidian_get reads notes only, as obsidian_list lists them", () => {
+  function vaultWithOtherFiles(): { root: string; configured: CapturedTools } {
+    const root = vault({
+      "alpha.md": NOTE_A,
+      "sub/deep note.md": NOTE_B,
+      "UPPER.MD": "# Upper\n",
+      "not-a-note.txt": "plain text",
+      ".obsidian/daily-notes.json": '{"folder":"Daily"}',
+      ".obsidian/plugins/sync/data.json": '{"token":"secret-value"}',
+      ".obsidian/hidden.md": "# Hidden\n\nsecret-value\n",
+      ".git/notes.md": "# Git internals\n",
+    });
+    return { root, configured: configureVaults(root) };
+  }
+
+  it.each([
+    "not-a-note.txt",
+    ".obsidian/daily-notes.json",
+    ".obsidian/plugins/sync/data.json",
+    ".obsidian/hidden.md",
+    ".git/notes.md",
+    ".OBSIDIAN/plugins/sync/data.json",
+    "sub/../.obsidian/hidden.md",
+  ])("refuses %s by vault and path, quoting nothing from it", async (path) => {
+    const { root, configured } = vaultWithOtherFiles();
+    const failure = await configured.call("obsidian_get", { vault: root, path }).then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+    expect((failure as Error).message).toBe(`Not a note in this vault: ${path}`);
+  });
+
+  it.skipIf(process.platform !== "win32")(
+    "refuses the settings folder spelled with a trailing dot, which Windows opens as the folder",
+    async () => {
+      const { root, configured } = vaultWithOtherFiles();
+      await expect(
+        configured.call("obsidian_get", { vault: root, path: ".obsidian./hidden.md" }),
+      ).rejects.toThrow(/Not a note in this vault|Note not found/);
+    },
+  );
+
+  it("refuses a note in the settings folder reached through a link inside the vault", async () => {
+    const { root, configured } = vaultWithOtherFiles();
+    dirLink(join(root, ".obsidian"), join(root, "settings"));
+    await expect(
+      configured.call("obsidian_get", { vault: root, path: "settings/hidden.md" }),
+    ).rejects.toThrow("Not a note in this vault: settings/hidden.md");
+  });
+
+  it("refuses the same files by id", async () => {
+    const { configured } = vaultWithOtherFiles();
+    const listed = (await configured.callJson("obsidian_list", {})) as { id: string }[];
+    const vaultPart = (listed[0]?.id ?? "").split("#")[0] ?? "";
+    await expect(
+      configured.call("obsidian_get", { id: `${vaultPart}#.obsidian/plugins/sync/data.json` }),
+    ).rejects.toThrow("Not a note in this vault: .obsidian/plugins/sync/data.json");
+  });
+
+  it("still reads every note obsidian_list returns, whatever the case of .md", async () => {
+    const { configured } = vaultWithOtherFiles();
+    const listed = (await configured.callJson("obsidian_list", {})) as { id: string }[];
+    expect(listed.map((n) => n.id.split("#")[1]).sort()).toEqual([
+      "UPPER.MD",
+      "alpha.md",
+      "sub/deep note.md",
+    ]);
+    for (const { id } of listed) {
+      expect(((await configured.callJson("obsidian_get", { id })) as { id: string }).id).toBe(id);
+    }
+  });
+
+  it("gives a note reached with backslashes the id it is listed under", async () => {
+    const { root, configured } = vaultWithOtherFiles();
+    const listed = (await configured.callJson("obsidian_list", {})) as { id: string }[];
+    const got = (await configured.callJson("obsidian_get", {
+      vault: root,
+      path: "sub\\deep note.md",
+    })) as { id: string; path: string };
+    expect(got.path).toBe("sub/deep note.md");
+    expect(listed.map((n) => n.id)).toContain(got.id);
+  });
+
+  it("says a missing note is not found, without the folder it looked in", async () => {
+    const { root, configured } = vaultWithOtherFiles();
+    const failure = await configured.call("obsidian_get", { vault: root, path: "nope.md" }).then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+    expect((failure as Error).message).toBe("Note not found: nope.md");
+  });
+});
+
 describe("vault discovery does not follow links under a configured root", () => {
   /** Notes as `vault_name:path`, over every vault discovery found. */
   async function discovered(configured: CapturedTools): Promise<string[]> {

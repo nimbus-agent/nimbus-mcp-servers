@@ -2,7 +2,13 @@
 
 import { z } from "zod";
 import { mcpJsonResult as jsonResult } from "../../../../shared/mcp-tool-kit.ts";
-import { FRONTMATTER_RE, listNotesInVault, noteIdFor, readNote } from "./notes.ts";
+import {
+  FRONTMATTER_RE,
+  listNotesInVault,
+  noteIdFor,
+  readNote,
+  readRequestedNote,
+} from "./notes.ts";
 import type { ObsidianRegistrars } from "./registrars.ts";
 import { syncToolHandler } from "./vault-paths.ts";
 import { configuredVaultIds, requireVault, VAULT_NOT_FOUND, type VaultEntry } from "./vaults.ts";
@@ -63,7 +69,7 @@ export function registerNoteTools(kit: ObsidianRegistrars): void {
 
   reg(
     "obsidian_get",
-    "Read a single Obsidian note by id, or by (vault, path) pair.",
+    "Read a single Obsidian note by id, or by (vault, path) pair. Reads the notes `obsidian_list` returns (`.md` files) and no other file in the vault: nothing under `.obsidian`.",
     obsidianGetSchema,
     syncToolHandler((parsed) => {
       let v: VaultEntry | undefined;
@@ -84,12 +90,12 @@ export function registerNoteTools(kit: ObsidianRegistrars): void {
       if (v === undefined) {
         throw new Error(`${VAULT_NOT_FOUND}. Configured vault ids: ${configuredVaultIds(VAULTS)}`);
       }
-      const note = readNote(v.root, rel);
+      const note = readRequestedNote(v.root, rel);
       return jsonResult({
-        id: noteIdFor(v.id, rel),
+        id: noteIdFor(v.id, note.relPath),
         vault_id: v.id,
         vault_name: v.name,
-        path: rel,
+        path: note.relPath,
         title: note.title,
         body: note.body,
       });
