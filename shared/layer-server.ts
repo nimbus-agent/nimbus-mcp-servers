@@ -194,8 +194,15 @@ export function createLayerServer(
     return Promise.resolve();
   }
 
+  // The four-argument form is the read registrar's: every tool that changes something goes
+  // through the consent kit's `registerTool` call instead. So a client is told this one only
+  // reads, and can tell it from a write without guessing from its name.
   const tool: LayerServer["tool"] = (name, description, inputShape, handler) =>
-    registerTool(name, { description, inputSchema: inputShape }, handler);
+    registerTool(
+      name,
+      { description, inputSchema: inputShape, annotations: { readOnlyHint: true } },
+      handler,
+    );
 
   return { registerTool, tool, connect, layer, toolsFor };
 }

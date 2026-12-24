@@ -74,6 +74,11 @@ Cursor do, per their vendor docs.
 Checking your own client takes one query: ask it to list the connector's tools. If the write tools are
 absent, your client does not implement elicitation.
 
+Each tool also says which kind it is, in the `annotations` a client reads from `tools/list`: a read
+carries `readOnlyHint: true`, a write `readOnlyHint: false`, and a write that cannot be undone
+`destructiveHint: true` as well. A client that approves read-only tools on its own can go by that.
+A write still asks for your consent every time, whatever your client does with the hint.
+
 Full matrix, versions tested, and the provenance of each claim:
 [Client support](./docs/client-support.md).
 
