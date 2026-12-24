@@ -23,6 +23,9 @@ export function requireJiraConfig(): { baseUrl: string; email: string; token: st
  * redirect to another origin, a redirected write is refused rather than replayed, and a read
  * follows only a same-origin redirect. The headers are those `fetchAtlassianBasicAuthJsonText`
  * sends, and a plain-http base is still accepted as given.
+ *
+ * `read: true` is for a search sent as a POST: its redirect is refused like a write's, and the
+ * refusal says that nothing was written.
  */
 export async function jiraFetch(
   baseUrl: string,
@@ -30,6 +33,7 @@ export async function jiraFetch(
   token: string,
   path: string,
   init?: RequestInit,
+  options: { readonly read?: boolean } = {},
 ): Promise<{ ok: boolean; status: number; text: string }> {
   const relativePath = path.startsWith("/") ? path : `/${path}`;
   const url = `${baseUrl}${relativePath}`;
@@ -44,7 +48,7 @@ export async function jiraFetch(
     "Jira",
     url,
     { ...init, headers: { ...headers, ...(init?.headers as Record<string, string> | undefined) } },
-    { requireSecureBase: false },
+    { requireSecureBase: false, ...(options.read === true ? { read: true } : {}) },
   );
   const text = await res.text();
   return { ok: res.ok, status: res.status, text };

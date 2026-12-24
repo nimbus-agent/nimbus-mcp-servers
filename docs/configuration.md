@@ -80,7 +80,7 @@ What the lock does not cover:
 | --- | --- |
 | `NIMBUS_MCP_<SERVICE>_WRITE_SCOPE` | Comma-separated `kind:value` terms, e.g. `repo:acme/api`. **Unset authorises nothing** — it never means unrestricted. A term matches one target exactly: `repo:acme/api` does not cover `acme/api-secrets`. The kinds a connector accepts are named in the warning it prints when the variable is unset, and a term of any other kind stops it at startup with the same list. |
 | `NIMBUS_MCP_WRITE_BUDGET` | Maximum mutations per session. Caps a runaway agent loop, including one that sends its writes in parallel: a write whose prompt you approve after the budget has run out is still refused. Unset means the default, `10`. A value you set must be a whole number in plain digits, from `0`, which refuses every write, to `9007199254740991`; whitespace around it is ignored. Any other value stops a connector that has write tools at startup, with an error naming the variable: an empty or whitespace-only value, a sign as in `-1` or `+5`, a decimal point as in `2.5` or `10.0`, `1e3`, `0x10`, `ten`, `Infinity`, or a number above `9007199254740991`. It is never replaced by the default, which could be more than you meant. |
-| `NIMBUS_MCP_AUDIT_LOG` | Absolute path for the hash-chained JSONL audit log. Unset disables it, and it is the only durable record the connector keeps of its write calls. Each step of a write is also sent to the client as an MCP log message (`notifications/message`, at `info` for `executed` and `warning` for the rest), naming the connector, the tool and the outcome but never the parameters. A client may filter those by level and need not keep them, and each is sent after the step's entry has been appended to this log, when one is set. |
+| `NIMBUS_MCP_AUDIT_LOG` | Absolute path for the hash-chained JSONL audit log. A relative path is refused when the connector starts (it would be read against whatever folder the client started the server in). Unset disables it, and it is the only durable record the connector keeps of its write calls. Each step of a write is also sent to the client as an MCP log message (`notifications/message`, at `info` for `executed` and `warning` for the rest), naming the connector, the tool and the outcome but never the parameters. A client may filter those by level and need not keep them, and each is sent after the step's entry has been appended to this log, when one is set. |
 | `NIMBUS_CONNECTOR_SCRATCH_DIR` | Optional. An absolute directory under which connectors make their per-call private files, each in a 0700 directory of its own removed when the call ends: the `kubernetes` and `gcp` private kubeconfig (a 0600 copy of the file `KUBECONFIG` names), the `iac` CloudFormation template and the `kubernetes` manifest. Unset uses the system temp directory, except that on Windows under the gateway the template and manifest tools refuse: there the gateway must grant this directory. A relative value is refused. |
 | `NIMBUS_IAC_PLAN_DIR` | Required by every `iac` Terraform tool: `iac_terraform_plan`, `iac_terraform_destroy_plan`, `iac_terraform_plan_refresh_only`, `iac_terraform_show_json`, `iac_terraform_apply`, `iac_terraform_destroy` and `iac_terraform_apply_refresh_only`. An absolute, existing, real directory (not a link). Each plan is written to a fresh `<dir>/<planId>/plan.tfplan`, `destroy.tfplan` for a destroy plan or `refresh.tfplan` for a refresh-only plan (`planId` random), and apply, destroy and show-json accept only a plan file whose real path lies inside it. Every one of them refuses, before running terraform, when it is unset, relative or not a real directory. |
 | `GITHUB_API_BASE_URL` | Optional. Points the `github` and `github-actions` connectors at a GitHub Enterprise Server API, e.g. `https://ghe.example.com/api/v3`. Unset means `https://api.github.com`. Trailing slashes are ignored, and it is read on every call. `GITHUB_PAT` is then sent to that host, so set it only to a server you trust. The job log that `gha_run_log` downloads sits behind a redirect to separate storage; the token is sent to the API host only and never to the redirect target. |
@@ -128,6 +128,25 @@ A login (`looker`, `tableau`, `powerbi`) and a read sent as a POST (`bigeye`, `m
 refused on any redirect, so the secret in the request is never replayed.
 A plain-http `GITLAB_API_BASE_URL` is accepted for a self-hosted server; the token is then sent in
 clear.
+
+**Time limits.** On the connectors built on the shared JSON client, a read sent as a GET gives up
+when the whole answer, redirects included, has not arrived within 15 seconds, and the tool result
+says so (`<service>: no answer within 15 s`). That limit is the shared client's own transport's:
+a connector that hands the client a transport of its own gets that transport's limit instead,
+for a GET as for a POST (`cloudhealth` and `flexera` allow a read 60 seconds; `datadog` allows a
+GET 15 seconds and a query 60). A read sent as a POST (a search or filter endpoint) on the shared
+transport has no limit. Connectors with a client of their own, `grafana`, `github` and `jenkins` among
+them, end a request after 15 seconds too, with their transport's own error text. A write is not
+cut off by the connectors built on the shared JSON client, since ending it early would hide
+whether it was applied; your client's own tool timeout still applies. `argocd`, `flux`, `mlflow` and `unleash` end a write
+after 15 seconds too.
+
+**A sign-in page is not an answer.** When a service answers a read with an HTML page and status
+200 (an expired SSO session, a proxy, a captive portal), the connectors built on the shared JSON
+client, and `grafana`, say so: `<service> answered with an HTML page where JSON was expected`.
+Nothing of the page is repeated. `github` and `jenkins` reads say the same, and
+`jenkins_build_log_tail` refuses an answer typed as HTML instead of returning it as the log. The
+other connectors with a client of their own do not check this yet.
 
 ## Writes on one target run one after another
 

@@ -24,6 +24,11 @@ export interface GraphqlRequest {
   /** Auth headers; `Content-Type` and `Accept` (both `application/json`) are added after them. */
   readonly headers: Readonly<Record<string, string>>;
   readonly query: string;
+  /**
+   * True when the operation only reads (a query, not a mutation). A redirect is refused either
+   * way; this only words the refusal, since nothing was being written.
+   */
+  readonly read?: boolean;
   /** Omitted from the request body entirely when undefined. */
   readonly variables?: Record<string, unknown>;
 }
@@ -50,7 +55,7 @@ export async function postGraphql<T>(request: GraphqlRequest): Promise<T> {
       },
       body: JSON.stringify({ query: request.query, variables: request.variables }),
     },
-    { requireSecureBase: false },
+    { requireSecureBase: false, ...(request.read === true ? { read: true } : {}) },
   );
   const text = await res.text();
   if (!res.ok) {

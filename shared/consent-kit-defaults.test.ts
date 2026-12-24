@@ -4,6 +4,8 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { useStandaloneKit } from "../scripts/consent-kit-wire-fixtures.ts";
 import { createOpenPrompts } from "./consent-kit/open-prompts.ts";
@@ -32,6 +34,40 @@ describe("a standalone connector's second record channel", () => {
       process.stderr.write = realWrite;
     }
     expect(written).toEqual(["nimbus-connector github: github_branch_delete declined\n"]);
+  });
+});
+
+describe("the audit log path", () => {
+  const cfg = {
+    connector: "github",
+    scopeEnv: "NIMBUS_MCP_TEST_WRITE_SCOPE",
+    scopeKinds: ["repo"],
+  } as const;
+
+  function contextWith(path: string | undefined): () => unknown {
+    return () => {
+      const before = process.env["NIMBUS_MCP_AUDIT_LOG"];
+      if (path === undefined) delete process.env["NIMBUS_MCP_AUDIT_LOG"];
+      else process.env["NIMBUS_MCP_AUDIT_LOG"] = path;
+      try {
+        return createConsentContext(createLayerServer({ name: "d", version: "0" }), cfg);
+      } finally {
+        if (before === undefined) delete process.env["NIMBUS_MCP_AUDIT_LOG"];
+        else process.env["NIMBUS_MCP_AUDIT_LOG"] = before;
+      }
+    };
+  }
+
+  test("a relative path is refused when the connector starts", () => {
+    for (const relative of ["relative-audit.jsonl", "./logs/audit.jsonl", "logs/audit.jsonl"]) {
+      expect(contextWith(relative)).toThrow("NIMBUS_MCP_AUDIT_LOG must be an absolute path");
+    }
+  });
+
+  test("an absolute path, an empty value and no value are accepted", () => {
+    expect(contextWith(join(tmpdir(), "nimbus-audit-path-test.jsonl"))).not.toThrow();
+    expect(contextWith("")).not.toThrow();
+    expect(contextWith(undefined)).not.toThrow();
   });
 });
 

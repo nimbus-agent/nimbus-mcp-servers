@@ -41,7 +41,8 @@ const getToken = createAccessTokenCache({
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: body.toString(),
       },
-      { requireSecureBase: false },
+      // A token exchange changes nothing in Wiz, so its refusal is worded as a read's.
+      { requireSecureBase: false, read: true },
     );
     return { ok: res.ok, status: res.status, text: await res.text() };
   },
@@ -60,6 +61,8 @@ async function wizGraphql<T>(query: string, variables: Record<string, unknown>):
     headers: { Authorization: `Bearer ${token}` },
     query,
     variables,
+    // Every operation this connector sends is a query.
+    read: true,
   });
 }
 
