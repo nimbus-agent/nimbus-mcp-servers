@@ -2,6 +2,7 @@ import { FLUX_KINDS, type FluxKindEntry, trimTrailingSlash } from "@nimbus-dev/s
 import { z } from "zod";
 import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
 import { createJsonGetter, envAuthHeaders, requiredEnv } from "../../../shared/env-json-api.ts";
+import { guardedFetch } from "../../../shared/guarded-fetch.ts";
 import { fetchWithTimeout, mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import {
   runReadOnlyMcpConnector,
@@ -61,13 +62,19 @@ async function fluxReconcile(kind: string, namespace: string, name: string): Pro
   const entry = kindEntry(kind);
   const path = `${listPath(entry, namespace)}/${encodeURIComponent(name)}`;
   const requestedAt = new Date().toISOString();
-  const res = await fetchWithTimeout(`${apiBase()}${path}`, {
-    method: "PATCH",
-    headers: { ...authHeader(), "Content-Type": "application/merge-patch+json" },
-    body: JSON.stringify({
-      metadata: { annotations: { "reconcile.fluxcd.io/requestedAt": requestedAt } },
-    }),
-  });
+  // A redirect on the PATCH is refused, so the cluster token is never replayed anywhere else.
+  const res = await guardedFetch(
+    "Flux",
+    `${apiBase()}${path}`,
+    {
+      method: "PATCH",
+      headers: { ...authHeader(), "Content-Type": "application/merge-patch+json" },
+      body: JSON.stringify({
+        metadata: { annotations: { "reconcile.fluxcd.io/requestedAt": requestedAt } },
+      }),
+    },
+    { requireSecureBase: false },
+  );
   const text = await res.text();
   if (!res.ok) {
     throw new Error(`Flux reconcile ${path} ${String(res.status)}: ${text.slice(0, 400)}`);
