@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { hasControlChar } from "./control-chars.ts";
+import { hasControlChar, showHiddenChars } from "./control-chars.ts";
 
 describe("hasControlChar", () => {
   test("finds every C0 control character and DEL, wherever it sits", () => {
@@ -16,5 +16,21 @@ describe("hasControlChar", () => {
     for (const s of ["", " ", "~", "\u0080", "\u009f", "Café — 10:00", "🙂", "\ud83d"]) {
       expect({ s, found: hasControlChar(s) }).toEqual({ s, found: false });
     }
+  });
+});
+
+describe("showHiddenChars", () => {
+  test("writes hidden characters as escapes and keeps tabs, line breaks and every script", () => {
+    const hidden = String.fromCodePoint(0x1b, 0, 7, 0x85, 0x202e, 0x2066);
+    expect(showHiddenChars(`a${hidden}b`)).toBe("a\\u001b\\u0000\\u0007\\u0085\\u202e\\u2066b");
+    const plain = "a\tb\r\nשלום Café 🙂";
+    expect(showHiddenChars(plain)).toBe(plain);
+  });
+
+  test("JSON text still parses to the same value", () => {
+    const value = { t: `x\\${String.fromCodePoint(0x202e, 0x7f)}y` };
+    const shown = showHiddenChars(JSON.stringify(value));
+    expect(shown).toContain("\\u202e");
+    expect(JSON.parse(shown)).toEqual(value);
   });
 });
