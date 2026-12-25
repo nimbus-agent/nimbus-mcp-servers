@@ -11,6 +11,7 @@ import {
   type McpListResult,
 } from "../../shared/mcp-tool-kit.ts";
 import type { ZodToolRegistrar } from "../../shared/run-read-only-mcp-connector.ts";
+import { isRefusalText } from "../refusal-text.ts";
 import {
   APPROVE,
   byToolName,
@@ -103,7 +104,7 @@ class StandaloneClient {
   }
 
   /**
-   * Calls a tool. A tool error (a refusal the tool threw, arguments its schema rejects) and a
+   * Calls a tool. A refusal of the consent kit is returned; a tool error (one the tool threw, arguments its schema rejects) and a
    * protocol error both REJECT with the server's own text, which is what a test asserts on.
    */
   async call(name: string, args: unknown): Promise<McpListResult> {
@@ -121,6 +122,7 @@ class StandaloneClient {
     if (result === undefined) throw new Error(`tool "${name}" was not answered`);
     if (result.isError === true) {
       const first = result.content[0];
+      if (isRefusalText(first?.text)) return result;
       throw new Error(first?.type === "text" ? first.text : `tool "${name}" failed`);
     }
     return result;

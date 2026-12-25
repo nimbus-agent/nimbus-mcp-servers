@@ -13,7 +13,7 @@ import {
 import { scopeAllows } from "../write-scope.ts";
 import type { OpenPrompts } from "./open-prompts.ts";
 import { clientCanPrompt, consentQuestion, isConsent } from "./question.ts";
-import { type ConsentContext, refused } from "./record.ts";
+import { type ConsentContext, messageOf, refused } from "./record.ts";
 import { runApprovedWrite } from "./run-write.ts";
 import type { SessionBudget } from "./session-budget.ts";
 import type { Target, TargetTurns } from "./target-turns.ts";
@@ -90,6 +90,13 @@ export function createConsentSteps<T>(write: StandaloneWrite<T>) {
     // the budget, though: see `perform`.
     if (!budget.hasLeft()) return budget.exhausted(name, target, "budget exhausted");
 
+    let summary: Record<string, unknown> | undefined;
+    try {
+      summary = await toolCfg.summarize?.(args);
+    } catch (e) {
+      await record(name, "refused", { reason: messageOf(e), target });
+      return refused(messageOf(e));
+    }
     const now = Date.now();
     await prompts.pruneExpired(now);
     if (prompts.isFull()) {
@@ -109,7 +116,7 @@ export function createConsentSteps<T>(write: StandaloneWrite<T>) {
       throw e;
     }
     return inputRequired({
-      inputRequests: { confirm: consentQuestion(toolCfg.mutates, args) },
+      inputRequests: { confirm: consentQuestion(toolCfg.mutates, args, summary) },
       requestState: prompts.seal(nonce, digest, now),
     });
   }

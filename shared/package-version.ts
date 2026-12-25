@@ -8,4 +8,4 @@
  * A constant, not a read of `package.json`: the gateway compiles these entry points into one
  * binary, where there is no such file beside them.
  */
-export const CONNECTORS_VERSION = "0.37.2"; // x-release-please-version
+export const CONNECTORS_VERSION = "0.37.4"; // x-release-please-version

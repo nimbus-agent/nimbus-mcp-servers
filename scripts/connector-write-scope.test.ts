@@ -13,7 +13,8 @@
  *   - OUT of scope: a scope naming the same kind with a different value refuses, naming exactly the
  *     target, before any prompt;
  *   - IN scope: the exact term clears the scope check — the human is asked, about the tool's own
- *     action type — and a declined prompt still sends nothing.
+ *     action type — and a declined prompt still sends nothing. The Terraform applies are the one
+ *     exception: they run `terraform show` on the saved plan first, to say in the prompt what it does.
  *
  * Together those pin both halves of the target, kind and value, and the action type the human is
  * shown. The variable is derived from the connector id, which is what the docs promise; writing the
@@ -26,9 +27,10 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resetConnectorModeForTests, setConnectorMode } from "../shared/connector-mode.ts";
 import { registersWriteTool } from "../standalone/src/launcher.ts";
@@ -138,7 +140,7 @@ async function callUnplugged(
   capture: StandaloneCapture,
   tool: string,
   args: Record<string, unknown>,
-): Promise<{ answer: unknown; requests: number }> {
+): Promise<{ answer: unknown; requests: number; commands: string[] }> {
   const http = stubFetch(() => undefined);
   const spawn = stubSpawn();
   try {
@@ -146,7 +148,11 @@ async function callUnplugged(
     await withEnv(CALL_ENV, async () => {
       answer = await capture.tools.callJson(tool, args);
     });
-    return { answer, requests: http.calls.length + spawn.calls.length };
+    return {
+      answer,
+      requests: http.calls.length + spawn.calls.length,
+      commands: spawn.calls.map((c) => c.command.filter((a) => /^[a-z]+$/.test(a)).join(" ")),
+    };
   } finally {
     spawn.restore();
     http.restore();
@@ -163,6 +169,23 @@ function completeArgs(
   if (full === undefined)
     throw new Error(`no arguments satisfy ${tool}'s schema from ${JSON.stringify(args)}`);
   return full;
+}
+
+/** A real saved plan under its expected name, for the tools that read it before they ask. */
+async function withSavedPlan(
+  given: Record<string, unknown>,
+  fn: (args: Record<string, unknown>) => Promise<void>,
+): Promise<void> {
+  if (typeof given["planFile"] !== "string") return await fn(given);
+  const dir = mkdtempSync(join(tmpdir(), "nimbus-write-scope-plan-"));
+  const planFile = join(dir, basename(given["planFile"]));
+  writeFileSync(planFile, "plan");
+  const planSha256 = createHash("sha256").update("plan").digest("hex");
+  try {
+    await withEnv({ NIMBUS_IAC_PLAN_DIR: dir }, () => fn({ ...given, planFile, planSha256 }));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 beforeEach(() => {
@@ -238,19 +261,23 @@ describe("standalone write scope", () => {
 
           it(`asks a human about ${mutates} inside ${target}, and a refusal sends nothing`, async () => {
             const capture = await standalone(id, target, true);
-            const { answer, requests } = await callUnplugged(
-              capture,
-              tool,
-              completeArgs(capture, tool, given),
-            );
-            expect(answer).toEqual({
-              ok: false,
-              error: "not approved: the operation was declined, cancelled, or timed out",
+            await withSavedPlan(given, async (args) => {
+              const { answer, requests, commands } = await callUnplugged(
+                capture,
+                tool,
+                completeArgs(capture, tool, args),
+              );
+              expect(answer).toEqual({
+                ok: false,
+                error: "not approved: the operation was declined, cancelled, or timed out",
+              });
+              expect(capture.prompts.map((p) => p.split("\n")[0])).toEqual([
+                `Nimbus is about to perform ${mutates} with:`,
+              ]);
+              const readsPlan = args["planFile"] !== undefined;
+              expect(commands).toEqual(readsPlan ? ["terraform show"] : []);
+              expect(requests).toBe(commands.length);
             });
-            expect(capture.prompts.map((p) => p.split("\n")[0])).toEqual([
-              `Nimbus is about to perform ${mutates} with:`,
-            ]);
-            expect(requests).toBe(0);
           });
         });
       }

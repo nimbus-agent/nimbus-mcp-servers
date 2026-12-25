@@ -2,6 +2,8 @@
 
 import { inputRequired, type McpJsonObject } from "@nimbus-dev/sdk/mcp-server";
 
+import { showHiddenChars } from "../control-chars.ts";
+
 /**
  * Whether the client behind a request declared that it can show a form to a person. An EMPTY
  * `elicitation` object is how the revisions before 2025-11-25 declared form support.
@@ -18,13 +20,21 @@ export function clientCanPrompt(clientCapabilities: McpJsonObject): boolean {
  * The question put to the human, through the client.
  *
  * It carries the VERBATIM operation and resolved parameters, never a digest — a digest is a rubber
- * stamp with extra steps, and the human is the entire trust boundary here.
+ * stamp with extra steps, and the human is the entire trust boundary here. `summary` is what the
+ * tool adds when its parameters only name the change (a plan file and its hash).
  */
-export function consentQuestion(mutates: string, params: unknown) {
+export function consentQuestion(
+  mutates: string,
+  params: unknown,
+  summary?: Record<string, unknown>,
+) {
+  const effect =
+    summary === undefined ? "" : `\n\nWhat it would do:\n${JSON.stringify(summary, null, 2)}`;
   return inputRequired.elicit({
-    message:
+    message: showHiddenChars(
       `Nimbus is about to perform ${mutates} with:\n` +
-      `${JSON.stringify(params, null, 2)}\n\nApprove?`,
+        `${JSON.stringify(params, null, 2)}${effect}\n\nApprove?`,
+    ),
     requestedSchema: {
       type: "object",
       properties: {

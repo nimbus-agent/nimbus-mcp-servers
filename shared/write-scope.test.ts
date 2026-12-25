@@ -59,6 +59,26 @@ describe("scopeAllows", () => {
     expect(scopeAllows(scope, "dataset", "acme/api")).toBe(false);
   });
 
+  test("on Windows the spellings of one folder match, and no other folder does", () => {
+    const dirs = [{ kind: "dir", value: "C:\\infra\\Stack One" }];
+    const allows = (v: string, os: NodeJS.Platform) => scopeAllows(dirs, "dir", v, os);
+    for (const v of ["c:/infra/stack one", "C:\\INFRA\\Stack One\\", "C:/infra/Stack One/"]) {
+      expect([v, allows(v, "win32")]).toEqual([v, true]);
+      expect([v, allows(v, "linux")]).toEqual([v, false]);
+    }
+    for (const v of [
+      "C:\\infra\\Stack One\\sub",
+      "C:\\infra\\x\\..\\Stack One",
+      "C:\\infra\\Stac\u212a One",
+      "D:\\infra\\Stack One",
+    ]) {
+      expect([v, allows(v, "win32")]).toEqual([v, false]);
+    }
+    expect(scopeAllows([{ kind: "dir", value: "C:\\" }], "dir", "c:/", "win32")).toBe(true);
+    expect(scopeAllows([{ kind: "dir", value: "C:\\" }], "dir", "C:", "win32")).toBe(false);
+    expect(scopeAllows([{ kind: "repo", value: "a/B" }], "repo", "a/b", "win32")).toBe(false);
+  });
+
   test("matching is exact, never a prefix — acme/api must not authorise acme/api-secrets", () => {
     expect(scopeAllows(scope, "repo", "acme/api-secrets")).toBe(false);
   });

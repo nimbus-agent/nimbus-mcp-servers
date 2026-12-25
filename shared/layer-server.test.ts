@@ -132,6 +132,17 @@ describe("createLayerServer", () => {
     expect(state.result).toBeUndefined();
   });
 
+  test("hidden characters from a service are shown, in a result and in an error", async () => {
+    const server = createLayerServer({ name: "nimbus-t", version: "0.1.0" });
+    const bidi = String.fromCodePoint(0x202e);
+    server.registerTool("reads", {}, () => ({ content: [{ type: "text", text: `a${bidi}b` }] }));
+    server.registerTool("fails", {}, () => {
+      throw new Error(`a${bidi}b`);
+    });
+    expect(text(await ask(server, "tools/call", { name: "reads" }))).toBe("a\\u202eb");
+    expect(text(await ask(server, "tools/call", { name: "fails" }))).toBe("a\\u202eb");
+  });
+
   test("a thrown message loses the credentials and local paths it carries, and keeps the rest", async () => {
     const server = createLayerServer({ name: "nimbus-t", version: "0.1.0" });
     const secret = "layer-test-credential-0123456789";
