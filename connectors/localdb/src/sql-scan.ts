@@ -1,4 +1,4 @@
-import { readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import { requiredEnv } from "../../../shared/env-json-api.ts";
 import { assertWithinDir, byExtension, walkFiles } from "../../../shared/walk-files.ts";
@@ -85,44 +85,30 @@ function decodeSql(buf: Buffer): string | null {
   return buf.includes(0) ? null : buf.toString("utf8");
 }
 
-/** Why `path` was left out, or undefined when there is nothing to say (a blank or missing file). */
-async function skipReason(path: string): Promise<string | undefined> {
-  try {
-    if ((await stat(path)).size > MAX_FILE_BYTES) return OVER_READ_LIMIT;
-    return decodeSql(await readFile(path)) === null ? NOT_TEXT : undefined;
-  } catch {
-    return undefined;
-  }
-}
+/** What one `.sql` file is: a query, a file left out for `reason`, or null when blank or missing. */
+type SqlFile = { readonly query: SavedQuery } | { readonly reason: string } | null;
 
-async function readSavedQuery(path: string, root: string): Promise<SavedQuery | null> {
+async function readSqlFile(path: string, root: string): Promise<SqlFile> {
+  let buf: Buffer;
   try {
-    const buf = await readFile(path);
-    if (buf.byteLength > MAX_FILE_BYTES) {
-      return null;
-    }
-    const sql = decodeSql(buf);
-    if (sql === null || sql.trim() === "") {
-      return null;
-    }
-    let sizeBytes = buf.byteLength;
-    try {
-      const info = await stat(path);
-      sizeBytes = Number.isFinite(info.size) ? info.size : buf.byteLength;
-    } catch {
-      sizeBytes = buf.byteLength;
-    }
-    const relativePath = relative(root, path);
-    return {
-      relativePath,
-      title: baseTitle(relativePath) || relativePath,
-      sizeBytes,
-      lineCount: sql.split("\n").length,
-      preview: clamp(sql, PREVIEW_MAX_CHARS),
-    };
+    buf = await readFile(path);
   } catch {
     return null;
   }
+  if (buf.byteLength > MAX_FILE_BYTES) return { reason: OVER_READ_LIMIT };
+  const sql = decodeSql(buf);
+  if (sql === null) return { reason: NOT_TEXT };
+  if (sql.trim() === "") return null;
+  const relativePath = relative(root, path);
+  return {
+    query: {
+      relativePath,
+      title: baseTitle(relativePath) || relativePath,
+      sizeBytes: buf.byteLength,
+      lineCount: sql.split("\n").length,
+      preview: clamp(sql, PREVIEW_MAX_CHARS),
+    },
+  };
 }
 
 /** Read all saved `.sql` queries under the configured scripts dir (bounded). */
@@ -138,20 +124,13 @@ export async function scanSavedQueriesWithSkips(): Promise<{
   const root = scriptsDir();
   const files = await collectSqlFiles(root);
   const out: SavedQuery[] = [];
-  const unread: string[] = [];
+  const skipped: SkippedSqlFile[] = [];
   for (const file of files) {
     assertWithinScriptsDir(file, root);
-    const q = await readSavedQuery(file, root); // NOSONAR S9382: one file at a time on purpose — up to MAX_FILES (2000) files, each read whole before the 2 MiB cap is checked, so a fan-out would open thousands of descriptors and buffer every file at once.
-    if (q === null) {
-      unread.push(file);
-    } else {
-      out.push(q);
-    }
-  }
-  const skipped: SkippedSqlFile[] = [];
-  for (const file of unread) {
-    const reason = await skipReason(file);
-    if (reason !== undefined) skipped.push({ relativePath: relative(root, file), reason });
+    const read = await readSqlFile(file, root); // NOSONAR S9382: one file at a time on purpose — up to MAX_FILES (2000) files, each read whole before the 2 MiB cap is checked, so a fan-out would open thousands of descriptors and buffer every file at once.
+    if (read === null) continue;
+    if ("query" in read) out.push(read.query);
+    else skipped.push({ relativePath: relative(root, file), reason: read.reason });
   }
   return { queries: out, skipped };
 }
@@ -168,12 +147,10 @@ export async function getSavedQuery(relativePath: string): Promise<SavedQuery | 
   if (!candidate.toLowerCase().endsWith(SQL_EXTENSION)) {
     throw new Error(`Not a saved query (.sql): ${relativePath}`);
   }
-  const query = await readSavedQuery(candidate, root);
-  const reason = query === null ? await skipReason(candidate) : undefined;
-  if (reason !== undefined) {
-    throw new Error(`${relative(root, candidate)} could not be read: ${reason}`);
-  }
-  return query;
+  const read = await readSqlFile(candidate, root);
+  if (read === null) return null;
+  if ("query" in read) return read.query;
+  throw new Error(`${relative(root, candidate)} could not be read: ${read.reason}`);
 }
 
 /** Substring search over saved-query title / relative path / SQL text. */
