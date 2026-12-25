@@ -80,6 +80,13 @@ describe("caller-supplied CLI arguments", () => {
     }
   });
 
+  test("a value that a scratch folder's random name happens to spell did not reach argv", () => {
+    const argv = [["aws", "--subscribers", "file:///tmp/nimbus-aws-cost-xUSDyz/s.json"]];
+    expect(clisCarrying(argv, "USD")).toEqual([]);
+    expect(clisCarrying(argv, "s.json")).toEqual(["aws"]);
+    expect(clisCarrying([["aws", "--unit", "USD"]], "USD")).toEqual(["aws"]);
+  });
+
   // aws, sweeping every argument of every tool, took 2.3 s to 5.9 s on the Windows runner, so
   // Bun's 5 s default failed it by runner speed alone. kubernetes passed 30 s on a machine running
   // other suites at the same time.
