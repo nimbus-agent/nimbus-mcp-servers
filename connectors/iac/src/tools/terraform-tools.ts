@@ -16,6 +16,7 @@ import {
   sha256Hex,
   sha256Of,
 } from "./terraform-plan-files.ts";
+import { planSummaryForPrompt } from "./terraform-plan-summary.ts";
 import {
   PLAN_JSON_MAX_BYTES,
   terraformApplyPlan,
@@ -110,6 +111,7 @@ export function registerTerraformTools(kit: IacRegistrars): void {
       capturePreState: applyPreState,
       scopeTargetOf: dirScope,
       refuseBefore: (p) => planFilePathProblem(p.planFile, [PLAN_NAME]),
+      summarize: (p) => planSummaryForPrompt(p, PLAN_NAME),
     },
     "Apply a saved terraform plan file (plan.tfplan) whose SHA-256 matches the approved one.",
     z.object(applyShape),
@@ -124,6 +126,7 @@ export function registerTerraformTools(kit: IacRegistrars): void {
       capturePreState: applyPreState,
       scopeTargetOf: dirScope,
       refuseBefore: (p) => planFilePathProblem(p.planFile, [DESTROY_PLAN_NAME]),
+      summarize: (p) => planSummaryForPrompt(p, DESTROY_PLAN_NAME),
     },
     "Apply a saved terraform destroy plan file (destroy.tfplan) whose SHA-256 matches the approved one.",
     z.object(applyShape),
@@ -139,6 +142,7 @@ export function registerTerraformTools(kit: IacRegistrars): void {
       capturePreState: applyPreState,
       scopeTargetOf: dirScope,
       refuseBefore: (p) => planFilePathProblem(p.planFile, [REFRESH_PLAN_NAME]),
+      summarize: (p) => planSummaryForPrompt(p, REFRESH_PLAN_NAME),
     },
     "Apply a saved terraform refresh-only plan file (refresh.tfplan) whose SHA-256 matches the approved one: updates the state to match what exists, changes no infrastructure, and refuses a plan that would.",
     z.object(applyShape),

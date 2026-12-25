@@ -339,7 +339,9 @@ describe("a 2026-07-28 client", () => {
     const k = await kit({ budget: 0 });
     const client = modernClient(k.server);
     expect(await client.list()).toEqual(["github_commit_prepare"]);
-    expect(textOf(await client.call(ARGS))).toContain("write budget exhausted for this session");
+    const spent = await client.call(ARGS);
+    expect(textOf(spent)).toContain("write budget exhausted for this session");
+    expect(spent.result?.["isError"]).toBe(true);
     expect(await k.audit()).toEqual(["refused:budget exhausted"]);
   });
 

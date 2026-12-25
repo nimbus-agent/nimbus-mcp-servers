@@ -20,6 +20,7 @@ import {
   serveStdio,
 } from "@nimbus-dev/sdk/mcp-server";
 import { z } from "zod";
+import { showHiddenChars } from "./control-chars.ts";
 import { scrubErrorText } from "./error-text.ts";
 
 /** What a tool callback may return: a result, or (the consent kit only) a request for input. */
@@ -96,6 +97,17 @@ function messageOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** A result whose text carries no hidden character from a service to the model that reads it. */
+function withVisibleText(result: LayerToolReturn): LayerToolReturn {
+  if (!("content" in result) || !Array.isArray(result.content)) return result;
+  const content = result.content.map((block) =>
+    block.type === "text" && typeof block["text"] === "string"
+      ? { ...block, text: showHiddenChars(block["text"]) }
+      : block,
+  );
+  return { ...result, content } as LayerToolReturn;
+}
+
 export function createLayerServer(
   info: { readonly name: string; readonly version: string },
   options: LayerServerOptions = {},
@@ -148,7 +160,7 @@ export function createLayerServer(
           parsed = result.data;
         }
         try {
-          return await cb(parsed, ctx);
+          return withVisibleText(await cb(parsed, ctx));
         } catch (e) {
           // A request state that failed verification is a protocol error; the layer answers it.
           if (e instanceof McpStateError) throw e;
@@ -158,7 +170,7 @@ export function createLayerServer(
           // failed"). The layer's default, `Tool failed`, would hide exactly that. What it does
           // not keep is a credential or a local path the text picked up from an upstream reply,
           // a CLI's stderr or a library's error: `scrubErrorText` replaces those.
-          throw new McpToolError(scrubErrorText(messageOf(e)));
+          throw new McpToolError(showHiddenChars(scrubErrorText(messageOf(e))));
         }
       },
     };

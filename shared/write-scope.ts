@@ -47,12 +47,29 @@ export function parseWriteScope(
 }
 
 /**
- * Whether the scope authorises one target. Exact match on both fields.
+ * One spelling of a Windows folder: `\\` for `/`, no trailing separator (a drive root keeps its
+ * own), and ASCII letters in lower case. Nothing is resolved, so `..` never matches its target, and
+ * only ASCII is folded: Windows keeps some letters apart that Unicode folding would join.
+ */
+function windowsFolder(value: string): string {
+  const path = value.replaceAll("/", "\\").replace(/[A-Z]/g, (c) => c.toLowerCase());
+  return path.endsWith("\\") && !/^(?:[a-z]:)?\\+$/.test(path) ? path.slice(0, -1) : path;
+}
+
+/**
+ * Whether the scope authorises one target. Exact match on both fields, except that on Windows the
+ * spellings of one folder (`dir:`) are the same target.
  *
  * An EMPTY scope denies everything: "unset" must mean "no mutations authorised", never
  * "unrestricted". Prefix matching is deliberately absent — `acme/api` must not authorise
  * `acme/api-secrets`.
  */
-export function scopeAllows(scope: readonly ScopeTerm[], kind: string, value: string): boolean {
-  return scope.some((t) => t.kind === kind && t.value === value);
+export function scopeAllows(
+  scope: readonly ScopeTerm[],
+  kind: string,
+  value: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  const same = platform === "win32" && kind === "dir" ? windowsFolder : (v: string): string => v;
+  return scope.some((t) => t.kind === kind && same(t.value) === same(value));
 }

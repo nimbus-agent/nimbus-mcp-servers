@@ -33,7 +33,8 @@ Seven tools are registered through the consent registrar. Outside the gateway ea
 owner consent, a write-scope allow-list, a mutation budget and an audit record; in the gateway the
 executor is the gate. Scope them with `NIMBUS_MCP_IAC_WRITE_SCOPE`, a comma-separated list of
 `kind:value` terms matched exactly. Two kinds exist: `dir:<workingDirectory>`, matched against the
-`workingDirectory` argument as given, and `stack:<stackName>`, matched against `stackName`. An
+`workingDirectory` argument as given (on Windows, slash direction, letter case and a trailing slash
+make no difference), and `stack:<stackName>`, matched against `stackName`. An
 unknown kind fails at startup, and an unset or empty scope refuses every write.
 
 | Tool | Changes | Recoverable | Scope target |
@@ -120,7 +121,11 @@ Every terraform child runs with `TF_IN_AUTOMATION=1` and `TF_INPUT=0`.
   the third, `show_json` any of them. `show_json` also returns the SHA-256 of the bytes it read just before
   rendering them.
 - A successfully applied plan file is deleted, best effort (a directory the gateway made read-only
-  keeps it).
+  keeps it). Outside the gateway, a plan that was never applied is deleted once it is 24 hours old,
+  the next time the connector starts or saves a plan.
+- Outside the gateway, the approval prompt of the three apply tools says what the plan would do: how
+  many resources it creates, updates, replaces and deletes, and the address of each one it destroys
+  (50 at most, then a count). When `terraform show` cannot say, the prompt says that instead.
 - **Discard.** When the change set is not found, nothing else is done. The empty stack shell is
   deleted only after this call itself deleted a change set of the named stack. There remains a race
   between `list-change-sets` and `delete-stack`: a change set added in between is lost with the
