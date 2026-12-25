@@ -39,9 +39,12 @@ export function pathEntryExists(p: string): boolean {
  * inside it. A dangling link cannot be resolved and is refused. The check and the later open are
  * two system calls, so a link swapped in between them is not seen here: the gateway's sandbox,
  * which grants only the vaults, is the boundary (stated bound).
+ *
+ * `realpathSync.native`, never `realpathSync`: the JavaScript one reads every folder from the drive
+ * root down, and the gateway's Windows sandbox may not read `C:\`, so every append failed with EPERM.
  */
 export function assertRealpathWithinVault(vaultRoot: string, abs: string, relPath: string): void {
-  const realRoot = realpathSync(resolve(vaultRoot));
+  const realRoot = realpathSync.native(resolve(vaultRoot));
   const prefix = realRoot.endsWith(sep) ? realRoot : realRoot + sep;
   let probe = abs;
   while (!pathEntryExists(probe)) {
@@ -51,7 +54,7 @@ export function assertRealpathWithinVault(vaultRoot: string, abs: string, relPat
   }
   let real: string;
   try {
-    real = realpathSync(probe);
+    real = realpathSync.native(probe);
   } catch {
     throw new Error(`Path escapes vault: ${relPath}`);
   }

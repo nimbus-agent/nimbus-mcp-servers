@@ -108,3 +108,14 @@ describe("postGraphql", () => {
     expect(calls[0]?.url).toBe("http://dagster.internal:3000/graphql");
   });
 });
+
+describe("postGraphql, answered with something that is not JSON", () => {
+  const page = "<!doctype html><html><body>Sign in</body></html>";
+
+  it("a read names the service and the likely cause", async () => {
+    stubFetch({ body: page });
+    await expect(postGraphql({ ...base, read: true })).rejects.toThrow(
+      "Svc answered with an HTML page where JSON was expected",
+    );
+  });
+});

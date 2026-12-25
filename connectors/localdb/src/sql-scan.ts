@@ -65,7 +65,8 @@ function collectSqlFiles(root: string): Promise<string[]> {
   });
 }
 
-/** Why the scan left a `.sql` file out. Only the size bound is reported: a blank file is no query. */
+/** Why the scan left a `.sql` file out. A blank file is no query and is not reported. */
+const NOT_TEXT = "it is not a text file";
 const OVER_READ_LIMIT = "it is over 2 MiB, and a saved query larger than that is not read";
 
 /** A `.sql` file the scan left out, and why. */
@@ -74,11 +75,24 @@ export interface SkippedSqlFile {
   readonly reason: string;
 }
 
-function isOverReadLimit(path: string): Promise<boolean> {
-  return stat(path).then(
-    (info) => info.size > MAX_FILE_BYTES,
-    () => false,
-  );
+/**
+ * A saved query's text, or null when the bytes are not text. SQL Server Management Studio saves
+ * UTF-16 with a byte order mark, so that is read as what it is; any other NUL byte means a binary
+ * file that merely ends in `.sql`.
+ */
+function decodeSql(buf: Buffer): string | null {
+  if (buf[0] === 0xff && buf[1] === 0xfe) return buf.subarray(2).toString("utf16le");
+  return buf.includes(0) ? null : buf.toString("utf8");
+}
+
+/** Why `path` was left out, or undefined when there is nothing to say (a blank or missing file). */
+async function skipReason(path: string): Promise<string | undefined> {
+  try {
+    if ((await stat(path)).size > MAX_FILE_BYTES) return OVER_READ_LIMIT;
+    return decodeSql(await readFile(path)) === null ? NOT_TEXT : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function readSavedQuery(path: string, root: string): Promise<SavedQuery | null> {
@@ -87,8 +101,8 @@ async function readSavedQuery(path: string, root: string): Promise<SavedQuery | 
     if (buf.byteLength > MAX_FILE_BYTES) {
       return null;
     }
-    const sql = buf.toString("utf8");
-    if (sql.trim() === "") {
+    const sql = decodeSql(buf);
+    if (sql === null || sql.trim() === "") {
       return null;
     }
     let sizeBytes = buf.byteLength;
@@ -116,7 +130,7 @@ export async function scanSavedQueries(): Promise<SavedQuery[]> {
   return (await scanSavedQueriesWithSkips()).queries;
 }
 
-/** As `scanSavedQueries`, plus the files left out for their size, so a listing can say so. */
+/** As `scanSavedQueries`, plus the files left out and why, so a listing can say so. */
 export async function scanSavedQueriesWithSkips(): Promise<{
   readonly queries: SavedQuery[];
   readonly skipped: SkippedSqlFile[];
@@ -134,17 +148,18 @@ export async function scanSavedQueriesWithSkips(): Promise<{
       out.push(q);
     }
   }
-  const tooLarge = await Promise.all(unread.map(isOverReadLimit));
-  const skipped = unread
-    .filter((_, i) => tooLarge[i] === true)
-    .map((file) => ({ relativePath: relative(root, file), reason: OVER_READ_LIMIT }));
+  const skipped: SkippedSqlFile[] = [];
+  for (const file of unread) {
+    const reason = await skipReason(file);
+    if (reason !== undefined) skipped.push({ relativePath: relative(root, file), reason });
+  }
   return { queries: out, skipped };
 }
 
 /**
  * Read one saved query by its relative path (path-guarded). Only a `.sql` file is a saved query:
  * the list shows no other kind, so the get reads no other kind either. `null` when no query is at
- * the path; a file over the size bound throws, saying so, so the two do not look alike.
+ * the path; a file that is there but not readable as a query throws, saying why.
  */
 export async function getSavedQuery(relativePath: string): Promise<SavedQuery | null> {
   const root = scriptsDir();
@@ -154,8 +169,9 @@ export async function getSavedQuery(relativePath: string): Promise<SavedQuery | 
     throw new Error(`Not a saved query (.sql): ${relativePath}`);
   }
   const query = await readSavedQuery(candidate, root);
-  if (query === null && (await isOverReadLimit(candidate))) {
-    throw new Error(`${relative(root, candidate)} could not be read: ${OVER_READ_LIMIT}`);
+  const reason = query === null ? await skipReason(candidate) : undefined;
+  if (reason !== undefined) {
+    throw new Error(`${relative(root, candidate)} could not be read: ${reason}`);
   }
   return query;
 }

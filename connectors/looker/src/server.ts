@@ -3,6 +3,7 @@ import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/co
 import { cursorListInputSchema } from "../../../shared/cursor-list-tool.ts";
 import { requiredBaseUrl, requiredEnv } from "../../../shared/env-json-api.ts";
 import { guardedFetch } from "../../../shared/guarded-fetch.ts";
+import { parseJsonRead } from "../../../shared/json-read.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import {
@@ -54,7 +55,7 @@ async function lookerLogin(): Promise<string> {
   if (!res.ok) {
     throw new Error(`Looker login ${String(res.status)}: ${text.slice(0, 400)}`);
   }
-  const root = asRecord(JSON.parse(text) as unknown);
+  const root = asRecord(parseJsonRead("Looker", text));
   const token = typeof root?.["access_token"] === "string" ? root["access_token"] : null;
   if (token === null || token === "") {
     throw new Error("Looker login response missing access_token");
@@ -77,7 +78,7 @@ async function getArray(
   if (!res.ok) {
     throw new Error(`Looker ${path} ${String(res.status)}: ${text.slice(0, 400)}`);
   }
-  const parsed = JSON.parse(text) as unknown;
+  const parsed = parseJsonRead("Looker", text);
   return Array.isArray(parsed) ? parsed : [];
 }
 
