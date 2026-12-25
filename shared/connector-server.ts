@@ -19,6 +19,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { getConnectorMode } from "./connector-mode.ts";
 import { CONSENT_SERVER_CAPABILITIES, type ConsentServer } from "./consent-kit.ts";
 import { createLayerServer } from "./layer-server.ts";
+import { CONNECTORS_VERSION } from "./package-version.ts";
 
 export interface ConnectorServerOptions {
   /** Sent to the client as the server's instructions, by whichever server is built. */
@@ -32,10 +33,15 @@ export interface ConnectorServer {
   start(): Promise<void>;
 }
 
+/**
+ * `named.name` is the connector's MCP server name. The version it reports is the package's
+ * ({@link CONNECTORS_VERSION}), the same for every connector: a caller cannot set one.
+ */
 export function createConnectorServer(
-  info: { readonly name: string; readonly version: string },
+  named: { readonly name: string },
   options: ConnectorServerOptions = {},
 ): ConnectorServer {
+  const info = { name: named.name, version: CONNECTORS_VERSION };
   const instructions =
     options.instructions === undefined ? {} : { instructions: options.instructions };
   if (getConnectorMode() === "gateway") {

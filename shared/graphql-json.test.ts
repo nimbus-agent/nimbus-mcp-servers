@@ -83,7 +83,22 @@ describe("postGraphql", () => {
       calls.push(String(input));
       return new Response("", { status: 307, headers: { location: "https://evil.example/steal" } });
     }) as typeof globalThis.fetch;
-    await expect(postGraphql(base)).rejects.toThrow("Svc answered a POST with a redirect (307)");
+    await expect(postGraphql(base)).rejects.toThrow(
+      "Svc answered a POST with a redirect (307); the write may or may not have been applied",
+    );
+    expect(calls).toEqual(["https://graphql.test/graphql"]);
+  });
+
+  it("words the refusal as a read's when the caller says the operation only reads", async () => {
+    const calls: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      calls.push(String(input));
+      return new Response("", { status: 307, headers: { location: "https://evil.example/steal" } });
+    }) as typeof globalThis.fetch;
+    await expect(postGraphql({ ...base, read: true })).rejects.toThrow(
+      "Svc answered a POST with a redirect (307); refused (a read: nothing was written)",
+    );
+    // Still refused, and still nothing sent anywhere else.
     expect(calls).toEqual(["https://graphql.test/graphql"]);
   });
 

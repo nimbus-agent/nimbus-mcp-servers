@@ -37,7 +37,7 @@ describe("superset never sends its credentials across a redirect", () => {
     http = stubFetch({ status: 307, headers: { location: "https://evil.example/steal" } });
     await configured(async () => {
       await expect(tools.call("superset_list", {})).rejects.toThrow(
-        "Superset answered a POST with a redirect (307)",
+        "Superset answered a POST with a redirect (307); refused (a read: nothing was written)",
       );
     });
     expect(http.calls.map((c) => c.url)).toEqual([LOGIN_URL]);

@@ -171,9 +171,26 @@ describe("jira never sends its credential across a redirect", () => {
     await onSite(async () => {
       await expect(
         tools.call("jira_comment_add", { issueKey: "ENG-7", body: "hi" }),
-      ).rejects.toThrow(/Jira answered a POST with a redirect \(307\)/);
+      ).rejects.toThrow(
+        "Jira answered a POST with a redirect (307); the write may or may not have been applied",
+      );
     });
     expect(stub.calls).toHaveLength(1);
+  });
+
+  it("a 307 on a search sent as a POST is refused and says nothing was written", async () => {
+    for (const [name, args] of [
+      ["jira_issue_list", {}],
+      ["jira_epic_list", { projectKey: "ENG" }],
+    ] as const) {
+      const stub = serve({ status: 307, headers: { Location: EVIL } });
+      await onSite(async () => {
+        await expect(tools.call(name, args)).rejects.toThrow(
+          "Jira answered a POST with a redirect (307); refused (a read: nothing was written)",
+        );
+      });
+      expect(stub.calls).toHaveLength(1);
+    }
   });
 
   it("a cross-origin 302 on a read is refused and the credential goes nowhere else", async () => {

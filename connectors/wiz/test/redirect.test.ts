@@ -42,7 +42,7 @@ describe("wiz never sends its credentials across a redirect", () => {
     http = stubFetch({ status: 307, headers: { location: "https://evil.example/steal" } });
     await configured(async () => {
       await expect(tools.call("wiz_list", {})).rejects.toThrow(
-        "Wiz answered a POST with a redirect (307)",
+        "Wiz answered a POST with a redirect (307); refused (a read: nothing was written)",
       );
     });
     expect(http.calls.map((c) => c.url)).toEqual([AUTH]);
@@ -56,7 +56,7 @@ describe("wiz never sends its credentials across a redirect", () => {
     );
     await configured(async () => {
       await expect(tools.call("wiz_list", {})).rejects.toThrow(
-        "Wiz answered a POST with a redirect (307)",
+        "Wiz answered a POST with a redirect (307); refused (a read: nothing was written)",
       );
     });
     expect(http.calls.map((c) => c.url)).toEqual([AUTH, API]);

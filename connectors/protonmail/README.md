@@ -54,6 +54,23 @@ self-signed certificate; the connection uses STARTTLS without certificate
 verification because it never leaves the loopback interface. These local
 host:port entries are added to the sandbox network allow-list at spawn time.
 
+## Standalone
+
+Outside the gateway there is no Vault: set these in the environment your MCP client starts the connector with.
+
+| Variable | Required | What it holds |
+| --- | --- | --- |
+| `PROTONMAIL_USERNAME` | yes | The IMAP sign-in name the Bridge shows. |
+| `PROTONMAIL_PASSWORD` | yes | The IMAP password the Bridge shows (not the Proton account password). |
+| `PROTONMAIL_HOST` | no | The Bridge's IMAP host. Default `127.0.0.1`. |
+| `PROTONMAIL_PORT` | no | The Bridge's IMAP port. Default `1143`. |
+| `PROTONMAIL_SMTP_USERNAME` | yes | The SMTP sign-in name the Bridge shows. |
+| `PROTONMAIL_SMTP_PASSWORD` | yes | The SMTP password the Bridge shows. |
+| `PROTONMAIL_SMTP_HOST` | no | The Bridge's SMTP host. Default `127.0.0.1`. |
+| `PROTONMAIL_SMTP_PORT` | no | The Bridge's SMTP port. Default `1025`. |
+
+The four required variables are read when the connector starts: it does not start when one is unset.
+
 ## Tools
 
 - `protonmail_list` — list recent messages (headers + attachment metadata + preview).

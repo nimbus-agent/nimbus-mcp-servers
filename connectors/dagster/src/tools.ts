@@ -35,6 +35,8 @@ async function dagsterGraphql<T>(query: string): Promise<T> {
     label: "Dagster",
     headers: { "Dagster-Cloud-Api-Token": apiToken() },
     query,
+    // Every operation this connector sends is a query.
+    read: true,
   });
 }
 

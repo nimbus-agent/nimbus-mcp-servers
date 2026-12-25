@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.37.2](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.37.1...connectors-v0.37.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **connectors:** end a read the service never answers, and say when the answer is a sign-in page ([#194](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/194)) ([e8ff2d8](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/e8ff2d8dc292ed101bd59f4194c3283cf1fba2ba))
+* **connectors:** full Jenkins job names, note-only reads in obsidian_get, and a missing vault is an error ([#196](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/196)) ([4a314b4](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/4a314b4f8d37aab738209d438052b30505d60de4))
+* **connectors:** report the package version as serverInfo.version ([#199](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/199)) ([778c5bb](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/778c5bb6b5f7c30f7bda2a5abc24eaa00a63fcee))
+* **connectors:** say when a folder is missing, a file cannot be read or an address has no scheme ([#200](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/200)) ([c2c07c4](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/c2c07c4f19a0a4e5b62d498e3fcdc80c869e77ec))
+* **connectors:** small faults found by the standalone test ([#198](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/198)) ([e7f723a](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/e7f723a12459ad1bca9e9826275783f29c73eafd))
+
+## [0.37.1](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.37.0...connectors-v0.37.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **connectors:** never replay a login or a token across a redirect ([#193](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/193)) ([06f7d64](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/06f7d640f82fc7a39fa7ee327dac3ed22dbd8738))
+
 ## [0.37.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.36.0...connectors-v0.37.0) (2026-12-23)
 
 

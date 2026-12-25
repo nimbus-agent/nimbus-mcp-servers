@@ -5,7 +5,8 @@
   "packages": {
     ".": {
       "release-type": "node",
-      "package-name": "@nimbus-dev/connectors"
+      "package-name": "@nimbus-dev/connectors",
+      "extra-files": ["shared/package-version.ts"]
     }
   }
 }

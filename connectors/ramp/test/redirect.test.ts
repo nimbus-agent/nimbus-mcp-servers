@@ -35,7 +35,7 @@ describe("ramp never sends its credentials across a redirect", () => {
     http = stubFetch({ status: 307, headers: { location: "https://evil.example/steal" } });
     await configured(async () => {
       await expect(tools.call("ramp_list", {})).rejects.toThrow(
-        "Ramp answered a POST with a redirect (307)",
+        "Ramp answered a POST with a redirect (307); refused (a read: nothing was written)",
       );
     });
     expect(http.calls.map((c) => c.url)).toEqual([TOKEN_URL]);

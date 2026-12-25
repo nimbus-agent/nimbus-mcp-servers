@@ -31,9 +31,10 @@ function asArray(parsed: unknown): unknown[] {
 }
 
 /**
- * Run `gcloud logging <args> --format json` and parse stdout. gcloud reads
- * Application Default Credentials from `GOOGLE_APPLICATION_CREDENTIALS`
- * natively from the process env injected at spawn time. Throws on non-zero exit.
+ * Run `gcloud logging <args> --format json` and parse stdout. gcloud signs in
+ * with its own credentials (`gcloud auth login`, or the file
+ * `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE` names); it does not read
+ * `GOOGLE_APPLICATION_CREDENTIALS` for that. Throws on non-zero exit.
  */
 const gcloudLogging = createCliJsonRunner(
   {

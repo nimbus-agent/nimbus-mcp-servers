@@ -1,5 +1,6 @@
 /** Jenkins JSON reads and job actions. */
 
+import { refuseHtmlPageRead } from "../../../../shared/json-read.ts";
 import {
   getJenkinsCrumb,
   jenkinsAuthHeader,
@@ -18,6 +19,7 @@ export async function jenkinsGetJsonExpectOk(url: string): Promise<unknown> {
   if (!res.ok) {
     throw new Error(`Jenkins ${String(res.status)}: ${res.text.slice(0, 400)}`);
   }
+  refuseHtmlPageRead("Jenkins", res);
   return res.json;
 }
 

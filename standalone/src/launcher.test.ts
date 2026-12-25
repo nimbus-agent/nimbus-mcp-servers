@@ -23,6 +23,7 @@ import {
 import { resetConnectorModeForTests } from "../../shared/connector-mode.ts";
 import {
   listConnectorIds,
+  packageVersion,
   resolveConnectorEntry,
   runStandalone,
   standaloneEligibility,
@@ -119,6 +120,101 @@ describe("--list and --help", () => {
       expect(out).toContain("usage: nimbus-connector <connector-id>");
       expect(out).toContain("--list");
     }
+  });
+
+  test("a request for help after a connector id prints the usage and starts nothing", async () => {
+    for (const argv of [
+      ["github", "--help"],
+      ["github", "-h"],
+      ["--list", "--help"],
+    ]) {
+      const { code, out } = await stdoutOf(argv);
+      expect({ argv, code }).toEqual({ argv, code: 0 });
+      expect(out).toContain("usage: nimbus-connector <connector-id>");
+    }
+  });
+
+  test("--version prints the version of the package, the one in its package.json", async () => {
+    const { code, out } = await stdoutOf(["--version"]);
+    const manifest = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")) as {
+      version: string;
+    };
+    expect(code).toBe(0);
+    expect(out).toBe(`${manifest.version}\n`);
+    expect(packageVersion()).toMatch(/^\d+\.\d+\.\d+/);
+    expect(out).not.toContain("unknown");
+  });
+});
+
+describe("arguments after the connector id", () => {
+  /** Run the launcher with a connector that starts at once, and return what it wrote to stderr. */
+  async function stderrOf(argv: readonly string[]): Promise<{ code: number; err: string }> {
+    const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      const code = await runStandalone(argv, () => Promise.resolve({}));
+      return { code, err: stderr.mock.calls.map((c) => String(c[0])).join("") };
+    } finally {
+      stderr.mockRestore();
+    }
+  }
+
+  test("are named on stderr as ignored, and the connector still starts", async () => {
+    const { code, err } = await stderrOf(["github", "--stdio", "extra arg"]);
+    expect(code).toBe(0);
+    expect(err).toBe(
+      'nimbus-connector: ignoring "--stdio" "extra arg"; a connector takes no arguments\n',
+    );
+  });
+
+  test("nothing is written when there are none", async () => {
+    expect(await stderrOf(["github"])).toEqual({ code: 0, err: "" });
+  });
+});
+
+describe("a connector that fails while starting", () => {
+  /** Run the launcher with an importer that fails, and return its code and stderr. */
+  async function failedStart(
+    importer: Parameters<typeof runStandalone>[1],
+  ): Promise<{ code: number; err: string }> {
+    const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      const code = await runStandalone(["github"], importer);
+      return { code, err: stderr.mock.calls.map((c) => String(c[0])).join("") };
+    } finally {
+      stderr.mockRestore();
+    }
+  }
+
+  test("a refusal the connector worded is one line naming the connector, and exit code 1", async () => {
+    const out = await failedStart(() => Promise.reject(new Error("IMAP_HOST is not set")));
+    expect(out).toEqual({
+      code: 1,
+      err: "nimbus-connector github: failed to start: IMAP_HOST is not set\n",
+    });
+  });
+
+  test("a failure inside startConnector is reported the same way", async () => {
+    const out = await failedStart(() =>
+      Promise.resolve({ startConnector: () => Promise.reject(new Error("no vault configured")) }),
+    );
+    expect(out).toEqual({
+      code: 1,
+      err: "nimbus-connector github: failed to start: no vault configured\n",
+    });
+  });
+
+  test("a fault nobody worded keeps its stack, after the line that says why", async () => {
+    const out = await failedStart(() => Promise.reject(new TypeError("x is not a function")));
+    const [first, ...rest] = out.err.split("\n");
+    expect(out.code).toBe(1);
+    expect(first).toBe("nimbus-connector github: failed to start: x is not a function");
+    expect(rest.join("\n")).toContain("launcher.test.ts");
+  });
+
+  test("something thrown that is not an Error is still one line", async () => {
+    const notAnError: unknown = "plain text";
+    const out = await failedStart(() => Promise.reject(notAnError));
+    expect(out).toEqual({ code: 1, err: "nimbus-connector github: failed to start: plain text\n" });
   });
 });
 

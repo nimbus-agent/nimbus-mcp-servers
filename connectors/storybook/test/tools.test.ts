@@ -138,12 +138,14 @@ describe("storybook tools", () => {
 });
 
 describe("loadStories — manifest bounds", () => {
-  it("reads nothing from a manifest larger than 16 MiB, even a valid one", async () => {
+  it("reads nothing from a manifest larger than 16 MiB, even a valid one, and says so", async () => {
     // Padded with JSON whitespace, so the file would parse to three stories if it were read:
-    // only the size bound keeps them out.
+    // only the size bound keeps them out. The refusal is an error, not an empty list.
     const json = JSON.stringify(INDEX);
     await writeFile(join(dir, "index.json"), json + " ".repeat(16 * 1024 * 1024 + 1 - json.length));
-    expect(await loadStories()).toEqual([]);
+    await expect(loadStories()).rejects.toThrow(
+      `${join(dir, "index.json")} is larger than 16 MiB and was not read`,
+    );
   });
 
   it("falls back to the legacy stories.json when there is no index.json", async () => {
