@@ -11,6 +11,7 @@ import {
   getSavedQuery,
   type SavedQuery,
   scanSavedQueries,
+  scanSavedQueriesWithSkips,
   scriptsDir,
 } from "../src/sql-scan.ts";
 
@@ -129,5 +130,33 @@ describe("scanSavedQueries / getSavedQuery (real fs)", () => {
     await writeFile(join(dir, ".sql"), "SELECT 1;", "utf8");
     expect(baseTitle(".sql")).toBe("");
     expect((await getSavedQuery(".sql"))?.title).toBe(".sql");
+  });
+});
+
+describe("a .sql file that is not plain UTF-8 text", () => {
+  test("a binary file is listed as left out and refused by name; UTF-16 is read as text", async () => {
+    const dir = await mkdtemp(join(tmpRoot, "encodings-"));
+    const prev = process.env["LOCALDB_SCRIPTS_DIR"];
+    process.env["LOCALDB_SCRIPTS_DIR"] = dir;
+    try {
+      await writeFile(join(dir, "binary.sql"), Buffer.from([0x4d, 0x5a, 0x00, 0x03, 0xfe, 0x10]));
+      await writeFile(join(dir, "blank.sql"), "  \n");
+      await writeFile(
+        join(dir, "ssms.sql"),
+        Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("SELECT 1 -- דוח", "utf16le")]),
+      );
+      const { queries, skipped } = await scanSavedQueriesWithSkips();
+      expect(queries.map((q) => [q.relativePath, q.preview])).toEqual([
+        ["ssms.sql", "SELECT 1 -- דוח"],
+      ]);
+      expect(skipped).toEqual([{ relativePath: "binary.sql", reason: "it is not a text file" }]);
+      await expect(getSavedQuery("binary.sql")).rejects.toThrow(
+        "binary.sql could not be read: it is not a text file",
+      );
+      expect(await getSavedQuery("blank.sql")).toBeNull();
+    } finally {
+      if (prev === undefined) delete process.env["LOCALDB_SCRIPTS_DIR"];
+      else process.env["LOCALDB_SCRIPTS_DIR"] = prev;
+    }
   });
 });
