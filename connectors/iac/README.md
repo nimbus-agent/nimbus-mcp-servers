@@ -33,7 +33,7 @@ Seven tools are registered through the consent registrar. Outside the gateway ea
 owner consent, a write-scope allow-list, a mutation budget and an audit record; in the gateway the
 executor is the gate. Scope them with `NIMBUS_MCP_IAC_WRITE_SCOPE`, a comma-separated list of
 `kind:value` terms matched exactly. Two kinds exist: `dir:<workingDirectory>`, matched against the
-`workingDirectory` argument as given (on Windows, slash direction, letter case and a trailing slash
+`workingDirectory` argument as given (on Windows, slash direction, the case of the letters A to Z and a trailing slash
 make no difference), and `stack:<stackName>`, matched against `stackName`. An
 unknown kind fails at startup, and an unset or empty scope refuses every write.
 
