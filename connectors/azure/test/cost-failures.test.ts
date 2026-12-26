@@ -1,7 +1,7 @@
 /** What the azure cost tools answer when a reply is not the expected one or a change is refused. */
 
 import { describe, expect, test } from "bun:test";
-import { approvedStandaloneWrite, stubSpawn } from "../../../scripts/connector-tool-harness.ts";
+import { approvedStandaloneWrite } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { toRecommendation } from "../src/advisor.ts";
 import { queryRows } from "../src/cost-query.ts";
@@ -80,19 +80,17 @@ describe("an ARM failure", () => {
 
 describe("odd replies", () => {
   test("a node pool reply that is not an object is 'node pool not found'", async () => {
-    const stub = stubSpawn({ stdout: "[]" });
-    try {
-      await expect(
+    azure(() => "[]");
+    expect(
+      await text(() =>
         tools().call("azure_aks_node_pool_get", {
           subscriptionId: SUB,
           resourceGroup: "rg",
           clusterName: "c",
           poolName: "np",
         }),
-      ).rejects.toThrow("node pool not found");
-    } finally {
-      stub.restore();
-    }
+      ),
+    ).toBe("node pool not found");
   });
 
   test("a recommendation whose id is not an ARM id has no account, and empty fields", () => {

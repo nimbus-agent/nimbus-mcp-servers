@@ -2,19 +2,21 @@
 
 ## What this is
 
-First-party Nimbus MCP connector for Azure. Through the `az` CLI it lists the App Services of a
-resource group, reads one AKS node pool, and offers two owner-approved write tools: restarting an App
-Service and scaling an AKS node pool. `azure_aks_node_pool_get` is the before-state of the scale.
+First-party Nimbus MCP connector for Azure. It works over the ARM REST API
+(`https://management.azure.com`). It lists the App Services of a resource group, reads one AKS node
+pool, and offers two owner-approved write tools: restarting an App Service and scaling an AKS node
+pool. `azure_aks_node_pool_get` is the before-state of the scale.
 
-Over the ARM REST API (`https://management.azure.com`) it reads cost: spend from Cost Management,
+It also reads cost: spend from Cost Management,
 budgets, and Advisor's cost recommendations, in the shared cost kit's shapes. It also offers six
 owner-approved cost writes: creating, changing and deleting a budget, and postponing, dismissing and
 reactivating an Advisor recommendation. See [Cost](#cost).
 
 ## Install
 
-Bundled with Nimbus — no separate install required. The connector runs the `az` CLI, which must be
-installed and on `PATH`; with it missing, the tools fail with the spawn error.
+Bundled with Nimbus — no separate install required. The `az` CLI is needed only when no service
+principal is set, outside the gateway: it then gives the token of your `az login`. With `az` missing
+in that case, the tools fail with the spawn error.
 
 ## Quickstart
 
@@ -24,32 +26,59 @@ nimbus ask "Summarize my recent activity in Azure"
 ```
 
 The gateway injects credentials as environment variables at spawn time; the connector itself never
-touches the vault. The `az` tools read no variable by name for the cloud: the child `az` process
-gets the connector's whole environment and signs in however `az` does. The cost tools read the
-service principal's variables; see [Signing in](#signing-in).
+touches the vault.
+
+## Signing in
+
+Every tool signs in the same way, and one token serves them all. The token is for
+`https://management.azure.com/`, and is taken from, in order:
+
+1. **A service principal from the environment**, when `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and
+   `AZURE_CLIENT_SECRET` are all set: the client-credentials grant at
+   `login.microsoftonline.com`. The secret travels only in that request's body. When only some of the
+   three are set, every tool fails with an error naming the missing ones; it does not fall back to
+   `az`.
+2. **`az login`**, when none of them is set: `az account get-access-token`.
+
+The token is kept until a minute before it expires, and dropped on a 401.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
+| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | all three, or none | The service principal the tools sign in as; with none set, they use `az login`. |
 | `NIMBUS_MCP_AZURE_WRITE_SCOPE` | standalone writes only | The write allow-list; see [The writes](#the-writes). Unset means no write is authorised. |
 
-Every call runs `az <group> <subcommand> ... -o json` (the writes run without an output flag). A
-non-zero exit is reported as `az exited <code>:` followed by the first 500 characters of stderr. Every
-caller-supplied string is checked by the `azCliArg` schema from `shared/cli-json-kit.ts` before the CLI
-runs: it refuses an empty value, a leading `-`, control characters, a leading `@` and `=@` anywhere
-(`az` would read the value from a file). On Windows, where `az` is a batch file, the spawn layer also
-refuses a value carrying `cmd.exe` metacharacters.
+The roles the identity needs, at the scope it reads or writes:
+
+| Tools | Role |
+| --- | --- |
+| `azure_app_service_list`, `azure_aks_node_pool_get` | Reader |
+| `azure_app_service_restart` | Website Contributor (or Contributor) |
+| `azure_aks_node_pool_scale` | Azure Kubernetes Service Contributor Role (or Contributor) |
+| `azure_cost_list`, `azure_budget_list`, `azure_budget_get` | Cost Management Reader (or Reader) |
+| `azure_budget_create`, `azure_budget_update`, `azure_budget_delete` | Cost Management Contributor (or Contributor) |
+| `azure_advisor_cost_recommendation_list`, `azure_advisor_recommendation_get` | Reader |
+| `azure_advisor_recommendation_postpone`, `_dismiss`, `_reactivate` | Advisor Contributor (or Contributor) |
+
+An app with the Reader role only can use every read. A write then fails with Azure's 403, after it was
+approved.
+
+## App Service and AKS
+
+A failed call is reported as `Azure <METHOD> <path> <status>:` followed by at most 400 characters of
+the reply. Before any request, `subscriptionId` must be a GUID, and every other name must be one path
+segment of letters, digits and `. _ ( ) : ~ -`. The results keep the shape the `az` commands returned:
+the fields of ARM's `properties` sit at the top level.
 
 Tools exposed:
 
 | Tool | Purpose |
 | --- | --- |
-| `azure_app_service_list` | List the App Services of a resource group (`subscriptionId`, `resourceGroup`; `az webapp list`). |
-| `azure_aks_node_pool_get` | One AKS node pool (`subscriptionId`, `resourceGroup`, `clusterName`, `poolName`; `az aks nodepool show`), reduced to those of `count`, `vmSize`, `mode`, `powerState` (its `code`, as a string), `provisioningState`, `orchestratorVersion`, `enableAutoScaling`, `minCount`, `maxCount` that the reply holds. A reply with none of them is `node pool not found`. |
-| `azure_app_service_restart` (write) | Restart an App Service (`subscriptionId`, `resourceGroup`, `name`; `az webapp restart`). Returns `{ok: true}`. |
-| `azure_aks_node_pool_scale` (write) | Scale a node pool to `nodeCount` (integer, 0 or more; `az aks nodepool scale --node-count`) for the same four identifiers as the get. Returns `{ok: true}`. |
+| `azure_app_service_list` | List the web apps of a resource group (`subscriptionId`, `resourceGroup`), as a JSON array. Function Apps and sites with no `kind` are left out, and `serverFarmId` is named `appServicePlanId`. At most 10 pages are read; when Azure has more, a second text block says the list is cut. |
+| `azure_aks_node_pool_get` | One AKS node pool (`subscriptionId`, `resourceGroup`, `clusterName`, `poolName`), reduced to those of `count`, `vmSize`, `mode`, `powerState` (its `code`, as a string), `provisioningState`, `orchestratorVersion`, `enableAutoScaling`, `minCount`, `maxCount` that the reply holds. A reply with none of them is `node pool not found`. |
+| `azure_app_service_restart` (write) | Restart an App Service (`subscriptionId`, `resourceGroup`, `name`). Returns `{ok: true}`. |
+| `azure_aks_node_pool_scale` (write) | Scale a node pool to `nodeCount` (integer, 0 or more) for the same four identifiers as the get. The pool is read, then written back with only the count changed. It does not wait for the scaling to end: it returns `{ok: true, accepted: true, provisioningState}` as soon as Azure accepts. Read the pool again to see the outcome. When Azure gives the pool's `eTag`, a pool that changed between the read and the write is refused; without one, the write is not guarded against that. A pool with autoscaling on is refused. |
 
-The command's documentation does not list the output fields of `az aks nodepool show`, so the keys above
-are those the code looks for, not a verified list.
+The API versions are `2025-05-01` (`Microsoft.Web`) and `2026-10-01` (`Microsoft.ContainerService`).
 
 ### The writes
 
@@ -66,36 +95,11 @@ kind is `resource_group`, taken from the call's `resourceGroup`.
 
 ## Cost
 
-The cost tools call ARM over HTTPS, not through `az`. Every request is sent with redirects refused
+The cost tools sign in as above. Every request is sent with redirects refused
 and a 30-second timeout (120 seconds for a cost query). A failed call is reported as
 `Azure <METHOD> <path> <status>:` followed by at most 400 characters of the reply. A path is built
 only from checked parts: an ARM scope of a documented form, a subscription GUID, a budget name, or
 a recommendation's ARM id.
-
-### Signing in
-
-The token is for `https://management.azure.com/`, and is taken from, in order:
-
-1. **A service principal from the environment**, when `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and
-   `AZURE_CLIENT_SECRET` are all set: the client-credentials grant at
-   `login.microsoftonline.com`. When only some of the three are set, every cost tool fails with an
-   error naming the missing ones; it does not fall back to `az`.
-2. **`az login`**, when none of them is set: `az account get-access-token`.
-
-The token is kept until a minute before it expires, and dropped on a 401.
-
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | all three, or none | The service principal the cost tools sign in as; with none set, they use `az login`. |
-
-The roles the identity needs, at the scope it reads or writes:
-
-| Tools | Role |
-| --- | --- |
-| `azure_cost_list`, `azure_budget_list`, `azure_budget_get` | Cost Management Reader (or Reader) |
-| `azure_budget_create`, `azure_budget_update`, `azure_budget_delete` | Cost Management Contributor (or Contributor) |
-| `azure_advisor_cost_recommendation_list`, `azure_advisor_recommendation_get` | Reader |
-| `azure_advisor_recommendation_postpone`, `_dismiss`, `_reactivate` | Advisor Contributor (or Contributor) |
 
 ### Quota
 

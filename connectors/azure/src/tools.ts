@@ -7,17 +7,17 @@ import {
   createZodToolRegistrar,
   mcpJsonResult as jsonResult,
 } from "../../../shared/mcp-tool-kit.ts";
-import { runCliJsonThrowing, runCliOkThrowing } from "../../../shared/run-cli-json.ts";
+import { type ArmCall, armClient } from "./arm.ts";
 import { registerAzureCostTools } from "./cost-tools.ts";
-
-function azEnv(): Record<string, string | undefined> {
-  return { ...process.env } as Record<string, string | undefined>;
-}
-
-async function azJson(args: string[]): Promise<unknown> {
-  const cmd = ["az", ...args, "-o", "json"];
-  return (await runCliJsonThrowing(cmd, azEnv())) ?? {};
-}
+import {
+  azShape,
+  getNodePool,
+  inputRefusal,
+  listWebApps,
+  restartWebApp,
+  SITE_PAGES,
+  scaleNodePool,
+} from "./resources.ts";
 
 /**
  * The node-pool keys `az aks nodepool show` is projected to. The page
@@ -78,9 +78,15 @@ export const AZURE_TOOL_NAMES = [
   "azure_aks_node_pool_scale",
 ] as const;
 
+/**
+ * `deps` replaces the ARM client and the clock in a test. One client serves every tool, so there is
+ * one identity and one token cache.
+ */
 export function registerAzureTools(
   server: ConsentServer & { tool: (...args: never) => unknown },
+  deps?: { readonly arm?: ArmCall; readonly now?: () => number },
 ): void {
+  const arm = deps?.arm ?? armClient();
   const reg = createZodToolRegistrar(createRegisterSimpleTool(server));
 
   /**
@@ -94,7 +100,7 @@ export function registerAzureTools(
     scopeKinds: ["resource_group", "budget", "advisor-recommendation"],
   });
 
-  registerAzureCostTools({ reg, registerWriteTool });
+  registerAzureCostTools({ reg, registerWriteTool }, { arm, now: deps?.now ?? Date.now });
 
   reg(
     "azure_app_service_list",
@@ -103,17 +109,13 @@ export function registerAzureTools(
       subscriptionId: azCliArg,
       resourceGroup: azCliArg,
     }),
-    async (p) =>
-      jsonResult(
-        await azJson([
-          "webapp",
-          "list",
-          "--subscription",
-          p.subscriptionId,
-          "--resource-group",
-          p.resourceGroup,
-        ]),
-      ),
+    async (p) => {
+      const { apps, cut } = await listWebApps(arm, p);
+      const result = jsonResult(apps);
+      if (!cut) return result;
+      const note = `The list is cut: Azure has more App Services than were read (at most ${String(SITE_PAGES)} pages).`;
+      return { ...result, content: [...result.content, { type: "text" as const, text: note }] };
+    },
   );
 
   reg(
@@ -125,24 +127,7 @@ export function registerAzureTools(
       clusterName: azCliArg,
       poolName: azCliArg,
     }),
-    async (p) =>
-      jsonResult(
-        projectNodePool(
-          await azJson([
-            "aks",
-            "nodepool",
-            "show",
-            "--subscription",
-            p.subscriptionId,
-            "--resource-group",
-            p.resourceGroup,
-            "--cluster-name",
-            p.clusterName,
-            "--name",
-            p.poolName,
-          ]),
-        ),
-      ),
+    async (p) => jsonResult(projectNodePool(azShape(await getNodePool(arm, p)))),
   );
 
   registerWriteTool(
@@ -151,6 +136,7 @@ export function registerAzureTools(
       mutates: "azure.app_service.restart",
       recoverable: true,
       scopeTargetOf: (p) => ({ kind: "resource_group", value: p.resourceGroup }),
+      refuseBefore: inputRefusal,
     },
     "Restart an App Service.",
     z.object({
@@ -159,20 +145,7 @@ export function registerAzureTools(
       name: azCliArg,
     }),
     async (p) => {
-      await runCliOkThrowing(
-        [
-          "az",
-          "webapp",
-          "restart",
-          "--subscription",
-          p.subscriptionId,
-          "--resource-group",
-          p.resourceGroup,
-          "--name",
-          p.name,
-        ],
-        azEnv(),
-      );
+      await restartWebApp(arm, p);
       return jsonResult({ ok: true });
     },
   );
@@ -183,6 +156,7 @@ export function registerAzureTools(
       mutates: "azure.aks.node_pool.scale",
       recoverable: true,
       scopeTargetOf: (p) => ({ kind: "resource_group", value: p.resourceGroup }),
+      refuseBefore: inputRefusal,
     },
     "Scale an AKS node pool.",
     z.object({
@@ -193,26 +167,8 @@ export function registerAzureTools(
       nodeCount: z.number().int().min(0),
     }),
     async (p) => {
-      await runCliOkThrowing(
-        [
-          "az",
-          "aks",
-          "nodepool",
-          "scale",
-          "--subscription",
-          p.subscriptionId,
-          "--resource-group",
-          p.resourceGroup,
-          "--cluster-name",
-          p.clusterName,
-          "--name",
-          p.poolName,
-          "--node-count",
-          String(p.nodeCount),
-        ],
-        azEnv(),
-      );
-      return jsonResult({ ok: true });
+      const { provisioningState } = await scaleNodePool(arm, p, p.nodeCount);
+      return jsonResult({ ok: true, accepted: true, provisioningState });
     },
   );
 }

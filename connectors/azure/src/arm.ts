@@ -1,5 +1,5 @@
 /**
- * The ARM transport of the azure cost tools: a management-scope token, and one HTTPS request per
+ * The ARM transport of the azure tools: a management-scope token, and one HTTPS request per
  * call to management.azure.com.
  *
  * The token (owner, 2026-12-21: HTTPS rather than the az CLI). When AZURE_TENANT_ID,

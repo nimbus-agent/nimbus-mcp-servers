@@ -20,7 +20,8 @@ const GCP_RECOMMENDATION =
   "projects/acme-prod/locations/global/recommenders/google.compute.IdleResourceRecommender/recommendations/r1";
 
 /** Azure: an ARM scope and an Advisor recommendation's ARM id, which no generic string satisfies. */
-const AZURE_SCOPE = "/subscriptions/00000000-0000-0000-0000-000000000000";
+const AZURE_SUBSCRIPTION = "00000000-0000-0000-0000-000000000000";
+const AZURE_SCOPE = `/subscriptions/${AZURE_SUBSCRIPTION}`;
 
 const AZURE_RECOMMENDATION = `${AZURE_SCOPE}/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm/providers/Microsoft.Advisor/recommendations/r1`;
 
@@ -145,13 +146,13 @@ export const CLOUD_WRITES: ConnectorWrites = {
       [
         "azure_aks_node_pool_scale",
         "azure.aks.node_pool.scale",
-        { resourceGroup: "rg-prod" },
+        { subscriptionId: AZURE_SUBSCRIPTION, resourceGroup: "rg-prod" },
         "resource_group:rg-prod",
       ],
       [
         "azure_app_service_restart",
         "azure.app_service.restart",
-        { resourceGroup: "rg-prod" },
+        { subscriptionId: AZURE_SUBSCRIPTION, resourceGroup: "rg-prod" },
         "resource_group:rg-prod",
       ],
       // A budget is named within its scope, and a create or update must pass refuseBefore: a start
