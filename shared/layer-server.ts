@@ -4,12 +4,13 @@
  * SDK. One process then answers a client of MCP revision 2026-07-28 and a client that opens with
  * `initialize`.
  *
- * Only `shared/connector-server.ts` builds one, and only in standalone mode. A connector the
- * Nimbus gateway spawned keeps the upstream server.
+ * Only `shared/connector-server.ts` builds one, and only in standalone mode. A connector bundled in
+ * the Nimbus gateway sets gateway mode and keeps the upstream server; the signed Readwise extension
+ * does not set it, so it runs on this one.
  */
 import {
   createMcpServer,
-  type McpInputRequired,
+  McpInputRequired,
   type McpJsonObject,
   type McpServer,
   McpStateError,
@@ -22,6 +23,14 @@ import {
 import { z } from "zod";
 import { showHiddenChars } from "./control-chars.ts";
 import { scrubErrorText } from "./error-text.ts";
+import {
+  limitFor,
+  MAX_RESULT_BYTES_ENV,
+  oversizeErrorMessage,
+  oversizeMessage,
+  parseMaxResultBytes,
+  resultBytes,
+} from "./result-size-limit.ts";
 
 /** What a tool callback may return: a result, or (the consent kit only) a request for input. */
 export type LayerToolReturn = McpToolResult | McpInputRequired;
@@ -80,6 +89,11 @@ export interface LayerServer {
 
 export interface LayerServerOptions {
   readonly instructions?: string;
+  /**
+   * The most one tool result may weigh, in UTF-8 bytes (`shared/result-size-limit.ts`). Default:
+   * what `NIMBUS_MCP_MAX_RESULT_BYTES` says, or 4 MiB. For a test; a connector does not pass it.
+   */
+  readonly maxResultBytes?: number;
 }
 
 type Registered = {
@@ -113,6 +127,9 @@ export function createLayerServer(
   options: LayerServerOptions = {},
 ): LayerServer {
   const tools = new Map<string, Registered>();
+  // Read once, here: an invalid value stops the connector as it starts, as the write budget's does.
+  const maxResultBytes =
+    options.maxResultBytes ?? parseMaxResultBytes(process.env[MAX_RESULT_BYTES_ENV]);
 
   const toolsFor: LayerServer["toolsFor"] = (purpose, client) => {
     const out: McpTool[] = [];
@@ -159,8 +176,10 @@ export function createLayerServer(
           }
           parsed = result.data;
         }
+        let returned: LayerToolReturn;
         try {
-          return withVisibleText(await cb(parsed, ctx));
+          // Made visible first, so that what is weighed below is what is sent.
+          returned = withVisibleText(await cb(parsed, ctx));
         } catch (e) {
           // A request state that failed verification is a protocol error; the layer answers it.
           if (e instanceof McpStateError) throw e;
@@ -172,6 +191,17 @@ export function createLayerServer(
           // a CLI's stderr or a library's error: `scrubErrorText` replaces those.
           throw new McpToolError(showHiddenChars(scrubErrorText(messageOf(e))));
         }
+        // After the catch, not inside it: this message is ours and is sent as written. A request
+        // for input (the consent kit's) is not a result and is passed on.
+        if (!(returned instanceof McpInputRequired)) {
+          const bytes = resultBytes(returned);
+          const limit = limitFor(name, maxResultBytes);
+          if (bytes > limit) {
+            const say = returned.isError === true ? oversizeErrorMessage : oversizeMessage;
+            throw new McpToolError(say(name, bytes, limit));
+          }
+        }
+        return returned;
       },
     };
     const entry: Registered = {
