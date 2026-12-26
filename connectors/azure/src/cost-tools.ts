@@ -5,7 +5,8 @@
  * writes. Design: docs/superpowers/specs/2026-12-20-cost-connectors-design.md (step 2); plan:
  * docs/superpowers/plans/2026-12-21-cost-step-2-azure.md.
  *
- * These tools call the ARM REST API over HTTPS (`arm.ts`), not the az CLI.
+ * These tools call the ARM REST API over HTTPS (`arm.ts`), not the az CLI, with the client
+ * `registerAzureTools` gives them.
  */
 import type { WriteToolRegistrar } from "../../../shared/consent-kit.ts";
 import type { createZodToolRegistrar } from "../../../shared/mcp-tool-kit.ts";

@@ -33,7 +33,7 @@ const CALL_ENV: Record<string, string | undefined> = {
   BIGQUERY_PROJECT: "nimbus-sweep-project",
   GOOGLE_CLOUD_PROJECT: undefined,
   VERTEX_AI_REGION: undefined,
-  // Unset, so the azure cost tools take their token from the stubbed `az` on every machine.
+  // Unset, so the azure tools take their token from the stubbed `az` on every machine.
   AZURE_TENANT_ID: undefined,
   AZURE_CLIENT_ID: undefined,
   AZURE_CLIENT_SECRET: undefined,
@@ -76,7 +76,7 @@ export const ALLOWED: readonly {
 
 /**
  * Tools of a CLI connector that call their API over HTTPS and hand no caller value to any CLI: the
- * azure cost tools reach ARM with a token that may come from `az account get-access-token`, whose
+ * azure tools reach ARM with a token that may come from `az account get-access-token`, whose
  * argv is fixed. The sweep cannot ask an ordinary value to arrive in argv, so it asks the opposite:
  * an ordinary value of each string argument reaches no CLI (else the tool is not HTTPS-only and
  * belongs in the ordinary sweep), and every hostile value in every string argument reaches none
@@ -84,6 +84,10 @@ export const ALLOWED: readonly {
  * tools are the same: their token may come from `gcloud config config-helper`.
  */
 export const HTTPS_ONLY: ReadonlySet<string> = new Set([
+  "azure_app_service_list",
+  "azure_aks_node_pool_get",
+  "azure_app_service_restart",
+  "azure_aks_node_pool_scale",
   "azure_cost_list",
   "azure_budget_list",
   "azure_budget_get",
@@ -234,7 +238,7 @@ const SWEEP_REPLY = JSON.stringify({
   ],
   MonitorArn: "arn:aws:ce::123456789012:anomalymonitor/m-1",
   SubscriptionArn: "arn:aws:ce::123456789012:anomalysubscription/s-1",
-  // azure cost tools: the token `az account get-access-token` gives, so their ARM call is made.
+  // azure tools: the token `az account get-access-token` gives, so their ARM call is made.
   accessToken: "nimbus-sweep-token",
   expires_on: 4102444800,
   // gcp cost tools: the token `gcloud config config-helper` gives, so their Google call is made.

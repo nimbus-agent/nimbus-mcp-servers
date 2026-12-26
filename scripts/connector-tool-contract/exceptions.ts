@@ -52,6 +52,9 @@ export const CLI_BACKED = new Map<string, readonly string[]>([
  * so it is unset here: on a machine that has one, the suite would otherwise read a real key. With
  * it unset the token comes from the stubbed `gcloud config config-helper`, and each tool must then
  * make a request: one that failed before any would pass the https check with nothing checked.
+ *
+ * azure's App Service and AKS tools do the same with `az account get-access-token`, with the service
+ * principal variables unset.
  */
 export const CLI_HTTPS = new Map<
   string,
@@ -61,6 +64,23 @@ export const CLI_HTTPS = new Map<
     readonly tools: readonly string[];
   }
 >([
+  [
+    "azure",
+    {
+      stdout: JSON.stringify({ accessToken: "cli-token" }),
+      env: {
+        AZURE_TENANT_ID: undefined,
+        AZURE_CLIENT_ID: undefined,
+        AZURE_CLIENT_SECRET: undefined,
+      },
+      tools: [
+        "azure_app_service_list",
+        "azure_aks_node_pool_get",
+        "azure_app_service_restart",
+        "azure_aks_node_pool_scale",
+      ],
+    },
+  ],
   [
     "gcp",
     {
