@@ -76,10 +76,10 @@ absent, your client does not implement elicitation.
 
 Each tool also says which kind it is, in the `annotations` a client reads from `tools/list`: a read
 carries `readOnlyHint: true`, a write `readOnlyHint: false`, and a write that cannot be undone
-`destructiveHint: true` as well. The tools that prepare a write (a Terraform plan, for example) also
-carry `readOnlyHint: false`, since they can leave a plan or a change set behind; they ask for no
-consent and are limited by the write scope. So does `iac_pulumi_preview`, which runs the program in
-the folder it is given. A client that approves read-only tools on its own can go by that.
+`destructiveHint: true` as well. Two kinds of tool ask for no consent and still carry
+`readOnlyHint: false`. The tools that prepare a write (a Terraform plan, for example) can leave a plan
+or a change set behind; the write scope limits them. `iac_pulumi_preview` runs the program in the
+folder it is given, and the write scope does not limit it. A client that approves read-only tools on its own can go by that.
 A write still asks for your consent every time, whatever your client does with the hint.
 
 Full matrix, versions tested, and the provenance of each claim:

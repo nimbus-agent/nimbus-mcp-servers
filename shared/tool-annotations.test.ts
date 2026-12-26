@@ -8,7 +8,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { McpTool } from "@nimbus-dev/sdk/mcp-server";
 import { z } from "zod";
-import { surfaces, withRegistrationEnv } from "../scripts/connector-tool-contract/surfaces.ts";
+import {
+  connectorIds,
+  surfaces,
+  withRegistrationEnv,
+} from "../scripts/connector-tool-contract/surfaces.ts";
 import {
   kitConfig,
   ok,
@@ -179,7 +183,7 @@ describe("tool annotations on the standalone server", () => {
  * through the read registrar by mistake cannot be announced as safe.
  */
 const WRITE_WORD =
-  /(^|_)(create|update|delete|remove|set|send|post|write|append|add|apply|run|trigger|restart|rollback|merge|close|reopen|assign|approve|resolve|ack|acknowledge|invalidate|refresh|reconcile|scale|cancel|retry|rerun|promote|deploy|publish|enable|disable|pause|resume|archive|move|rename|upload|invite|revoke|rotate|snooze|mute|comment|reply|transition|toggle|edit|patch|put|kill|stop|start|silence|unsilence|execute|import|restore|purge|reset|destroy|discard|init|invoke|mark|trash|push|commit|plan|prepare|postpone|dismiss|reactivate|preview)(_|$)/;
+  /(^|_)(create|update|delete|remove|set|send|post|write|append|add|apply|run|trigger|restart|rollback|merge|close|reopen|assign|approve|resolve|ack|acknowledge|invalidate|refresh|reconcile|scale|cancel|retry|rerun|promote|deploy|publish|enable|disable|pause|resume|archive|move|rename|upload|invite|revoke|rotate|snooze|mute|comment|reply|transition|toggle|edit|patch|put|kill|stop|start|silence|unsilence|execute|import|restore|purge|reset|destroy|discard|init|invoke|mark|trash|push|commit|plan|prepare|postpone|dismiss|reactivate|preview|open)(_|$)/;
 
 const READS_WITH_A_WRITE_WORD: Readonly<Record<string, string>> = {
   confluence_comment_list: "lists comments; `comment` is the thing listed",
@@ -192,6 +196,7 @@ const READS_WITH_A_WRITE_WORD: Readonly<Record<string, string>> = {
   gha_run_get: "gets a workflow run; `run` is the thing read",
   gha_run_jobs: "lists a workflow run's jobs",
   gha_run_log: "reads a workflow run's log",
+  slack_socket_open: "asks Slack for a short-lived socket address; it changes nothing there",
   netlify_deploy_list: "lists deploys; `deploy` is the thing listed",
 };
 
@@ -239,9 +244,10 @@ describe("every connector's tools", () => {
         }
       }
     }
-    // Not looked at here: the four mail connectors the contract test cannot build (apple,
-    // fastmail, imap, protonmail). They register through the same two registrars, which the cases
-    // above cover.
+    // Not looked at here: the mail connectors the contract test cannot build. They register through
+    // the same two registrars, which the cases above cover. Any other connector left out fails.
+    const looked = [...surfaces.map((s) => s.id), "apple", "fastmail", "imap", "protonmail"];
+    expect(looked.sort()).toEqual([...connectorIds()].sort());
     expect(nothingRegistered).toEqual([]);
     for (const name of ["gcal_event_create", "gmail_thread_archive"]) expect(names).toContain(name);
     expect(names.length).toBeGreaterThan(600);
