@@ -1,6 +1,6 @@
 {
   "name": "@nimbus-dev/connectors",
-  "version": "0.39.0",
+  "version": "0.39.1",
   "publishConfig": {
     "access": "public"
   },
