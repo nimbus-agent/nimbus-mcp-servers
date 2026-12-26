@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.1](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.39.0...connectors-v0.39.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **connectors:** run the Azure App Service and AKS tools as the saved app ([#212](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/212)) ([33bdeb6](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/33bdeb673ea0ce73c6eac21ca86e24b14139e812))
+
 ## [0.39.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.38.0...connectors-v0.39.0) (2026-12-26)
 
 
