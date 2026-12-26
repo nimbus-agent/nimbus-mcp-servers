@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.38.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.37.4...connectors-v0.38.0) (2026-12-26)
+
+
+### Features
+
+* **connectors:** say in tools/list whether a tool only reads ([#197](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/197)) ([833f565](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/833f5654442a157fc3496d13cc81245076e5bc3a))
+
+
+### Bug Fixes
+
+* **standalone:** refuse to send a tool result over 4 MiB ([#201](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/201)) ([5ae6bf0](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/5ae6bf096284faa79918ae34a0b93e42e475fa02))
+
 ## [0.37.4](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.37.3...connectors-v0.37.4) (2026-12-25)
 
 
