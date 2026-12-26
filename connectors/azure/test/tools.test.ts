@@ -410,7 +410,9 @@ describe("how the four tools sign in", () => {
     );
     await call("azure_app_service_list", RG);
     await call("azure_aks_node_pool_get", POOL);
-    expect(stub.calls.filter((c) => c.url.includes("login.microsoftonline.com"))).toHaveLength(1);
+    expect(
+      stub.calls.filter((c) => new URL(c.url).host === "login.microsoftonline.com"),
+    ).toHaveLength(1);
     expect(armCalls(stub).map((c) => c.headers["authorization"])).toEqual([
       "Bearer tok",
       "Bearer tok",
