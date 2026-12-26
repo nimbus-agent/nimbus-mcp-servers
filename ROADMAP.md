@@ -95,6 +95,12 @@ them, which [`NOTICE`](./NOTICE) states exactly. Nothing below changes that spli
   - [x] **FireHydrant (a new connector, `firehydrant`).** *Built; ships in the next release.* Two
     incident reads, and resolve and close (two writes) behind consent. The people on an incident are
     never shown.
+- [ ] **monday.com, the same as Jira (the gateway's shared tracker layer).**
+  - [x] **The connector (`monday`).** *Built; ships in the next release.* Five reads (boards, one
+    board's columns and status labels, items, one item, users) and five writes behind consent:
+    create an item, comment, change the name or a text, long text or date column, set a status the
+    board already has, and assign. Nothing is deleted or archived. Not yet run against a real
+    account.
 - [ ] **Connector follow-ups the gateway's write work named.** The gateway's
   [Phase 9.7](https://github.com/nimbus-agent/Nimbus/blob/main/docs/roadmap.md#phase-97--connector-write-enablement-the-acting-roster)
   lists tools it needed and did not find here. Each is a small connector change with its own

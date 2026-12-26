@@ -28,7 +28,7 @@ Two edits outside the directory make it part of the package:
 - an `exports` entry in the root `package.json`, `"./<id>": "./connectors/<id>/src/server.ts"` —
   the gateway imports each connector by that specifier, and `scripts/exports-map.test.ts` fails
   without it;
-- the connector count `scripts/connector-gates.test.ts` pins (106 today), raised by one. It exists
+- the connector count `scripts/connector-gates.test.ts` pins (107 today), raised by one. It exists
   so that a discovery change which finds nothing cannot pass as a clean audit.
 
 **Keep `server.ts` a bootstrap.** It reads the environment, builds the clients, calls

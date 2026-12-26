@@ -11,6 +11,7 @@ import { registerGoogleDriveTools } from "../../connectors/google-drive/src/tool
 import { registerImapTools } from "../../connectors/imap/src/tools.ts";
 import { registerJiraTools } from "../../connectors/jira/src/tools.ts";
 import { registerLinearTools } from "../../connectors/linear/src/tools.ts";
+import { registerMondayTools } from "../../connectors/monday/src/tools.ts";
 import { registerNotionTools } from "../../connectors/notion/src/tools.ts";
 import { registerObsidianTools } from "../../connectors/obsidian/src/tools.ts";
 import { registerOktaTools } from "../../connectors/okta/src/tools.ts";
@@ -205,6 +206,26 @@ export const WORK_WRITES: ConnectorWrites = {
         "linear.issue.labels.remove",
         { issueId: "ENG-7" },
         "issue:ENG-7",
+      ],
+    ],
+  },
+  monday: {
+    register: registerMondayTools,
+    cases: [
+      ["monday_item_create", "monday.item.create", { boardId: "123" }, "board:123"],
+      ["monday_comment_add", "monday.comment.add", { itemId: "555" }, "item:555"],
+      ["monday_item_update", "monday.item.update", { itemId: "555", columnId: "text" }, "item:555"],
+      [
+        "monday_item_status_set",
+        "monday.item.status",
+        { itemId: "555", columnId: "status", labelId: 1 },
+        "item:555",
+      ],
+      [
+        "monday_item_assign",
+        "monday.item.assign",
+        { itemId: "555", columnId: "people", userIds: ["11"] },
+        "item:555",
       ],
     ],
   },

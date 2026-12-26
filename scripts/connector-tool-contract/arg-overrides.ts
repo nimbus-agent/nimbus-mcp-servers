@@ -36,6 +36,8 @@ export const ARG_OVERRIDES = new Map<string, Record<string, unknown>>([
     "kubecost",
     { values: { namespace: ["contract"] }, interval: "weekly", intervalDay: 1, spendLimit: 1 },
   ],
+  // monday.com ids are digits, which no generic string is.
+  ["monday", { boardId: "42", itemId: "555", columnId: "text", userIds: ["11"] }],
   // An Okta user id is `00u` and 17 more characters.
   ["okta", { userId: "00u118oQYT4TBGuay0g4" }],
   // CloudHealth's ids each have a fixed form, which no generic string has.

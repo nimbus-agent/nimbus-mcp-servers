@@ -32,7 +32,7 @@ an arbitrary module.
 The launcher refuses a connector that declares write or delete tools which have not been routed
 through the consent kit, exiting `3` rather than starting it ungated.
 
-Today **all 106 are eligible** — 47 declare no mutating tools, and the other 59 have had their writes
+Today **all 107 are eligible** — 47 declare no mutating tools, and the other 60 have had their writes
 routed through the consent kit.
 
 That verdict is derived from each connector's own manifest and sources, never hand-maintained. A
