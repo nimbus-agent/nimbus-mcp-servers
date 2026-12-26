@@ -24,7 +24,11 @@ import {
 } from "./consent-kit/server.ts";
 import { createSessionBudget } from "./consent-kit/session-budget.ts";
 import { createTargetTurns } from "./consent-kit/target-turns.ts";
-import type { WriteToolConfig, WriteToolRegistrar } from "./consent-kit/write-config.ts";
+import {
+  type WriteToolConfig,
+  type WriteToolRegistrar,
+  writeAnnotations,
+} from "./consent-kit/write-config.ts";
 
 export { CONSENT_TTL_MS, MAX_PENDING_CONSENTS } from "./consent-kit/open-prompts.ts";
 export {
@@ -126,6 +130,7 @@ export function createWriteToolRegistrar(
       {
         description,
         inputSchema: schema.shape,
+        annotations: writeAnnotations(toolCfg),
         listed: (client) => clientCanPrompt(client.clientCapabilities),
       },
       (raw: unknown, ctx: McpToolContext) => {

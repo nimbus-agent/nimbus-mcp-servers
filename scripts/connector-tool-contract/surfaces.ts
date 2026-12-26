@@ -17,7 +17,7 @@ interface ConnectorToolSurface {
   readonly declaredNames: readonly string[] | undefined;
 }
 
-function connectorIds(): string[] {
+export function connectorIds(): string[] {
   return readdirSync(CONNECTORS, { withFileTypes: true })
     .filter((e) => e.isDirectory())
     .map((e) => e.name)
@@ -40,12 +40,7 @@ async function loadSurface(id: string): Promise<ConnectorToolSurface | undefined
   if (mod === undefined) {
     return undefined;
   }
-  const entry = Object.entries(mod).find(
-    ([name, value]) =>
-      /^register[A-Za-z]+Tools$/.test(name) &&
-      typeof value === "function" &&
-      (value.length === 1 || value.length === 2),
-  );
+  const entry = registrarOf(mod);
   if (entry === undefined) {
     return undefined;
   }
@@ -57,8 +52,17 @@ async function loadSurface(id: string): Promise<ConnectorToolSurface | undefined
   };
 }
 
+function registrarOf(mod: Record<string, unknown>): [string, unknown] | undefined {
+  return Object.entries(mod).find(
+    ([name, value]) =>
+      /^register[A-Za-z]+Tools$/.test(name) &&
+      typeof value === "function" &&
+      (value.length === 1 || value.length === 2),
+  );
+}
+
 /**
- * Import the module holding a connector's registrar: `src/tools.ts` when it has
+ * Import the module holding a connector's registrar: `src/tools.ts` when it exports
  * one, otherwise `src/server.ts` — but only when that entry point guards its
  * bootstrap behind `import.meta.main`.
  *
@@ -72,7 +76,9 @@ async function importToolModule(id: string): Promise<Record<string, unknown> | u
   const tools = join(CONNECTORS, id, "src", "tools.ts");
   if (existsSync(tools)) {
     try {
-      return (await import(tools)) as Record<string, unknown>;
+      const mod = (await import(tools)) as Record<string, unknown>;
+      // Workday's `tools.ts` holds only the names; its registrar is in `server.ts`.
+      if (registrarOf(mod) !== undefined) return mod;
     } catch {
       return undefined;
     }
@@ -109,17 +115,20 @@ const REGISTRATION_ENV = new Map<string, Record<string, string>>([
   ["obsidian", { OBSIDIAN_VAULT_PATHS_JSON: '["/tmp/nimbus-contract-vault"]' }],
   // Google Calendar registers its writes only for a token holding a calendar write scope.
   ["google-calendar", { GOOGLE_OAUTH_SCOPES: "https://www.googleapis.com/auth/calendar" }],
+  // Gmail registers thread archiving only for a token that may modify mail.
+  ["gmail", { GOOGLE_OAUTH_SCOPES: "https://www.googleapis.com/auth/gmail.modify" }],
 ]);
 
-export function capture(surface: ConnectorToolSurface): CapturedTools {
-  const setup = REGISTRATION_ENV.get(surface.id);
+/** Runs `register` with the configuration connector `id` reads while registering. */
+export function withRegistrationEnv<T>(id: string, register: () => T): T {
+  const setup = REGISTRATION_ENV.get(id);
   const saved = new Map<string, string | undefined>();
   for (const [key, value] of Object.entries(setup ?? {})) {
     saved.set(key, process.env[key]);
     process.env[key] = value;
   }
   try {
-    return captureTools(surface.register as Parameters<typeof captureTools>[0]);
+    return register();
   } finally {
     for (const [key, value] of saved) {
       if (value === undefined) {
@@ -129,6 +138,12 @@ export function capture(surface: ConnectorToolSurface): CapturedTools {
       }
     }
   }
+}
+
+export function capture(surface: ConnectorToolSurface): CapturedTools {
+  return withRegistrationEnv(surface.id, () =>
+    captureTools(surface.register as Parameters<typeof captureTools>[0]),
+  );
 }
 
 /** The fixture for one tool, with any connector-specific overrides applied. */

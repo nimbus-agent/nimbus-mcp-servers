@@ -19,6 +19,7 @@ import {
   parseWith,
   registerOnGateway,
 } from "./server.ts";
+import { PREPARE_ANNOTATIONS } from "./write-config.ts";
 
 /** What a prepare tool declares: only the scope target, since it mutates nothing. */
 export type PrepareToolConfig<T> = {
@@ -93,8 +94,10 @@ export function createPrepareToolRegistrar(
       await record(name, "prepared", { target });
       return result;
     };
-    server.registerTool(name, { description, inputSchema: schema.shape }, (raw: unknown) =>
-      guarded(parseWith(schema, raw)),
+    server.registerTool(
+      name,
+      { description, inputSchema: schema.shape, annotations: PREPARE_ANNOTATIONS },
+      (raw: unknown) => guarded(parseWith(schema, raw)),
     );
   };
 }

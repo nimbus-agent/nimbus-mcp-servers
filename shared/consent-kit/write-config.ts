@@ -35,6 +35,21 @@ export type WriteToolConfig<T> = {
   readonly summarize?: (args: T) => Promise<Record<string, unknown>>;
 };
 
+/**
+ * What a standalone client is told about a write tool. It is never read-only. One that cannot be
+ * undone is also marked destructive; for one that can, nothing is claimed either way, since
+ * "can be undone" is not the "only adds" that `destructiveHint: false` would promise.
+ */
+export function writeAnnotations(cfg: { readonly recoverable: boolean }): {
+  readonly readOnlyHint: false;
+  readonly destructiveHint?: true;
+} {
+  return cfg.recoverable ? { readOnlyHint: false } : { readOnlyHint: false, destructiveHint: true };
+}
+
+/** What a client is told about a prepare tool: it changes no target, but may leave a plan behind. */
+export const PREPARE_ANNOTATIONS = { readOnlyHint: false } as const;
+
 export type WriteToolRegistrar = <T>(
   name: string,
   cfg: WriteToolConfig<T>,
