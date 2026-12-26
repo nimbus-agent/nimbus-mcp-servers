@@ -238,3 +238,42 @@ describe("secureBaseRefusal", () => {
     expect(secureBaseRefusal("X", new URL("ftp://example.com"))).toBe(msg);
   });
 });
+
+describe("guardedFetch with the default transport, when no answer comes", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  /** What `fetch` rejects with when the SDK's timer aborts it. */
+  function stubExpiry(): void {
+    globalThis.fetch = (async () => {
+      throw new DOMException("The operation was aborted.", "AbortError");
+    }) as unknown as typeof globalThis.fetch;
+  }
+
+  it("a read names the service and the wait", async () => {
+    stubExpiry();
+    await expect(guardedFetch("Svc", "https://api.example.com/x")).rejects.toThrow(
+      /^Svc: no answer within 15 s$/,
+    );
+    await expect(
+      guardedFetch("Svc", "https://api.example.com/x", { method: "POST" }, { read: true }),
+    ).rejects.toThrow(/^Svc: no answer within 15 s$/);
+  });
+
+  it("a write also says it may have been applied", async () => {
+    stubExpiry();
+    await expect(
+      guardedFetch("Svc", "https://api.example.com/x", { method: "POST" }),
+    ).rejects.toThrow("Svc: no answer within 15 s; the write may or may not have been applied");
+  });
+
+  it("an abort the caller asked for passes as it is", async () => {
+    stubExpiry();
+    const signal = AbortSignal.abort();
+    await expect(guardedFetch("Svc", "https://api.example.com/x", { signal })).rejects.toThrow(
+      "The operation was aborted.",
+    );
+  });
+});

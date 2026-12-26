@@ -69,6 +69,26 @@ export interface GuardedFetchOptions {
 
 type Transport = (url: string, init: RequestInit) => Promise<Response>;
 
+/**
+ * The default transport: the SDK's `fetchWithTimeout`, whose expiry is a bare "The operation was
+ * aborted." Reworded to name the service and the wait. For a write it also says what is not known:
+ * the request was sent, so it may have been applied. An abort the caller asked for passes as it is.
+ */
+function timedTransport(label: string, isRead: boolean): Transport {
+  return async (url, init) => {
+    try {
+      return await fetchWithTimeout(url, init, DEFAULT_TIMEOUT_MS);
+    } catch (err) {
+      const expired = err instanceof Error && err.name === "AbortError";
+      if (!expired || init.signal?.aborted === true) throw err;
+      const unknown = isRead ? "" : "; the write may or may not have been applied";
+      throw new Error(
+        `${label}: no answer within ${String(DEFAULT_TIMEOUT_MS / 1000)} s${unknown}`,
+      );
+    }
+  };
+}
+
 /** Phase 2: send one hop with `redirect: "manual"`, so no runtime follows anything on its own. */
 function sendHop(doFetch: Transport, url: URL, init: RequestInit): Promise<Response> {
   return doFetch(url.toString(), { ...init, redirect: "manual" });
@@ -141,8 +161,8 @@ export async function guardedFetch(
   options: GuardedFetchOptions = {},
 ): Promise<Response> {
   const method = (init.method ?? "GET").toUpperCase();
-  const doFetch: Transport =
-    options.fetch ?? ((u: string, i: RequestInit) => fetchWithTimeout(u, i, DEFAULT_TIMEOUT_MS));
+  const isRead = method === "GET" || method === "HEAD" || options.read === true;
+  const doFetch: Transport = options.fetch ?? timedTransport(label, isRead);
   let current = new URL(url);
   // Phase 1: the base itself.
   if (options.requireSecureBase !== false) assertSecureTransport(label, current);

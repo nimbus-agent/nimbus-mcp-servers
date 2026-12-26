@@ -12,6 +12,7 @@ import { z } from "zod";
 
 import { createWriteToolRegistrar, type GatewayConsentServer } from "../shared/consent-kit.ts";
 import { createLayerServer, type LayerServer } from "../shared/layer-server.ts";
+import { isRefusalText } from "./refusal-text.ts";
 
 export type Registered = { name: string };
 
@@ -167,6 +168,7 @@ export function serverWith(
     if (answered.result === undefined) throw new Error("the call was not answered");
     if (answered.result.isError === true) {
       const first = answered.result.content[0];
+      if (isRefusalText(first?.text)) return answered.result;
       throw new Error(first?.type === "text" ? first.text : "the tool failed");
     }
     return answered.result;

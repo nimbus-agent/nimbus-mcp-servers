@@ -339,9 +339,14 @@ export async function fieldViolations(
   return found;
 }
 
-/** The CLIs whose argv carries `value` in some element. */
+/** A connector's `mkdtemp` folder in a path: its six random characters can spell a short value (`USD`). */
+const SCRATCH_DIR = /nimbus-[a-z-]+-[A-Za-z0-9]{6}(?=[\\/])/g;
+
+/** The CLIs whose argv carries `value` in some element, outside the random name of a scratch folder. */
 export function clisCarrying(argv: readonly (readonly string[])[], value: string): string[] {
   return argv
-    .filter((command) => command.some((arg) => arg.includes(value)))
+    .filter((command) =>
+      command.some((arg) => arg.replaceAll(SCRATCH_DIR, "scratch").includes(value)),
+    )
     .map((command) => basename(command[0] ?? "").replace(/\.(?:cmd|exe|bat)$/i, ""));
 }

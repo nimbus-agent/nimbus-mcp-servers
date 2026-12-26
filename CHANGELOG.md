@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.37.4](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.37.3...connectors-v0.37.4) (2026-12-25)
+
+
+### Bug Fixes
+
+* **connectors:** flag refused writes, show what a Terraform plan does, and clean up old plans ([#206](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/206)) ([1f88274](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/1f88274e2a15ddda8c05171f444b4bbbe229f616))
+
+## [0.37.3](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.37.2...connectors-v0.37.3) (2026-12-25)
+
+
+### Bug Fixes
+
+* **connectors:** write the Obsidian daily note in the Windows sandbox, and name the service in read errors ([#203](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/203)) ([39e93fc](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/39e93fc610f8b00da74855904dd00508bd748850))
+
 ## [0.37.2](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.37.1...connectors-v0.37.2) (2026-12-24)
 
 

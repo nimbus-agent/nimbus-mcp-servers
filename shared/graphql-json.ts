@@ -12,6 +12,7 @@
  */
 
 import { guardedFetch } from "./guarded-fetch.ts";
+import { parseJsonRead } from "./json-read.ts";
 
 /** Body-snippet length in the thrown errors. The value both connectors used. */
 const SNIPPET_MAX = 400;
@@ -61,7 +62,9 @@ export async function postGraphql<T>(request: GraphqlRequest): Promise<T> {
   if (!res.ok) {
     throw new Error(`${request.label} ${String(res.status)}: ${text.slice(0, SNIPPET_MAX)}`);
   }
-  const parsed = JSON.parse(text) as { data?: T; errors?: unknown };
+  // A mutation was applied whatever its answer looks like, so only a read is told it was refused.
+  const body = request.read === true ? parseJsonRead(request.label, text) : JSON.parse(text);
+  const parsed = body as { data?: T; errors?: unknown };
   if (parsed.errors !== undefined) {
     throw new Error(
       `${request.label} GraphQL error: ${JSON.stringify(parsed.errors).slice(0, SNIPPET_MAX)}`,

@@ -3,6 +3,7 @@ import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/co
 import { cursorListInputSchema } from "../../../shared/cursor-list-tool.ts";
 import { envAuthHeaders, requiredEnv } from "../../../shared/env-json-api.ts";
 import { guardedFetch } from "../../../shared/guarded-fetch.ts";
+import { parseJsonRead } from "../../../shared/json-read.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import {
@@ -102,7 +103,7 @@ async function fetchIssuesPage(pageSize: number, pageCursor: string | null): Pro
   if (!res.ok) {
     throw new Error(`Bigeye ${String(res.status)}: ${text.slice(0, 400)}`);
   }
-  const parsed = JSON.parse(text) as unknown;
+  const parsed = parseJsonRead("Bigeye", text);
   const next = asRecord(asRecord(parsed)?.["paginationInfo"])?.["nextCursor"];
   return {
     issues: issuesOf(parsed),
@@ -132,7 +133,7 @@ async function fetchIssue(id: string): Promise<Record<string, unknown> | undefin
   if (!res.ok) {
     throw new Error(`Bigeye ${String(res.status)}: ${text.slice(0, 400)}`);
   }
-  return issuesOf(JSON.parse(text) as unknown).find((issue) => issue["issueId"] === issueId);
+  return issuesOf(parseJsonRead("Bigeye", text)).find((issue) => issue["issueId"] === issueId);
 }
 
 /** An int32 issue id as its canonical decimal string, or undefined for anything else. */

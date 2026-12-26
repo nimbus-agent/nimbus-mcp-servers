@@ -27,6 +27,12 @@ export type WriteToolConfig<T> = {
    * registered and this is never called, so the handler must refuse the same input itself.
    */
   readonly refuseBefore?: (args: T) => string | undefined;
+  /**
+   * What the write would do, shown under the parameters in the approval prompt, for a call whose
+   * parameters only name the change. Standalone only, read-only, and run after every refusal no
+   * consent can lift. When it throws, nothing is asked and the write is refused.
+   */
+  readonly summarize?: (args: T) => Promise<Record<string, unknown>>;
 };
 
 /**
