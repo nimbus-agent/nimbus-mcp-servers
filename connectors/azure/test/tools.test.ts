@@ -361,30 +361,35 @@ describe("azure refuses a value that would leave its path segment, before any re
 });
 
 describe("standalone writes with a bad value", () => {
-  for (const [name, args] of [
-    ["azure_app_service_restart", { ...RG, name: "../x" }],
-    ["azure_aks_node_pool_scale", { ...POOL, clusterName: "a/b", nodeCount: 1 }],
+  /** Calls a write as a client that can be asked for consent, and that declines. */
+  async function declined(name: string, args: Record<string, unknown>) {
+    return withEnv({ ...SP, NIMBUS_MCP_AZURE_WRITE_SCOPE: "resource_group:rg-1" }, async () => {
+      resetConnectorModeForTests();
+      setConnectorMode("standalone");
+      const standalone = captureStandaloneTools(registerAzureTools, {
+        elicitation: true,
+        answer: { action: "decline" },
+      });
+      const stub = azure(() => undefined);
+      const text = await standalone.tools
+        .call(name, args)
+        .then((r) => r.content.map((c) => c.text).join(""))
+        .catch((e: unknown) => String(e));
+      expect(stub.calls).toEqual([]);
+      return { text, prompts: standalone.prompts };
+    });
+  }
+
+  for (const [name, good, bad] of [
+    ["azure_app_service_restart", { ...RG, name: "web" }, { name: "../x" }],
+    ["azure_aks_node_pool_scale", { ...POOL, nodeCount: 1 }, { clusterName: "a/b" }],
   ] as const) {
     it(`${name} asks nobody to approve it`, async () => {
-      let asked = 0;
-      await withEnv({ ...SP, NIMBUS_MCP_AZURE_WRITE_SCOPE: "resource_group:rg-1" }, async () => {
-        resetConnectorModeForTests();
-        setConnectorMode("standalone");
-        const standalone = captureStandaloneTools(registerAzureTools, {
-          consent: () => {
-            asked += 1;
-            return { action: "decline" };
-          },
-        });
-        const stub = azure(() => undefined);
-        const outcome = await standalone.tools
-          .call(name, args)
-          .then((r) => r.content.map((c) => c.text).join(""))
-          .catch((e: unknown) => String(e));
-        expect(outcome).toContain("must be one Azure resource name");
-        expect(stub.calls).toEqual([]);
-      });
-      expect(asked).toBe(0);
+      const refused = await declined(name, { ...good, ...bad });
+      expect(refused.text).toContain("must be one Azure resource name");
+      expect(refused.prompts).toEqual([]);
+      // The same call with a good value does ask, so the empty list above means something.
+      expect((await declined(name, good)).prompts).toHaveLength(1);
     });
   }
 });
