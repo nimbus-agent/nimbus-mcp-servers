@@ -12,6 +12,9 @@ no board, column or status label is ever created.
 Part of `@nimbus-dev/connectors`: run it standalone with `nimbus-connector monday`. The Nimbus
 gateway does not sign in to monday.com or index it yet.
 
+This connector is new: it follows monday.com's documentation and has not been checked against a real
+account yet. Try it on a test board first.
+
 ## Quickstart
 
 The launcher needs [Bun](https://bun.sh) installed.
