@@ -1,0 +1,15 @@
+{
+  "id": "com.nimbus.monday",
+  "displayName": "monday.com",
+  "version": "0.1.0",
+  "description": "monday.com connector over the GraphQL API (version 2026-10), fixed host `api.monday.com`. Reads boards with their columns and status labels, items with their column values and latest comments, and users. Write tools (need owner approval): create an item, change its name or a text, long text or date column, set a status to a label the board has, set the people column, and add a comment. Nothing is deleted or archived.",
+  "author": "Nimbus",
+  "entrypoint": "dist/server.js",
+  "runtime": "bun",
+  "permissions": {
+    "network": ["api.monday.com"]
+  },
+  "hitlRequired": ["write"],
+  "syncInterval": 600,
+  "minNimbusVersion": "0.2.0"
+}
