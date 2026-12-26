@@ -108,6 +108,13 @@ function withVisibleText(result: LayerToolReturn): LayerToolReturn {
   return { ...result, content } as LayerToolReturn;
 }
 
+/**
+ * Tools of the read registrar that a client must not be told are read-only. `pulumi preview` changes
+ * no infrastructure, but it runs the program in the folder it is given, which can do anything the
+ * user can.
+ */
+const READS_THAT_RUN_CODE: ReadonlySet<string> = new Set(["iac_pulumi_preview"]);
+
 export function createLayerServer(
   info: { readonly name: string; readonly version: string },
   options: LayerServerOptions = {},
@@ -208,11 +215,16 @@ export function createLayerServer(
 
   // The four-argument form is the read registrar's: every tool that changes something goes
   // through the consent kit's `registerTool` call instead. So a client is told this one only
-  // reads, and can tell it from a write without guessing from its name.
+  // reads, and can tell it from a write without guessing from its name
+  // (`READS_THAT_RUN_CODE` is the exception).
   const tool: LayerServer["tool"] = (name, description, inputShape, handler) =>
     registerTool(
       name,
-      { description, inputSchema: inputShape, annotations: { readOnlyHint: true } },
+      {
+        description,
+        inputSchema: inputShape,
+        annotations: { readOnlyHint: !READS_THAT_RUN_CODE.has(name) },
+      },
       handler,
     );
 

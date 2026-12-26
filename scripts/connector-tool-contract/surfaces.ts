@@ -109,17 +109,20 @@ const REGISTRATION_ENV = new Map<string, Record<string, string>>([
   ["obsidian", { OBSIDIAN_VAULT_PATHS_JSON: '["/tmp/nimbus-contract-vault"]' }],
   // Google Calendar registers its writes only for a token holding a calendar write scope.
   ["google-calendar", { GOOGLE_OAUTH_SCOPES: "https://www.googleapis.com/auth/calendar" }],
+  // Gmail registers thread archiving only for a token that may modify mail.
+  ["gmail", { GOOGLE_OAUTH_SCOPES: "https://www.googleapis.com/auth/gmail.modify" }],
 ]);
 
-export function capture(surface: ConnectorToolSurface): CapturedTools {
-  const setup = REGISTRATION_ENV.get(surface.id);
+/** Runs `register` with the configuration connector `id` reads while registering. */
+export function withRegistrationEnv<T>(id: string, register: () => T): T {
+  const setup = REGISTRATION_ENV.get(id);
   const saved = new Map<string, string | undefined>();
   for (const [key, value] of Object.entries(setup ?? {})) {
     saved.set(key, process.env[key]);
     process.env[key] = value;
   }
   try {
-    return captureTools(surface.register as Parameters<typeof captureTools>[0]);
+    return register();
   } finally {
     for (const [key, value] of saved) {
       if (value === undefined) {
@@ -129,6 +132,12 @@ export function capture(surface: ConnectorToolSurface): CapturedTools {
       }
     }
   }
+}
+
+export function capture(surface: ConnectorToolSurface): CapturedTools {
+  return withRegistrationEnv(surface.id, () =>
+    captureTools(surface.register as Parameters<typeof captureTools>[0]),
+  );
 }
 
 /** The fixture for one tool, with any connector-specific overrides applied. */

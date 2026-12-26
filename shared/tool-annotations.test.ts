@@ -6,8 +6,9 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import type { McpTool } from "@nimbus-dev/sdk/mcp-server";
 import { z } from "zod";
-import { surfaces } from "../scripts/connector-tool-contract/surfaces.ts";
+import { surfaces, withRegistrationEnv } from "../scripts/connector-tool-contract/surfaces.ts";
 import {
   kitConfig,
   ok,
@@ -24,11 +25,34 @@ restoreKitEnvAfterEach();
 
 const CAN_PROMPT = { clientCapabilities: { elicitation: {} } };
 
-/** Each registered tool's annotations, by name, as `tools/list` would send them. */
+/** Each listed tool's annotations, by name, for a client that can be asked for consent. */
 function annotationsOf(server: LayerServer): Record<string, unknown> {
   return Object.fromEntries(
-    server.toolsFor("call", CAN_PROMPT).map((tool) => [tool.name, tool.annotations]),
+    server.toolsFor("list", CAN_PROMPT).map((tool) => [tool.name, tool.annotations]),
   );
+}
+
+/** The annotations in the `tools/list` reply itself, for a client of each protocol era. */
+async function sentAnnotations(server: LayerServer, era: "modern" | "initialize") {
+  const sent: Array<{ id?: unknown; result?: { tools?: McpTool[] } }> = [];
+  const connection = server.layer.connect((m) => sent.push(m as unknown as (typeof sent)[number]));
+  const capabilities = CAN_PROMPT.clientCapabilities;
+  if (era === "initialize") {
+    await connection.receive({
+      jsonrpc: "2.0",
+      id: 0,
+      method: "initialize",
+      params: { protocolVersion: "2025-11-25", capabilities },
+    });
+  }
+  const meta = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientCapabilities": capabilities,
+  };
+  const params = era === "modern" ? { _meta: meta } : {};
+  await connection.receive({ jsonrpc: "2.0", id: 1, method: "tools/list", params });
+  const listed = sent.find((m) => m.id === 1)?.result?.tools ?? [];
+  return Object.fromEntries(listed.map((tool) => [tool.name, tool.annotations]));
 }
 
 describe("tool annotations on the standalone server", () => {
@@ -88,6 +112,41 @@ describe("tool annotations on the standalone server", () => {
     expect(annotationsOf(server)).toEqual({ github_issue_label: { readOnlyHint: false } });
   });
 
+  test.each(["modern", "initialize"] as const)(
+    "%s: tools/list sends all three kinds",
+    async (era) => {
+      const server = serverWith(() => Promise.resolve({ action: "accept" }));
+      const registerWrite = createWriteToolRegistrar(server, kitConfig(server));
+      const scopeTargetOf = (a: { branch: string }) => ({ kind: "repo", value: a.branch });
+      const done = () => Promise.resolve(ok());
+      server.tool("svc_get", "Get.", {}, () => ok());
+      registerWrite(
+        "github_issue_label",
+        { mutates: "issue.label", recoverable: true, scopeTargetOf },
+        "Label.",
+        schema,
+        done,
+      );
+      registerWrite(
+        "github_branch_delete",
+        {
+          mutates: "repo.branch.delete",
+          recoverable: false,
+          capturePreState: () => Promise.resolve({ sha: "abc" }),
+          scopeTargetOf,
+        },
+        "Delete.",
+        schema,
+        done,
+      );
+      expect(await sentAnnotations(server, era)).toEqual({
+        svc_get: { readOnlyHint: true },
+        github_issue_label: { readOnlyHint: false },
+        github_branch_delete: { readOnlyHint: false, destructiveHint: true },
+      });
+    },
+  );
+
   test("a prepare tool is not called read-only: it may leave a plan behind", () => {
     const server = serverWith(() => Promise.resolve({ action: "accept" }));
     const registerPrepare = createPrepareToolRegistrar(server, kitConfig(server));
@@ -99,6 +158,12 @@ describe("tool annotations on the standalone server", () => {
       () => Promise.resolve(ok()),
     );
     expect(annotationsOf(server)).toEqual({ iac_terraform_plan: { readOnlyHint: false } });
+  });
+
+  test("a read that runs a program from the folder it is given is not called read-only", () => {
+    const server = createLayerServer({ name: "t", version: "0" });
+    server.tool("iac_pulumi_preview", "Preview.", {}, () => ok());
+    expect(annotationsOf(server)).toEqual({ iac_pulumi_preview: { readOnlyHint: false } });
   });
 
   test("annotations a caller passes to registerTool are kept as they are", () => {
@@ -114,12 +179,14 @@ describe("tool annotations on the standalone server", () => {
  * through the read registrar by mistake cannot be announced as safe.
  */
 const WRITE_WORD =
-  /(^|_)(create|update|delete|remove|set|send|post|write|append|add|apply|run|trigger|restart|rollback|merge|close|reopen|assign|approve|resolve|ack|acknowledge|invalidate|refresh|reconcile|scale|cancel|retry|rerun|promote|deploy|publish|enable|disable|pause|resume|archive|move|rename|upload|invite|revoke|rotate|snooze|mute|comment|reply|transition|toggle|edit|patch|put|kill|stop|start|silence|unsilence|execute|import|restore|purge|reset)(_|$)/;
+  /(^|_)(create|update|delete|remove|set|send|post|write|append|add|apply|run|trigger|restart|rollback|merge|close|reopen|assign|approve|resolve|ack|acknowledge|invalidate|refresh|reconcile|scale|cancel|retry|rerun|promote|deploy|publish|enable|disable|pause|resume|archive|move|rename|upload|invite|revoke|rotate|snooze|mute|comment|reply|transition|toggle|edit|patch|put|kill|stop|start|silence|unsilence|execute|import|restore|purge|reset|destroy|discard|init|invoke|mark|trash|push|commit|plan|prepare|postpone|dismiss|reactivate|preview)(_|$)/;
 
 const READS_WITH_A_WRITE_WORD: Readonly<Record<string, string>> = {
   confluence_comment_list: "lists comments; `comment` is the thing listed",
   notion_comment_list: "lists comments; `comment` is the thing listed",
   gcp_cloud_run_service_list: "lists services; `run` is part of the product name Cloud Run",
+  github_commit_get: "gets a commit; `commit` is the thing read",
+  github_commit_push: "a stub: it answers NOT_IMPLEMENTED and does nothing",
   github_ci_run_get: "gets a CI run; `run` is the thing read",
   gha_run_list: "lists workflow runs; `run` is the thing listed",
   gha_run_get: "gets a workflow run; `run` is the thing read",
@@ -144,7 +211,8 @@ describe("every connector's tools", () => {
       const reg = createZodToolRegistrar(createRegisterSimpleTool(server));
       try {
         register((serverFirst ? server : reg) as never, server as never);
-        return annotationsOf(server);
+        const tools = annotationsOf(server);
+        if (Object.keys(tools).length > 0) return tools;
       } catch {
         // The other argument shape, or a connector that needs configuration to register.
       }
@@ -156,12 +224,14 @@ describe("every connector's tools", () => {
     const missing: string[] = [];
     const suspicious: string[] = [];
     const nothingRegistered: string[] = [];
-    let seen = 0;
+    const names: string[] = [];
     for (const surface of surfaces) {
-      const tools = registered(surface.register as (a: never, b: never) => void);
+      const tools = withRegistrationEnv(surface.id, () =>
+        registered(surface.register as (a: never, b: never) => void),
+      );
       if (Object.keys(tools).length === 0) nothingRegistered.push(surface.id);
       for (const [name, annotations] of Object.entries(tools)) {
-        seen += 1;
+        names.push(name);
         const hint = (annotations as { readOnlyHint?: unknown } | undefined)?.readOnlyHint;
         if (typeof hint !== "boolean") missing.push(name);
         if (hint === true && WRITE_WORD.test(name) && !(name in READS_WITH_A_WRITE_WORD)) {
@@ -170,10 +240,11 @@ describe("every connector's tools", () => {
       }
     }
     // Not looked at here: the four mail connectors the contract test cannot build (apple,
-    // fastmail, imap, protonmail), and obsidian, which registers nothing without a vault. They
-    // register through the same two registrars, which the cases above cover.
-    expect(nothingRegistered).toEqual(["obsidian"]);
-    expect(seen).toBeGreaterThan(600);
+    // fastmail, imap, protonmail). They register through the same two registrars, which the cases
+    // above cover.
+    expect(nothingRegistered).toEqual([]);
+    for (const name of ["gcal_event_create", "gmail_thread_archive"]) expect(names).toContain(name);
+    expect(names.length).toBeGreaterThan(600);
     expect(missing).toEqual([]);
     expect(suspicious).toEqual([]);
   });
