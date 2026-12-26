@@ -9,7 +9,7 @@ import {
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerMondayTools } from "../src/tools.ts";
-import { data, ENV, errors, serve, TOKEN } from "./fake-monday.ts";
+import { data, ENV, errors, monday, sent, serve, TOKEN } from "./fake-monday.ts";
 
 let tools: CapturedTools;
 let http: FetchStub | undefined;
@@ -68,7 +68,7 @@ describe("a reply that is a failure", () => {
     expect(await read()).toEndWith("(COMPLEXITY_BUDGET_EXHAUSTED); try again in 12 s");
     http.restore();
     http = serve({ status: 429, body: "slow down", headers: { "retry-after": "30" } });
-    expect(await read()).toBe("monday.com 429: no reason given; try again in 30 s");
+    expect(await read()).toBe("monday.com 429: slow down; try again in 30 s");
   });
 
   it("says when the daily limit resets", async () => {
@@ -85,6 +85,12 @@ describe("a reply that is a failure", () => {
   it("never repeats the token monday echoes", async () => {
     http = serve(errors([{ message: `bad token ${TOKEN}` }]));
     expect(await read()).toBe("monday.com 200: bad token [redacted]");
+    http.restore();
+    // Across the cut: half a token must not be left at the end.
+    http = serve({ status: 403, body: `${"x".repeat(590)}${TOKEN}` });
+    const cut = await read();
+    expect(cut).toContain("[redacted]");
+    expect(cut).not.toContain(TOKEN.slice(0, 8));
     http.restore();
     http = serve(dropped(9, CREATED));
     expect(await comment()).not.toContain(TOKEN);
@@ -116,26 +122,47 @@ describe("a write and its Idempotency-Key", () => {
     expect(second).not.toBe(first);
   });
 
-  it("sends a write once more, under the same key, when no reply came", async () => {
+  it("never sends a create or a comment twice: the key does not always stop a second one", async () => {
     http = serve(dropped(1, CREATED));
-    await withEnv(ENV, () => tools.call("monday_comment_add", { itemId: "555", body: "hi" }));
-    expect(http.calls).toHaveLength(2);
-    expect(new Set(keys(http)).size).toBe(1);
-    expect(http.calls[1]?.body).toBe(http.calls[0]?.body);
+    expect(await comment()).toContain("the change may have been applied");
+    expect(http.calls).toHaveLength(1);
+    http.restore();
+    http = serve(dropped(1, CREATED));
+    const create = await failure("monday_item_create", { boardId: "42", name: "New" });
+    expect(create).toContain("the change may have been applied");
+    expect(http.calls).toHaveLength(1);
   });
 
-  it("gives up after the second silence and says the change may have been made", async () => {
-    http = serve(dropped(9, CREATED));
-    expect(await comment()).toContain("the change may have been applied");
-    expect(http.calls).toHaveLength(2);
+  /** Renames item 555; the first `lost` sends get no reply, then `then` answers. */
+  function rename(lost: number, then: StubReply) {
+    http = serve(monday(dropped(lost, then)));
+    return { itemId: "555", columnId: "name", value: "New" };
+  }
+  const changes = () => (http?.calls ?? []).filter((c) => sent(c).query.includes("mutation"));
+
+  it("sends a column write once more, under the same key, when no reply came", async () => {
+    const renamed = data({ change_simple_column_value: { id: "555", name: "New" } });
+    const args = rename(1, renamed);
+    const got = await withEnv(ENV, () => tools.callJson("monday_item_update", args));
+    expect(got).toMatchObject({ confirmed: true });
+    const [first, second] = changes();
+    expect(changes()).toHaveLength(2);
+    expect(second?.headers["idempotency-key"]).toBe(first?.headers["idempotency-key"] ?? "none");
+    expect(second?.body).toBe(first?.body);
   });
 
-  it("does not call a change unapplied when the second attempt is refused", async () => {
-    const conflict = { message: "In progress", extensions: { code: "IDEMPOTENCY_CONFLICT" } };
-    http = serve(dropped(1, { status: 409, body: errors([conflict]) }));
-    expect(await comment()).toContain("the change may have been applied");
-    expect(http.calls).toHaveLength(2);
-  });
+  it.each([
+    ["silence", 9, CREATED],
+    ["a conflict", 1, { status: 409, body: errors([{ message: "In progress" }]) }],
+    ["a rate limit", 1, { status: 429, body: errors([{ message: "Slow down" }]) }],
+  ] as const)(
+    "after %s on the second send, the change may still have been made",
+    async (_, lost, then) => {
+      const args = rename(lost, then);
+      expect(await failure("monday_item_update", args)).toContain("may have been applied");
+      expect(changes()).toHaveLength(2);
+    },
+  );
 
   it("never sends again after an error reply", async () => {
     for (const [status, outcome] of [

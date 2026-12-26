@@ -11,7 +11,7 @@ import {
 } from "@nimbus-dev/sdk/mcp-server";
 
 import { scopeAllows } from "../write-scope.ts";
-import type { OpenPrompts } from "./open-prompts.ts";
+import type { AnsweredPrompt, OpenPrompts } from "./open-prompts.ts";
 import { clientCanPrompt, consentQuestion, isConsent } from "./question.ts";
 import { type ConsentContext, messageOf, refused } from "./record.ts";
 import { runApprovedWrite } from "./run-write.ts";
@@ -30,6 +30,10 @@ export type StandaloneWrite<T> = {
   readonly prompts: OpenPrompts;
   readonly inTurn: TargetTurns;
 };
+
+function summaryJson(summary: Record<string, unknown> | undefined): string | undefined {
+  return summary === undefined ? undefined : JSON.stringify(summary);
+}
 
 /** The two calls of a write: `ask` for consent, and `perform` with the answer. */
 export function createConsentSteps<T>(write: StandaloneWrite<T>) {
@@ -108,7 +112,7 @@ export function createConsentSteps<T>(write: StandaloneWrite<T>) {
     // between the size check and the insert every call in flight passed the check before any of
     // them inserted, so the set could exceed its cap. If the record cannot be written the write
     // is not asked about at all, and the slot is given back.
-    const nonce = prompts.hold(now, name, target);
+    const nonce = prompts.hold(now, name, target, summaryJson(summary));
     try {
       await record(name, "requested", { target, params: args });
     } catch (e) {
@@ -121,10 +125,21 @@ export function createConsentSteps<T>(write: StandaloneWrite<T>) {
     });
   }
 
+  /** Why the approval no longer covers the write, for a tool whose approval is for its summary. */
+  async function noLongerAsShown(args: T, shown: string | undefined): Promise<string | undefined> {
+    if (toolCfg.approvesSummary !== true) return undefined;
+    try {
+      if (summaryJson(await toolCfg.summarize?.(args)) === shown) return undefined;
+    } catch (e) {
+      return `could not check that nothing changed since the approval: ${messageOf(e)}; nothing was written`;
+    }
+    return "what the prompt showed changed while it was open; nothing was written, so call again to approve it as it is now";
+  }
+
   /** After a state has opened and its nonce is taken: the answer, then the write. */
-  async function perform(args: T, answer: unknown): Promise<McpListResult> {
+  async function perform(args: T, prompt: AnsweredPrompt): Promise<McpListResult> {
     const target = toolCfg.scopeTargetOf(args);
-    if (!isConsent(answer)) {
+    if (!isConsent(prompt.answer)) {
       await record(name, "declined", { target });
       return refused("not approved: the operation was declined, cancelled, or timed out");
     }
@@ -146,13 +161,18 @@ export function createConsentSteps<T>(write: StandaloneWrite<T>) {
     // ONE AT A TIME per target, a write that records no pre-state too: run between another's
     // capture and its mutation, it would make that record untrue. The turn starts here and not
     // earlier, so nothing waits on a person, and a refusal never waits.
-    return inTurn(late.targets, () =>
-      runApprovedWrite(
+    return inTurn(late.targets, async () => {
+      const stale = await noLongerAsShown(args, prompt.shown);
+      if (stale !== undefined) {
+        await record(name, "refused", { reason: stale, target });
+        return refused(stale);
+      }
+      return await runApprovedWrite(
         { name, capturePreState: toolCfg.capturePreState, handler, record },
         args,
         target,
-      ),
-    );
+      );
+    });
   }
 
   return { ask, perform };

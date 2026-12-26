@@ -38,6 +38,8 @@ function columnGuards<T extends { itemId: string }>(plan: (args: T) => Promise<C
   return {
     scopeTargetOf: itemScope,
     summarize: async (p: T) => promptSummary(await plan(p)),
+    // Assigning replaces everyone, so someone added while the prompt was open would be lost unseen.
+    approvesSummary: true as const,
     capturePreState: async (p: T) => beforeState(await plan(p)),
   };
 }
@@ -78,7 +80,7 @@ function registerAdditions({ registerWriteTool }: Writes): void {
     }),
     async (p) => {
       const variables = { boardId: p.boardId, name: p.name, groupId: p.groupId };
-      const item = await mondayWrite(CREATE_ITEM, variables, "create_item");
+      const item = await mondayWrite(CREATE_ITEM, variables, "create_item", false);
       return jsonResult({ ok: true, board_id: p.boardId, item });
     },
   );
@@ -90,7 +92,7 @@ function registerAdditions({ registerWriteTool }: Writes): void {
     z.object({ itemId: idSchema, body: z.string().min(1).max(20_000) }),
     async (p) => {
       const variables = { itemId: p.itemId, body: p.body };
-      const comment = await mondayWrite(CREATE_UPDATE, variables, "create_update");
+      const comment = await mondayWrite(CREATE_UPDATE, variables, "create_update", false);
       return jsonResult({ ok: true, item_id: p.itemId, comment });
     },
   );

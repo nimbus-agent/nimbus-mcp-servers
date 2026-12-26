@@ -33,6 +33,11 @@ export type WriteToolConfig<T> = {
    * consent can lift. When it throws, nothing is asked and the write is refused.
    */
   readonly summarize?: (args: T) => Promise<Record<string, unknown>>;
+  /**
+   * The approval is for what `summarize` showed: it runs again right before the write, and the
+   * write is refused when the answer differs. For a write that replaces what the prompt lists.
+   */
+  readonly approvesSummary?: true;
 };
 
 /**

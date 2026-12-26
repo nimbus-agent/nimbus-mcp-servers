@@ -14,6 +14,8 @@ gateway does not sign in to monday.com or index it yet.
 
 ## Quickstart
 
+The launcher needs [Bun](https://bun.sh) installed.
+
 In bash or zsh, paste the token at the empty line and press Enter, so it stays out of your history:
 
 ```bash
@@ -63,9 +65,13 @@ approval prompt, and keeps it in the audit record (when `NIMBUS_MCP_AUDIT_LOG` i
   should stay. An empty `userIds` with no `teamIds` empties the column.
 - **A status** is set only to a label the board has and has not deactivated.
 - **A date** is `YYYY-MM-DD`, optionally with ` HH:MM:SS` in UTC; `""` empties it.
-- Each write carries its own `Idempotency-Key`. When no reply comes, it is sent once more under the
-  same key, which monday.com keeps for 30 minutes, so it cannot be carried out twice. It is never
-  sent again after an error reply.
+- If the item, or the column to be changed, is no longer as the prompt showed it when you approve,
+  nothing is changed and you are asked to call again. monday.com has no conditional write, so a
+  change in the moment between that last check and the write is not noticed.
+- When no reply comes to a column write, it is sent once more: setting the same value twice does no
+  harm. A create or a comment is never sent twice, because monday.com does not always recognise the
+  repeat (`Idempotency-Key`) and could add it again; read the board back first. Nothing is sent
+  again after an error reply.
 - A failure says whether the change was not applied or may have been.
 - After a column write, `confirmed` is `true` only when monday.com's answer shows the new value. On a
   multi-level board, a write to a rolled-up cell of a parent item is accepted and changes nothing.

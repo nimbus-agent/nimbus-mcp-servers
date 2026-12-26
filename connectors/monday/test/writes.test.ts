@@ -108,6 +108,14 @@ describe("monday_item_update", () => {
     expect(await update("long", "")).toMatchObject({ confirmed: true });
   });
 
+  it("does not confirm an emptied column that the answer leaves out", async () => {
+    for (const answer of [undefined, columnValue("date4")]) {
+      http?.restore();
+      http = serve(simple(answer));
+      expect(await update("text", "")).toMatchObject({ confirmed: false });
+    }
+  });
+
   it("says when monday's answer does not show the change", async () => {
     http = serve(simple(columnValue("text", { text: "old note" })));
     const got = await update("text", "new note");
@@ -241,6 +249,46 @@ describe("standalone", () => {
     const { answer, prompts } = await standaloneCall("monday_item_status_set", args);
     expect(answer).toMatchObject({ ok: false, error: expect.stringContaining("no label") });
     expect(prompts).toEqual([]);
+    expect(mutations(http)).toEqual([]);
+  });
+
+  it("changes nothing when someone was assigned while the prompt was open", async () => {
+    let reads = 0;
+    const people = (ids: number[]) =>
+      columnValue("people", { persons_and_teams: ids.map((id) => ({ id, kind: "person" })) });
+    http = serve((request) => {
+      if (sent(request).query.includes("mutation")) return undefined;
+      reads += 1;
+      return data({ items: [{ ...ITEM, column_values: [people(reads === 1 ? [11] : [11, 13])] }] });
+    });
+    const run = await withEnv(ENV, () =>
+      approvedStandaloneWrite(registerMondayTools, SCOPE, "monday_item_assign", {
+        itemId: "555",
+        columnId: "people",
+        userIds: ["12"],
+      }),
+    );
+    expect(run.answer).toMatchObject({ ok: false, error: expect.stringContaining("changed") });
+    expect(mutations(http)).toEqual([]);
+    expect(JSON.stringify(run.audit)).toContain("changed while it was open");
+  });
+
+  it("changes nothing when it cannot check again after the approval", async () => {
+    let reads = 0;
+    http = serve(() => {
+      reads += 1;
+      return data({
+        items: reads === 1 ? [{ ...ITEM, column_values: [columnValue("people")] }] : [],
+      });
+    });
+    const run = await withEnv(ENV, () =>
+      approvedStandaloneWrite(registerMondayTools, SCOPE, "monday_item_assign", {
+        itemId: "555",
+        columnId: "people",
+        userIds: [],
+      }),
+    );
+    expect(run.answer).toMatchObject({ ok: false, error: expect.stringContaining("could not") });
     expect(mutations(http)).toEqual([]);
   });
 

@@ -28,6 +28,11 @@ class MondayError extends Error {
   }
 }
 
+/** monday's replies are its own text, so the token is cut from whatever comes back. */
+function withoutToken(text: string, token: string): string {
+  return text.split(token).join("[redacted]");
+}
+
 function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -75,11 +80,11 @@ function retrySeconds(body: Data, errors: unknown[], headers: Headers): number |
 }
 
 /** monday's own words for a failed reply, with when to try again if it said. */
-function failureText(res: Response, body: Data, errors: unknown[]): string {
+function failureText(res: Response, body: Data, errors: unknown[], text: string): string {
   const reasons =
     errors.length > 0
       ? errors.map(errorLine).join("; ")
-      : String(body["error_message"] ?? "no reason given");
+      : String(body["error_message"] ?? (text.trim() || "no reason given"));
   const seconds = retrySeconds(body, errors, res.headers);
   const daily = reasons.includes("DAILY_LIMIT_EXCEEDED")
     ? "; the account's daily call limit resets at midnight UTC"
@@ -97,10 +102,11 @@ function isUnsure(status: number, body: Data, errors: unknown[]): boolean {
 }
 
 /** The `data` of a reply. Any `errors` member fails it, whatever the status and partial data. */
-async function dataOf(res: Response): Promise<Data> {
+async function dataOf(res: Response, token: string): Promise<Data> {
   let text: string;
   try {
-    text = await res.text();
+    // Before anything is cut to length: half a token would no longer be recognised.
+    text = withoutToken(await res.text(), token);
   } catch (err) {
     throw new MondayError(`${LABEL}: the reply was cut off (${messageOf(err)})`, true);
   }
@@ -112,57 +118,72 @@ async function dataOf(res: Response): Promise<Data> {
     return data;
   }
   const failed = body ?? {};
-  throw new MondayError(failureText(res, failed, errors), isUnsure(res.status, failed, errors));
+  throw new MondayError(
+    failureText(res, failed, errors, text),
+    isUnsure(res.status, failed, errors),
+  );
 }
 
-/** monday's messages are its own text, so the token is cut from whatever leaves here. */
-function withoutToken(err: unknown, token: string, suffix = ""): Error {
-  return new Error(`${messageOf(err).split(token).join("[redacted]")}${suffix}`);
+/** What a caller is told of a failure, never with the token in it. */
+function reported(err: unknown, token: string, suffix = ""): Error {
+  return new Error(`${withoutToken(messageOf(err), token)}${suffix}`);
 }
 
 /** One query. Values go in `variables`, never into the query text. */
 export async function mondayRead(query: string, variables: Variables): Promise<Data> {
   const token = requireProcessEnv("MONDAY_API_TOKEN");
   try {
-    return await dataOf(await post(token, JSON.stringify({ query, variables }), true));
+    return await dataOf(await post(token, JSON.stringify({ query, variables }), true), token);
   } catch (err) {
-    throw withoutToken(err, token);
+    throw reported(err, token);
   }
 }
 
-/** A lost reply is asked for once more under the same key, so monday cannot carry it out twice. */
-async function sendOnceOrTwice(token: string, body: string): Promise<Response> {
+async function sendAndRead(token: string, body: string, key: string): Promise<Data> {
+  return await dataOf(await post(token, body, false, key), token);
+}
+
+/**
+ * A write whose reply was lost is sent once more only when `repeatable`. The shared key does not
+ * make that safe for a write that adds something: over its storage budget monday keeps no reply,
+ * and a second send under the same key runs again.
+ */
+async function sendWrite(token: string, body: string, repeatable: boolean): Promise<Data> {
   const key = crypto.randomUUID();
   try {
-    return await post(token, body, false, key);
+    return await sendAndRead(token, body, key);
   } catch (err) {
-    if (!(err instanceof NoReply)) throw err;
+    if (!repeatable || !(err instanceof NoReply)) throw err;
   }
   try {
-    return await post(token, body, false, key);
+    return await sendAndRead(token, body, key);
   } catch (err) {
-    // The first attempt may have arrived, whatever happened to the second.
+    // The first attempt may have arrived, whatever the second one was told.
     throw new MondayError(messageOf(err), true);
   }
 }
 
-/** One mutation; resolves with the object under `field`. A failure says whether it may have run. */
+/**
+ * One mutation; resolves with the object under `field`. A failure says whether it may have run.
+ * `repeatable`: carrying it out twice leaves the same result as once.
+ */
 export async function mondayWrite(
   query: string,
   variables: Variables,
   field: string,
+  repeatable: boolean,
 ): Promise<Data> {
   const token = requireProcessEnv("MONDAY_API_TOKEN");
   const unsure = "; the change may have been applied, read the item back before calling again";
   try {
-    const res = await sendOnceOrTwice(token, JSON.stringify({ query, variables }));
-    const result = asRecord((await dataOf(res))[field]);
+    const data = await sendWrite(token, JSON.stringify({ query, variables }), repeatable);
+    const result = asRecord(data[field]);
     if (result === undefined) {
       throw new MondayError(`${LABEL}: the reply does not show the change`, true);
     }
     return result;
   } catch (err) {
     const sure = err instanceof MondayError && !err.unsure;
-    throw withoutToken(err, token, sure ? "; the change was not applied" : unsure);
+    throw reported(err, token, sure ? "; the change was not applied" : unsure);
   }
 }

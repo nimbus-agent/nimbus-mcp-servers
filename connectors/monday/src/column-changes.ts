@@ -74,7 +74,7 @@ function sender(query: string, field: string, target: Target, current: Current, 
     columnId: target.columnId,
     value,
   };
-  return () => mondayWrite(query, variables, field);
+  return () => mondayWrite(query, variables, field, true);
 }
 
 function simpleSender(target: Target, current: Current, value: string) {
@@ -213,10 +213,14 @@ export function promptSummary(change: ColumnChange): Record<string, unknown> {
 export async function applyChange(change: ColumnChange): Promise<Record<string, unknown>> {
   const { target, current } = change;
   const item = await change.send();
-  const written = arrayOf(item["column_values"])[0];
+  const written = arrayOf(item["column_values"]).find(
+    (c) => asRecord(c)?.["id"] === target.columnId,
+  );
   const after =
     target.columnId === "name" ? nameColumn(item["name"]) : shapeColumnValue(written ?? {});
-  const confirmed = change.holds(after);
+  // An answer without the column shows nothing, also when the column was to be emptied.
+  const shown = target.columnId === "name" || written !== undefined;
+  const confirmed = shown && change.holds(after);
   return {
     ok: true,
     item_id: target.itemId,
