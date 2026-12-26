@@ -23,7 +23,7 @@ an arbitrary module.
 | Code | Meaning |
 | --- | --- |
 | `0` | The server ran and exited normally — your client closed the connection — or `--list`, `--version` or `--help` printed its answer. |
-| `1` | The connector itself failed while starting: a variable it reads at startup is unset (`IMAP_HOST is not set`), the write-scope variable holds a term it cannot parse, or `NIMBUS_MCP_AUDIT_LOG` is a relative path. Stderr says why in one line, `nimbus-connector imap: failed to start: IMAP_HOST, IMAP_USERNAME and IMAP_PASSWORD are not set`, naming every missing variable at once. |
+| `1` | The connector itself failed while starting: a variable it reads at startup is unset (`IMAP_HOST is not set`), the write-scope variable holds a term it cannot parse, `NIMBUS_MCP_AUDIT_LOG` is a relative path, or `NIMBUS_MCP_WRITE_BUDGET` or `NIMBUS_MCP_MAX_RESULT_BYTES` holds something that is not a whole number it accepts. Stderr says why in one line, `nimbus-connector imap: failed to start: IMAP_HOST, IMAP_USERNAME and IMAP_PASSWORD are not set`, naming every missing variable at once. |
 | `2` | No id given, an id that is not a valid shape, or an id with no matching connector. |
 | `3` | The connector exists but is **not eligible** to run standalone. |
 
