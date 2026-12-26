@@ -78,7 +78,7 @@ Tools exposed:
 | `azure_app_service_restart` (write) | Restart an App Service (`subscriptionId`, `resourceGroup`, `name`). Returns `{ok: true}`. |
 | `azure_aks_node_pool_scale` (write) | Scale a node pool to `nodeCount` (integer, 0 or more) for the same four identifiers as the get. The pool is read, then written back with only the count changed. It does not wait for the scaling to end: it returns `{ok: true, accepted: true, provisioningState}` as soon as Azure accepts. Read the pool again to see the outcome. A pool that changed between the read and the write is not changed, and a pool with autoscaling on is refused. |
 
-The API versions are `2026-09-01` (`Microsoft.Web`) and `2026-10-01` (`Microsoft.ContainerService`).
+The API versions are `2025-05-01` (`Microsoft.Web`) and `2026-10-01` (`Microsoft.ContainerService`).
 
 ### The writes
 

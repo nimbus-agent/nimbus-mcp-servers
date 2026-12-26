@@ -7,8 +7,8 @@
  * encoded path segment. Results keep the shape `az` returned.
  *
  * References (2026-12-26):
- * - https://learn.microsoft.com/en-us/rest/api/appservice/web-apps/list-by-resource-group?view=rest-appservice-2026-09-01
- * - https://learn.microsoft.com/en-us/rest/api/appservice/web-apps/restart?view=rest-appservice-2026-09-01
+ * - https://learn.microsoft.com/en-us/rest/api/appservice/web-apps/list-by-resource-group?view=rest-appservice-2025-05-01
+ * - https://learn.microsoft.com/en-us/rest/api/appservice/web-apps/restart?view=rest-appservice-2025-05-01
  * - https://learn.microsoft.com/en-us/rest/api/aks/agent-pools/get?view=rest-aks-2026-10-01
  * - https://learn.microsoft.com/en-us/rest/api/aks/agent-pools/create-or-update?view=rest-aks-2026-10-01
  * - `az`: https://github.com/Azure/azure-cli/tree/dev/src/azure-cli/azure/cli/command_modules
@@ -20,7 +20,12 @@ import { type ArmCall, ArmError, skipTokenOf } from "./arm.ts";
 import { encodedPath, isSafeArmSegment, subscriptionId } from "./arm-paths.ts";
 import { armFailure, armOrExplain, armOrNotFound } from "./cost-tools/calls.ts";
 
-export const WEB_API_VERSION = "2026-09-01";
+/**
+ * Not the newest version in the reference: on 2026-12-26 ARM did not list 2026-09-01 as supported,
+ * and answered it with an EMPTY list of sites rather than an error. Before raising this, check that
+ * a resource group with a site lists it.
+ */
+export const WEB_API_VERSION = "2025-05-01";
 export const AKS_API_VERSION = "2026-10-01";
 
 /** The most pages of a resource group's sites one list reads. */

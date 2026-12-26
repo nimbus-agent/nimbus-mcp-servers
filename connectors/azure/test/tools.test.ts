@@ -134,7 +134,7 @@ describe("azure_app_service_list", () => {
     expect(result.content).toHaveLength(1);
     expect(JSON.parse(result.content[0]?.text ?? "")).toEqual([azSite("web", "app,linux")]);
     expect(armCalls(stub).map((c) => [c.method, c.url])).toEqual([
-      ["GET", `${SITES}?api-version=2026-09-01`],
+      ["GET", `${SITES}?api-version=2025-05-01`],
     ]);
   });
 
@@ -152,8 +152,8 @@ describe("azure_app_service_list", () => {
       azSite("b", "app"),
     ]);
     expect(armCalls(stub).map((c) => c.url)).toEqual([
-      `${SITES}?api-version=2026-09-01`,
-      `${SITES}?api-version=2026-09-01&$skiptoken=t2`,
+      `${SITES}?api-version=2025-05-01`,
+      `${SITES}?api-version=2025-05-01&$skiptoken=t2`,
     ]);
   });
 
@@ -198,7 +198,7 @@ describe("azure_app_service_restart", () => {
       const stub = azure(() => ({ status, body: "" }));
       expect(JSON.parse(await call("azure_app_service_restart", ARGS))).toEqual({ ok: true });
       expect(armCalls(stub).map((c) => [c.method, c.url, c.body])).toEqual([
-        ["POST", `${SITES}/web/restart?api-version=2026-09-01`, undefined],
+        ["POST", `${SITES}/web/restart?api-version=2025-05-01`, undefined],
       ]);
     });
   }
