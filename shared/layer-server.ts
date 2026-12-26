@@ -4,8 +4,9 @@
  * SDK. One process then answers a client of MCP revision 2026-07-28 and a client that opens with
  * `initialize`.
  *
- * Only `shared/connector-server.ts` builds one, and only in standalone mode. A connector the
- * Nimbus gateway spawned keeps the upstream server.
+ * Only `shared/connector-server.ts` builds one, and only in standalone mode. A connector bundled in
+ * the Nimbus gateway sets gateway mode and keeps the upstream server; the signed Readwise extension
+ * does not set it, so it runs on this one.
  */
 import {
   createMcpServer,
@@ -25,6 +26,7 @@ import { scrubErrorText } from "./error-text.ts";
 import {
   limitFor,
   MAX_RESULT_BYTES_ENV,
+  oversizeErrorMessage,
   oversizeMessage,
   parseMaxResultBytes,
   resultBytes,
@@ -194,7 +196,10 @@ export function createLayerServer(
         if (!(returned instanceof McpInputRequired)) {
           const bytes = resultBytes(returned);
           const limit = limitFor(name, maxResultBytes);
-          if (bytes > limit) throw new McpToolError(oversizeMessage(name, bytes, limit));
+          if (bytes > limit) {
+            const say = returned.isError === true ? oversizeErrorMessage : oversizeMessage;
+            throw new McpToolError(say(name, bytes, limit));
+          }
         }
         return returned;
       },

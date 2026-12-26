@@ -127,7 +127,11 @@ describe("what a result weighs", () => {
   });
 
   test("a block with no text, and a result with no content array, weigh nothing", () => {
-    expect(resultBytes({ content: [{ type: "image", data: "xxxx" }, null, 7] })).toBe(0);
+    expect(
+      resultBytes({
+        content: [{ type: "image", data: "xxxx" }, { type: "x", text: "y" }, null, 7],
+      }),
+    ).toBe(0);
     expect(resultBytes({})).toBe(0);
     expect(resultBytes({ content: "not an array" })).toBe(0);
   });
@@ -182,7 +186,12 @@ describe("a tool result on the standalone server", () => {
     expect(textOf(await call(s, "acme_struct"))).toStartWith("acme_struct ran, but its result is ");
     const failed = await call(s, "acme_failed");
     expect(failed.result?.["isError"]).toBe(true);
-    expect(textOf(failed)).toStartWith("acme_failed ran, but its result is 2,049 bytes");
+    // Not "ran": the consent kit refuses a write before it runs with such a result.
+    expect(textOf(failed)).toBe(
+      "acme_failed answered with an error of 2,049 bytes, over the limit of 2,048 for one result, " +
+        "so its text was not returned. If the tool writes, check whether it did before you try " +
+        "again. NIMBUS_MCP_MAX_RESULT_BYTES changes the limit.",
+    );
   });
 
   test("a request for input is not a result, and is passed on", async () => {

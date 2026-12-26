@@ -98,8 +98,8 @@ export function resultBytes(result: {
   let bytes = 0;
   if (Array.isArray(result.content)) {
     for (const block of result.content as readonly unknown[]) {
-      const text = (block as { readonly text?: unknown } | null)?.text;
-      if (typeof text === "string") bytes += Buffer.byteLength(text, "utf8");
+      const { type, text } = (block ?? {}) as { readonly type?: unknown; readonly text?: unknown };
+      if (type === "text" && typeof text === "string") bytes += Buffer.byteLength(text, "utf8");
     }
   }
   if (result.structuredContent !== undefined) {
@@ -120,5 +120,17 @@ export function oversizeMessage(tool: string, bytes: number, limit: number): str
     `${tool} ran, but its result is ${grouped(bytes)} bytes, over the limit of ${grouped(limit)} ` +
     "for one result, so it was not returned. Ask for less: a smaller limit or page, a filter, " +
     `or a narrower path. ${MAX_RESULT_BYTES_ENV} changes the limit.`
+  );
+}
+
+/**
+ * The same for a result that is itself an error. It does not say the tool ran: the consent kit
+ * refuses a write before it runs with such a result, and a write that failed half way has one too.
+ */
+export function oversizeErrorMessage(tool: string, bytes: number, limit: number): string {
+  return (
+    `${tool} answered with an error of ${grouped(bytes)} bytes, over the limit of ` +
+    `${grouped(limit)} for one result, so its text was not returned. If the tool writes, check ` +
+    `whether it did before you try again. ${MAX_RESULT_BYTES_ENV} changes the limit.`
   );
 }
