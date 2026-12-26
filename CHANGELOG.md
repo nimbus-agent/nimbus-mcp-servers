@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.38.0...connectors-v0.39.0) (2026-12-26)
+
+
+### Features
+
+* **connectors:** add a monday.com connector ([#210](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/210)) ([5813fd2](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/5813fd23248043b9b025e8f732ee048c6630e97e))
+
 ## [0.38.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.37.4...connectors-v0.38.0) (2026-12-26)
 
 
