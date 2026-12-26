@@ -31,7 +31,12 @@ type PendingConsent = {
   readonly expiresAt: number;
   readonly tool: string;
   readonly target: { kind: string; value: string };
+  /** The summary the person was shown, as JSON; undefined when there was none. */
+  readonly shown: string | undefined;
 };
+
+/** An answered prompt: the answer, and what was on it. */
+export type AnsweredPrompt = { readonly answer: unknown; readonly shown: string | undefined };
 
 /** The approval prompts one registrar has open, and the sealed states that answer them. */
 export function createOpenPrompts(record: ConsentContext["record"]) {
@@ -61,9 +66,14 @@ export function createOpenPrompts(record: ConsentContext["record"]) {
     },
 
     /** Takes a slot for one prompt and returns its nonce. Synchronous: see the caller. */
-    hold(now: number, tool: string, target: PendingConsent["target"]): string {
+    hold(
+      now: number,
+      tool: string,
+      target: PendingConsent["target"],
+      shown: string | undefined,
+    ): string {
       const nonce = randomUUID();
-      pending.set(nonce, { expiresAt: now + CONSENT_TTL_MS, tool, target });
+      pending.set(nonce, { expiresAt: now + CONSENT_TTL_MS, tool, target, shown });
       return nonce;
     },
 
@@ -96,7 +106,7 @@ export function createOpenPrompts(record: ConsentContext["record"]) {
      * opened, and a state that does not open is a protocol error that records NOTHING: a request
      * that proved nothing must not be able to write to the audit log.
      */
-    redeem(digest: string, ctx: McpToolContext): unknown {
+    redeem(digest: string, ctx: McpToolContext): AnsweredPrompt {
       if (ctx.requestState === undefined || ctx.inputResponses === undefined) {
         throw new McpStateError("malformed");
       }
@@ -111,10 +121,12 @@ export function createOpenPrompts(record: ConsentContext["record"]) {
       // Taken in the same synchronous step as the open: of two concurrent retries of one state,
       // one finds the nonce and the other does not. A spent or pruned nonce is a state that no
       // longer names an open prompt.
-      if (typeof nonce !== "string" || !pending.delete(nonce)) {
+      const prompt = typeof nonce === "string" ? pending.get(nonce) : undefined;
+      if (typeof nonce !== "string" || prompt === undefined) {
         throw new McpStateError("mismatch");
       }
-      return ctx.inputResponses["confirm"];
+      pending.delete(nonce);
+      return { answer: ctx.inputResponses["confirm"], shown: prompt.shown };
     },
   };
 }

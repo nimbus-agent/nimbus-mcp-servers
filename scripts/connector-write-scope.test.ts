@@ -15,6 +15,7 @@
  *   - IN scope: the exact term clears the scope check — the human is asked, about the tool's own
  *     action type — and a declined prompt still sends nothing. The Terraform applies are the one
  *     exception: they run `terraform show` on the saved plan first, to say in the prompt what it does.
+ *     The monday.com column writes read the item first too, to show what is there now.
  *
  * Together those pin both halves of the target, kind and value, and the action type the human is
  * shown. The variable is derived from the connector id, which is what the docs promise; writing the
@@ -32,12 +33,15 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { beforeReply } from "../connectors/monday/test/fake-monday.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../shared/connector-mode.ts";
 import { registersWriteTool } from "../standalone/src/launcher.ts";
 import { connectorDirs } from "./check-connector-consent.ts";
 import {
   captureStandaloneTools,
+  type RecordedRequest,
   type StandaloneCapture,
+  type StubReply,
   stubFetch,
   stubSpawn,
   withEnv,
@@ -71,6 +75,13 @@ const WRITES: ConnectorWrites = {
   ...WORK_WRITES,
 };
 
+/** Write tools that read their target before they ask, and how that read is answered. */
+const READS_BEFORE_ASKING: Readonly<Record<string, (request: RecordedRequest) => StubReply>> = {
+  monday_item_update: beforeReply,
+  monday_item_status_set: beforeReply,
+  monday_item_assign: beforeReply,
+};
+
 /** The variable docs/configuration.md names for a connector: `NIMBUS_MCP_<SERVICE>_WRITE_SCOPE`. */
 function scopeEnvOf(id: string): string {
   return `NIMBUS_MCP_${id.toUpperCase().replaceAll("-", "_")}_WRITE_SCOPE`;
@@ -97,12 +108,13 @@ const REGISTRATION_ENV = {
  * Read at CALL time by a tool's `refuseBefore`: Firebase refuses an app outside FIREBASE_APP_IDS
  * before scope, so the census configures the app it calls (otherwise every row reads that refusal).
  * Kubecost's create is scoped to the host of KUBECOST_URL, which its `scopeTargetOf` reads,
- * and Flexera's to the organization FLEXERA_ORG_ID names.
+ * and Flexera's to the organization FLEXERA_ORG_ID names. monday.com reads need a token.
  */
 const CALL_ENV = {
   FIREBASE_APP_IDS: "1:123:android:zz",
   KUBECOST_URL: "http://kubecost.test:9090",
   FLEXERA_ORG_ID: "1105",
+  MONDAY_API_TOKEN: "fake-token",
 };
 
 /** Register `id` in standalone mode under `scope`, for a client that does or does not elicit. */
@@ -134,14 +146,15 @@ async function standalone(
 
 /**
  * Call one write tool with every request and subprocess refused, and return its JSON answer
- * alongside how many it attempted.
+ * alongside how many it attempted. `read` answers what a tool may read before it asks.
  */
 async function callUnplugged(
   capture: StandaloneCapture,
   tool: string,
   args: Record<string, unknown>,
-): Promise<{ answer: unknown; requests: number; commands: string[] }> {
-  const http = stubFetch(() => undefined);
+  read: (request: RecordedRequest) => StubReply | undefined = () => undefined,
+): Promise<{ answer: unknown; requests: number; commands: string[]; sent: string[] }> {
+  const http = stubFetch(read);
   const spawn = stubSpawn();
   try {
     let answer: unknown;
@@ -152,6 +165,7 @@ async function callUnplugged(
       answer,
       requests: http.calls.length + spawn.calls.length,
       commands: spawn.calls.map((c) => c.command.filter((a) => /^[a-z]+$/.test(a)).join(" ")),
+      sent: http.calls.map((c) => c.body ?? ""),
     };
   } finally {
     spawn.restore();
@@ -262,10 +276,12 @@ describe("standalone write scope", () => {
           it(`asks a human about ${mutates} inside ${target}, and a refusal sends nothing`, async () => {
             const capture = await standalone(id, target, true);
             await withSavedPlan(given, async (args) => {
-              const { answer, requests, commands } = await callUnplugged(
+              const read = READS_BEFORE_ASKING[tool];
+              const { answer, requests, commands, sent } = await callUnplugged(
                 capture,
                 tool,
                 completeArgs(capture, tool, args),
+                read,
               );
               expect(answer).toEqual({
                 ok: false,
@@ -276,7 +292,8 @@ describe("standalone write scope", () => {
               ]);
               const readsPlan = args["planFile"] !== undefined;
               expect(commands).toEqual(readsPlan ? ["terraform show"] : []);
-              expect(requests).toBe(commands.length);
+              expect(requests).toBe(commands.length + (read === undefined ? 0 : 1));
+              expect(sent.filter((body) => body.includes("mutation"))).toEqual([]);
             });
           });
         });

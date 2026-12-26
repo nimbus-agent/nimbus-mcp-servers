@@ -99,6 +99,7 @@
     "./metabase": "./connectors/metabase/src/server.ts",
     "./miro": "./connectors/miro/src/server.ts",
     "./mlflow": "./connectors/mlflow/src/server.ts",
+    "./monday": "./connectors/monday/src/server.ts",
     "./monte-carlo": "./connectors/monte-carlo/src/server.ts",
     "./netlify": "./connectors/netlify/src/server.ts",
     "./newrelic": "./connectors/newrelic/src/server.ts",
