@@ -1,8 +1,8 @@
 /** Listing a vault's notes and reading one with its frontmatter and title. */
 
-import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
-import { assertRealpathWithinVault, assertWithinVault } from "./vault-paths.ts";
+import { assertRealpathWithinVault, assertWithinVault, realPath } from "./vault-paths.ts";
 import { DEFAULT_IGNORED_DIR_NAMES, VAULT_MARKER } from "./vaults.ts";
 
 export function listNotesInVault(vaultRoot: string): readonly string[] {
@@ -128,12 +128,12 @@ export function readRequestedNote(
   assertRealpathWithinVault(root, abs, requested);
   let real: string;
   try {
-    real = realpathSync.native(abs);
+    real = realPath(abs);
   } catch (err) {
     if (isNotFound(err)) throw new Error(`Note not found: ${requested}`);
     throw err;
   }
-  if (!isServedNotePath(slashed(relative(realpathSync.native(root), real)))) {
+  if (!isServedNotePath(slashed(relative(realPath(root), real)))) {
     throw new Error(`Not a note in this vault: ${requested}`);
   }
   try {

@@ -13,6 +13,7 @@ import {
   resolvePlanFile,
   sha256Of,
 } from "./terraform-plan-files.ts";
+import { sweepOldPlans } from "./terraform-plan-sweep.ts";
 
 /** `terraform show -json` output is returned whole, so it is bounded. */
 export const PLAN_JSON_MAX_BYTES = 4 * 1024 * 1024;
@@ -40,6 +41,7 @@ export async function terraformPlan(
   mode: "apply" | "destroy" | "refresh-only",
 ): Promise<ReturnType<typeof jsonResult>> {
   const base = await planDirBase();
+  await sweepOldPlans();
   const planId = randomBytes(16).toString("hex");
   const planDir = join(base, planId);
   // Non-recursive: an existing directory of that name is an error, never silently reused.

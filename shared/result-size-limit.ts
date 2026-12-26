@@ -28,11 +28,13 @@ const MIB = 1024 * 1024;
 
 /**
  * Tools that enforce a larger bound of their own, and what a result at that bound can weigh once
- * encoded. A tool here is held to the larger of the configured limit and its allowance, so what
- * the tool documents keeps working without a setting.
+ * encoded. A tool here has its allowance in place of the default, so what the tool documents keeps
+ * working without a setting. A limit the user set holds for these tools too, lower or higher.
  *
- * - `gdrive_file_download`: `maxBytes` up to 16 MiB, returned as base64 (4/3 of that), plus the
- *   members around it.
+ * - `gdrive_file_download`: `maxBytes` up to 16 MiB, returned as base64 (4/3 of that) or, for a
+ *   text file, as a JSON string: twice that when every character is escaped, plus the members
+ *   around it. Text that is mostly control characters or not UTF-8 grows more, and near 16 MiB can
+ *   be over the allowance.
  * - `onedrive_item_download`: `maxBytes` up to 8 MiB, base64.
  * - `iac_terraform_show_json`: a plan of up to 4 MiB carried as a JSON string, so up to twice
  *   that when every character is escaped.
@@ -41,7 +43,7 @@ const MIB = 1024 * 1024;
  * the connector's own maximum.
  */
 export const OWN_BOUND_RESULT_BYTES: Readonly<Record<string, number>> = {
-  gdrive_file_download: 24 * MIB,
+  gdrive_file_download: 33 * MIB,
   onedrive_item_download: 12 * MIB,
   iac_terraform_show_json: 9 * MIB,
 };
@@ -58,15 +60,15 @@ function invalidLimit(raw: string): Error {
 }
 
 /**
- * Parse `NIMBUS_MCP_MAX_RESULT_BYTES`. Unset means the default. Otherwise plain decimal digits,
+ * Parse `NIMBUS_MCP_MAX_RESULT_BYTES`; `undefined` when it is unset. Otherwise plain decimal digits,
  * whitespace around them ignored, from {@link MIN_MAX_RESULT_BYTES} to the largest safe integer.
  *
  * Everything else THROWS, an empty value included, as the write budget's parse does: a limit read
  * with `Number()` would take `Infinity` or a typo as no limit at all. There is no value that
  * switches the limit off; it can be raised to any size.
  */
-export function parseMaxResultBytes(raw: string | undefined): number {
-  if (raw === undefined) return DEFAULT_MAX_RESULT_BYTES;
+export function parseMaxResultBytes(raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined;
   const text = raw.trim();
   if (!DIGITS.test(text)) throw invalidLimit(raw);
   const value = Number(text);
@@ -74,13 +76,14 @@ export function parseMaxResultBytes(raw: string | undefined): number {
   return value;
 }
 
-/** The limit for one tool: the configured one, or the tool's own allowance when that is larger. */
-export function limitFor(tool: string, configured: number): number {
+/** The limit for one tool: the one the user set, else the tool's own allowance, else the default. */
+export function limitFor(tool: string, configured: number | undefined): number {
+  if (configured !== undefined) return configured;
   // `Object.hasOwn`, not a plain lookup: a tool named `constructor` must not find a prototype member.
   const own = Object.hasOwn(OWN_BOUND_RESULT_BYTES, tool)
     ? OWN_BOUND_RESULT_BYTES[tool]
     : undefined;
-  return own !== undefined && own > configured ? own : configured;
+  return own ?? DEFAULT_MAX_RESULT_BYTES;
 }
 
 /**

@@ -1,7 +1,15 @@
 // The IaC tools outside the gateway: consent, scope and refusals.
 
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -218,6 +226,81 @@ describe("iac standalone mode", () => {
       planFile: file,
       planSha256: hash,
     });
+  });
+
+  it("shows what the plan would do in the approval prompt", async () => {
+    const cap = standalone(true);
+    const { file, hash } = savedPlan();
+    const change = (address: string, ...actions: string[]) => ({ address, change: { actions } });
+    script((cmd) => ({
+      stdout: cmd.includes("show")
+        ? JSON.stringify({
+            resource_changes: [
+              change("aws_vpc.new", "create"),
+              change("aws_db.main", "delete", "create"),
+              change("aws_s3.logs", "delete"),
+              change("aws_vpc.same", "no-op"),
+            ],
+          })
+        : "",
+    }));
+    const args = { workingDirectory: "infra/prod", planFile: file, planSha256: hash };
+    expect(await cap.tools.callJson("iac_terraform_apply", args)).toEqual({
+      ok: true,
+      status: "applied",
+    });
+    const prompt = cap.prompts[0] ?? "";
+    expect(prompt).toContain('"replace": 1');
+    expect(prompt).toContain("aws_db.main");
+    expect(prompt).toContain("aws_s3.logs");
+    expect(prompt).not.toContain("aws_vpc");
+  });
+
+  it("says when there is no summary, and still asks", async () => {
+    const cap = standalone(true);
+    const { file, hash } = savedPlan();
+    script((cmd) => ({ stdout: "", exitCode: cmd.includes("show") ? 1 : 0 }));
+    const args = { workingDirectory: "infra/prod", planFile: file, planSha256: hash };
+    await cap.tools.callJson("iac_terraform_apply", args);
+    expect(cap.prompts[0]).toContain("summary not available: terraform show exited 1");
+  });
+
+  it("asks nothing about a plan file that is not the one its hash names", async () => {
+    const cap = standalone(true);
+    const { file } = savedPlan();
+    const stub = terraform(0);
+    const args = { workingDirectory: "infra/prod", planFile: file, planSha256: "a".repeat(64) };
+    expect(await cap.tools.callJson("iac_terraform_apply", args)).toEqual({
+      ok: false,
+      error: "plan file does not match the approved hash",
+    });
+    expect(cap.prompts).toEqual([]);
+    expect(stub.calls).toEqual([]);
+  });
+
+  it("removes plans over a day old when a new one is made, and nothing else", async () => {
+    const cap = standalone(true);
+    terraform(2);
+    const old = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    const folder = (name: string, files: string[], when?: Date): string => {
+      const dir = join(planDir, name);
+      mkdirSync(dir);
+      for (const f of files) {
+        writeFileSync(join(dir, f), "x");
+        if (when !== undefined) utimesSync(join(dir, f), when, when);
+      }
+      if (when !== undefined) utimesSync(dir, when, when);
+      return dir;
+    };
+    const gone = folder("a".repeat(32), ["plan.tfplan"], old);
+    const kept = [
+      folder("b".repeat(32), ["plan.tfplan"]),
+      folder("c".repeat(32), ["plan.tfplan", "notes.txt"], old),
+      folder("mine", ["plan.tfplan"], old),
+    ];
+    await cap.tools.callJson("iac_terraform_plan", { workingDirectory: "infra/prod" });
+    expect(existsSync(gone)).toBe(false);
+    expect(kept.map((d) => existsSync(d))).toEqual([true, true, true]);
   });
 
   it("refuses a relative plan file before scope, budget or prompt", async () => {

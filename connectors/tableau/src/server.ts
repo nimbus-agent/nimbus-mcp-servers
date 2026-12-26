@@ -3,6 +3,7 @@ import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/co
 import { cursorListInputSchema } from "../../../shared/cursor-list-tool.ts";
 import { requiredBaseUrl, requiredEnv } from "../../../shared/env-json-api.ts";
 import { guardedFetch } from "../../../shared/guarded-fetch.ts";
+import { parseJsonRead } from "../../../shared/json-read.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import {
@@ -60,7 +61,7 @@ async function tableauSignin(): Promise<SigninResult> {
   if (!res.ok) {
     throw new Error(`Tableau signin ${String(res.status)}: ${text.slice(0, 400)}`);
   }
-  const credsObj = asRecord(asRecord(JSON.parse(text) as unknown)?.["credentials"]);
+  const credsObj = asRecord(asRecord(parseJsonRead("Tableau", text))?.["credentials"]);
   const token = typeof credsObj?.["token"] === "string" ? credsObj["token"] : null;
   const siteObj = asRecord(credsObj?.["site"]);
   const siteId = typeof siteObj?.["id"] === "string" ? siteObj["id"] : null;
@@ -89,7 +90,7 @@ async function listViews(
   if (!res.ok) {
     throw new Error(`Tableau views ${String(res.status)}: ${text.slice(0, 400)}`);
   }
-  const root = asRecord(JSON.parse(text) as unknown);
+  const root = asRecord(parseJsonRead("Tableau", text));
   const viewsObj = asRecord(root?.["views"]);
   const paginationObj = asRecord(root?.["pagination"]);
   return {

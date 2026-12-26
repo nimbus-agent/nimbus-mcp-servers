@@ -7,8 +7,12 @@ import { type AuditOutcome, appendAuditEntry } from "../audit-chain.ts";
 import { parseWriteScope, type ScopeTerm } from "../write-scope.ts";
 import { type ConsentServer, isLayerServer } from "./server.ts";
 
-export function refused(why: string): McpListResult {
-  return { content: [{ type: "text", text: JSON.stringify({ ok: false, error: why }) }] };
+/** `isError` is what a client counts or colours a failure by; the text says why. */
+export function refused(why: string): McpListResult & { isError: true } {
+  return {
+    content: [{ type: "text", text: JSON.stringify({ ok: false, error: why }) }],
+    isError: true,
+  };
 }
 
 /** The message of whatever was thrown, which need not be an `Error`. */

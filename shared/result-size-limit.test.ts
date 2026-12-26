@@ -69,7 +69,8 @@ afterEach(() => {
 
 describe("the variable", () => {
   test("unset is 4 MiB, the gateway's own bound on one tool result", () => {
-    expect(parseMaxResultBytes(undefined)).toBe(4 * 1024 * 1024);
+    expect(parseMaxResultBytes(undefined)).toBeUndefined();
+    expect(limitFor("acme_list", undefined)).toBe(4 * 1024 * 1024);
     expect(DEFAULT_MAX_RESULT_BYTES).toBe(4_194_304);
   });
 
@@ -162,6 +163,12 @@ describe("a tool result on the standalone server", () => {
     );
   });
 
+  test("a hidden character is weighed as it is sent: shown, not as it came", async () => {
+    const s = server();
+    s.tool("acme_list", "List.", {}, () => textResult("\u202E".repeat(600)));
+    expect(textOf(await call(s, "acme_list"))).toStartWith("acme_list ran, but its result is ");
+  });
+
   test("structuredContent counts, and so does a result the tool marked as an error", async () => {
     const s = server();
     s.registerTool("acme_struct", {}, () => ({
@@ -209,19 +216,26 @@ describe("a tool result on the standalone server", () => {
 });
 
 describe("a tool with a larger bound of its own", () => {
-  test("is held to its allowance, or to the configured limit when that is larger", () => {
+  test("has its allowance with no setting, and a limit the user set in either direction", () => {
     expect(limitFor("acme_list", 4096)).toBe(4096);
-    expect(limitFor("gdrive_file_download", 4096)).toBe(24 * 1024 * 1024);
+    expect(limitFor("gdrive_file_download", undefined)).toBe(33 * 1024 * 1024);
+    expect(limitFor("gdrive_file_download", 4096)).toBe(4096);
     expect(limitFor("gdrive_file_download", 64 * 1024 * 1024)).toBe(64 * 1024 * 1024);
     // An own member only: a tool cannot borrow a limit from the table's prototype.
-    expect(limitFor("constructor", 4096)).toBe(4096);
-    expect(limitFor("toString", 4096)).toBe(4096);
+    expect(limitFor("constructor", undefined)).toBe(DEFAULT_MAX_RESULT_BYTES);
+    expect(limitFor("toString", undefined)).toBe(DEFAULT_MAX_RESULT_BYTES);
   });
 
-  test("returns a result between the limit and its allowance", async () => {
-    const s = createLayerServer({ name: "t", version: "0" }, { maxResultBytes: LIMIT });
-    s.tool("onedrive_item_download", "Download.", {}, () => textResult("b".repeat(LIMIT * 4)));
-    expect((await call(s, "onedrive_item_download")).result?.["isError"]).toBeUndefined();
+  test("returns a result between the default and its allowance, unless the user set a limit", async () => {
+    const download = async (set: string | undefined) => {
+      if (set !== undefined) process.env[MAX_RESULT_BYTES_ENV] = set;
+      const s = createLayerServer({ name: "t", version: "0" });
+      const body = "b".repeat(DEFAULT_MAX_RESULT_BYTES + 1);
+      s.tool("onedrive_item_download", "Download.", {}, () => textResult(body));
+      return (await call(s, "onedrive_item_download")).result?.["isError"];
+    };
+    expect(await download(undefined)).toBeUndefined();
+    expect(await download("65536")).toBe(true);
   });
 
   test("every allowance names a tool its connector registers, and covers that tool's own maximum", () => {
@@ -236,10 +250,11 @@ describe("a tool with a larger bound of its own", () => {
       "onedrive_item_download",
     ]);
     const MIB = 1024 * 1024;
-    // Each source still states the maximum the allowance was sized for. base64 is 4/3 of the bytes.
+    // Each source still states the maximum the allowance was sized for. base64 is 4/3 of the bytes,
+    // and a text file is a JSON string: at worst every character is escaped to two.
     expect(drive).toContain('"gdrive_file_download"');
     expect(drive).toContain(".max(16 * 1024 * 1024)");
-    expect(OWN_BOUND_RESULT_BYTES["gdrive_file_download"]).toBeGreaterThan((16 * MIB * 4) / 3);
+    expect(OWN_BOUND_RESULT_BYTES["gdrive_file_download"]).toBeGreaterThan(2 * 16 * MIB);
     expect(onedrive).toContain('"onedrive_item_download"');
     expect(onedrive).toContain(".max(8 * 1024 * 1024)");
     expect(OWN_BOUND_RESULT_BYTES["onedrive_item_download"]).toBeGreaterThan((8 * MIB * 4) / 3);

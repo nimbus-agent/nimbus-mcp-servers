@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createJsonGetter, requiredBaseUrl } from "../../../shared/env-json-api.ts";
 import { guardedFetch } from "../../../shared/guarded-fetch.ts";
+import { parseJsonRead } from "../../../shared/json-read.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
@@ -40,7 +41,7 @@ async function prefectListDeployments(offset: number, limit: number): Promise<un
   if (!res.ok) {
     throw new Error(`Prefect ${String(res.status)}: ${text.slice(0, 400)}`);
   }
-  return JSON.parse(text) as unknown;
+  return parseJsonRead("Prefect", text);
 }
 
 function deploymentsFrom(root: unknown): unknown[] {

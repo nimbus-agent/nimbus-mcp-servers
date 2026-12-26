@@ -30,6 +30,25 @@ export function pathEntryExists(p: string): boolean {
 }
 
 /**
+ * The place `p` really names, symlinks resolved. The operating system's own answer comes first: the
+ * JavaScript `realpathSync` reads every folder from the drive root down, and the gateway's Windows
+ * sandbox may not read `C:\\`, so every append failed with EPERM. Some virtual drives cannot answer
+ * the native call, and only there is the JavaScript one asked. Both resolve links, so containment is
+ * the same either way; when both fail, the native error is the one to report.
+ */
+export function realPath(p: string): string {
+  try {
+    return realpathSync.native(p);
+  } catch (nativeError) {
+    try {
+      return realpathSync(p);
+    } catch {
+      throw nativeError;
+    }
+  }
+}
+
+/**
  * Refuse `abs` (a path `assertWithinVault` already accepted) when the place it really names is
  * outside the vault: a folder or note that is, or passes through, a symlink or junction out of the
  * vault. `assertWithinVault` compares strings, so it cannot see a link.
@@ -41,7 +60,7 @@ export function pathEntryExists(p: string): boolean {
  * which grants only the vaults, is the boundary (stated bound).
  */
 export function assertRealpathWithinVault(vaultRoot: string, abs: string, relPath: string): void {
-  const realRoot = realpathSync(resolve(vaultRoot));
+  const realRoot = realPath(resolve(vaultRoot));
   const prefix = realRoot.endsWith(sep) ? realRoot : realRoot + sep;
   let probe = abs;
   while (!pathEntryExists(probe)) {
@@ -51,7 +70,7 @@ export function assertRealpathWithinVault(vaultRoot: string, abs: string, relPat
   }
   let real: string;
   try {
-    real = realpathSync(probe);
+    real = realPath(probe);
   } catch {
     throw new Error(`Path escapes vault: ${relPath}`);
   }
