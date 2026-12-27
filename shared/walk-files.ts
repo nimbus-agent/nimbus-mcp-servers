@@ -52,7 +52,8 @@ function unreadableRoot(root: string, cause: unknown, setBy: string | undefined)
   const from = setBy === undefined ? "" : ` (set by ${setBy})`;
   if (code === "ENOENT") return new Error(`The folder ${root}${from} does not exist`);
   if (code === "ENOTDIR") return new Error(`${root}${from} is a file, not a folder`);
-  return new Error(`The folder ${root}${from} cannot be read${code === "" ? "" : ` (${code})`}`);
+  const reason = code === "" ? "" : ` (${code})`;
+  return new Error(`The folder ${root}${from} cannot be read${reason}`);
 }
 
 /**

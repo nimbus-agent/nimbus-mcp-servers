@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import {
   billingAccountId,
   bqJobId,
@@ -52,6 +53,16 @@ const HOSTILE = [
 ];
 
 describe("gcp path schemas", () => {
+  test("a project number is 1 to 20 ASCII digits, published as that pattern", () => {
+    for (const ok of ["0", "7".repeat(20)]) expect(refusal(projectNumber, ok)).toBe("");
+    const arabicIndic = String.fromCodePoint(0x0661, 0x0662);
+    const bad = ["", "7".repeat(21), "12a", " 12", "12 ", "12\n", "-1", "1.5", arabicIndic];
+    for (const value of [...bad, "7".repeat(100_000)]) {
+      expect(refusal(projectNumber, value)).toBe("not a project number");
+    }
+    expect(z.toJSONSchema(projectNumber)).toMatchObject({ pattern: "^[0-9]{1,20}$" });
+  });
+
   test("accept their documented forms", () => {
     expect(refusal(billingAccountId, ACCT)).toBe("");
     expect(refusal(billingAccountId, ACCT.toLowerCase())).toBe("");

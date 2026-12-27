@@ -5,6 +5,7 @@ import { guardedFetch } from "../../../shared/guarded-fetch.ts";
 import { fetchWithTimeout, requireProcessEnv } from "../../../shared/mcp-tool-kit.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
 import { jsonOrUndefined } from "../../../shared/send-change.ts";
+import { textOf } from "./shapes.ts";
 
 const LABEL = "monday.com";
 const ENDPOINT = "https://api.monday.com/v2";
@@ -84,7 +85,7 @@ function failureText(res: Response, body: Data, errors: unknown[], text: string)
   const reasons =
     errors.length > 0
       ? errors.map(errorLine).join("; ")
-      : String(body["error_message"] ?? (text.trim() || "no reason given"));
+      : textOf(body["error_message"] ?? (text.trim() || "no reason given"));
   const seconds = retrySeconds(body, errors, res.headers);
   const daily = reasons.includes("DAILY_LIMIT_EXCEEDED")
     ? "; the account's daily call limit resets at midnight UTC"
