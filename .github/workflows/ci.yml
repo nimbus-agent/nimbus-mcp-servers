@@ -19,6 +19,7 @@ jobs:
   check:
     name: check (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -44,6 +45,7 @@ jobs:
     if: always()
     needs: [check]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       # Mirrors the monorepo's aggregator: one required status check that every
       # other job feeds, so adding a gate never needs a ruleset edit.

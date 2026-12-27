@@ -90,6 +90,12 @@ describe("phase 1 file", () => {
       expect(md()).toContain(rule);
     }
   });
+  test("says who gets scopes at spawn, as the gateway half does", () => {
+    for (const file of [md(), readSkill("phase2-gateway.md")]) {
+      expect(file).toContain("Gmail and Google Calendar (from its own key)");
+      expect(file).not.toContain("Today only `gmail` receives");
+    }
+  });
 });
 
 describe("connector-tool skill", () => {
@@ -107,7 +113,7 @@ describe("connector-tool skill", () => {
     expect(md).toContain("](./phase2-gateway.md)");
   });
 
-  test("has the workflow sections the design requires", () => {
+  test("has its workflow sections", () => {
     expect(headings(readSkill("SKILL.md"))).toEqual(
       expect.arrayContaining([
         "Classify the change",

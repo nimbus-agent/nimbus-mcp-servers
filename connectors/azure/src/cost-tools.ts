@@ -2,8 +2,7 @@
  * The azure connector's cost tools: Cost Management spend, budgets and Advisor cost
  * recommendations, in the cost kit's shapes. Registered by `registerAzureTools` with its own two
  * registrars, so every write here goes through the same consent gate as the connector's other
- * writes. Design: docs/superpowers/specs/2026-12-20-cost-connectors-design.md (step 2); plan:
- * docs/superpowers/plans/2026-12-21-cost-step-2-azure.md.
+ * writes. Design: docs/superpowers/specs/2026-12-20-cost-connectors-design.md (step 2).
  *
  * These tools call the ARM REST API over HTTPS (`arm.ts`), not the az CLI, with the client
  * `registerAzureTools` gives them.

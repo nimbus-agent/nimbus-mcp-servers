@@ -160,8 +160,8 @@ This repo was a scaffold from 2026-06-18 until the connectors landed. Its origin
 AGPL implications for downstream clients. All three were answered before the move: the connectors are
 consent-gated standalone, credentials come from the environment, and `NOTICE` states the tiering. It
 also proposed a package per connector; one package was chosen instead, because 107 packages means 107
-releases and forces `shared/` to become a versioned dependency that 265 shipped connector source
-files import by relative path.
+releases and forces `shared/` to become a versioned dependency of every connector source file that
+imports it by relative path.
 
 ## License
 
