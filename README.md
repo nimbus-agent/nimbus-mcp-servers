@@ -111,8 +111,8 @@ Each connector has its own README at `connectors/<id>/README.md`, listing its to
 the package, so they are in `node_modules/@nimbus-dev/connectors/` after an install. Most show the
 gateway's own commands (`nimbus connector auth <id>`); standalone, set the environment variables they
 name instead, in a `Standalone` section where the gateway text does not name them. A tool called without its credential refuses before sending anything,
-with an error naming the variable to set (`GITHUB_PAT is not set`). Those that drive a CLI — `aws`,
-`azure`, `gcp`, `kubernetes`, `iac` — use that tool's own credentials and configuration instead;
+with an error naming the variable to set (`GITHUB_PAT is not set`). Those that drive a CLI (`aws`,
+`gcp`, `athena` and `kubernetes` among them) use that tool's own credentials and configuration instead;
 `azure`'s cost tools also take a service principal from `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and
 `AZURE_CLIENT_SECRET`, and `gcp`'s a service account key file named by `GOOGLE_APPLICATION_CREDENTIALS`.
 

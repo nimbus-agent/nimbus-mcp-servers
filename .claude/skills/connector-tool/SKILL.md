@@ -32,7 +32,7 @@ Rules that always apply:
 | read tool added | `aws_lambda_get` |
 | write tool added | `bitbucket_pr_comment_create` |
 | first write on a read-only connector | the first write on a connector with none (precedent: Google Calendar, 0.20.0); supersedes "write tool added" and includes all of it |
-| prepare tool added | a read the gateway calls before approval (listed in `shared/prepare-tool-ids.ts`; named `*_commit_prepare`, `*_plan`, `*_show_json` or `*_changeset_create`) |
+| prepare tool added | a read the gateway calls before approval (listed in `shared/prepare-tool-ids.ts`; named `*_commit_prepare`, `*_plan`, `*_plan_refresh_only`, `*_show_json` or `*_changeset_create`) |
 | behaviour fix, definition unchanged | Snowflake `TAG_REFERENCES` columns |
 | definition change: description, input schema, or name | any edit to what a tool lists |
 | tool removed | none |
@@ -66,7 +66,7 @@ In outline:
    checkout, a Bun older than `.bun-version`), do not wave it through: run its parts by hand
    (`bun test`, `bunx biome check`, `bun run typecheck`, the `audit:*` scripts) and name in the report
    which gate was replaced and why.
-5. Commit with Conventional Commits subjects (release-please reads those).
+5. Commit with Conventional Commits subjects (release-please reads the PR title, so follow them there too).
 6. Emit the hand-off in the report: the tools, their classes, the "Gateway work predicted" field, and
    the owner questions it will ask. For each write, the gateway work is: walk every item of
    `../Nimbus/.claude/commands/nimbus-connector-writes.md`'s checklist (and its pitfalls) and

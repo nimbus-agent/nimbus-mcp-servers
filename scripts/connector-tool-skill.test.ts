@@ -93,6 +93,7 @@ describe("phase 1 file", () => {
   test("says who gets scopes at spawn, as the gateway half does", () => {
     for (const file of [md(), readSkill("phase2-gateway.md")]) {
       expect(file).toContain("Gmail and Google Calendar (from its own key)");
+      expect(file).toContain("Outlook its Microsoft scopes");
       expect(file).not.toContain("Today only `gmail` receives");
     }
   });

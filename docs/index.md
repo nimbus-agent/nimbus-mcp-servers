@@ -26,6 +26,4 @@ duplicated here:
   out-of-scope half matters most: there is no Vault, sandbox or egress ledger here.
 
 Each connector also carries its own `README.md` at `connectors/<id>/README.md`, beside the code it
-describes. Most document that connector's tools and credentials; some are still only a short
-gateway quickstart, and [Configuration](./configuration.md) says how to find a credential they
-leave out.
+describes. Each documents that connector's tools and credentials.

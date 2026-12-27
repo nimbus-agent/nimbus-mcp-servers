@@ -86,7 +86,7 @@ What the lock does not cover:
 | `NIMBUS_IAC_PLAN_DIR` | Required by every `iac` Terraform tool: `iac_terraform_plan`, `iac_terraform_destroy_plan`, `iac_terraform_plan_refresh_only`, `iac_terraform_show_json`, `iac_terraform_apply`, `iac_terraform_destroy` and `iac_terraform_apply_refresh_only`. An absolute, existing, real directory (not a link). Each plan is written to a fresh `<dir>/<planId>/plan.tfplan`, `destroy.tfplan` for a destroy plan or `refresh.tfplan` for a refresh-only plan (`planId` random), and apply, destroy and show-json accept only a plan file whose real path lies inside it. Every one of them refuses, before running terraform, when it is unset, relative or not a real directory. |
 | `GITHUB_API_BASE_URL` | Optional. Points the `github` and `github-actions` connectors at a GitHub Enterprise Server API, e.g. `https://ghe.example.com/api/v3`. Unset means `https://api.github.com`. Trailing slashes are ignored, and it is read on every call. `GITHUB_PAT` is then sent to that host, so set it only to a server you trust. The job log that `gha_run_log` downloads sits behind a redirect to separate storage; the token is sent to the API host only and never to the redirect target. |
 | `JIRA_CLOUD_ID` | Optional. The Atlassian cloud id of the Jira site, used by the five `jira_ops_alert_*` tools (JSM Operations, `https://api.atlassian.com/jsm/ops/api/{cloudId}/v1`). It must be a UUID; anything else stops the tool before a request is made. Unset means the connector asks `{JIRA_BASE_URL}/_edge/tenant_info` once per process, with the same Basic credential and no redirect followed, and refuses the alert call if that fails. |
-| _connector credentials_ | Per connector, e.g. `GITHUB_PAT`. Most are listed in `connectors/<id>/README.md`; where a README does not list them yet, a tool called without its credential refuses with an error naming the variable. |
+| _connector credentials_ | Per connector, e.g. `GITHUB_PAT`. They are listed in `connectors/<id>/README.md`; a tool called without its credential refuses with an error naming the variable. |
 
 `<SERVICE>` is the connector id you launch, upper-cased, with each `-` written as `_`: `github`
 reads `NIMBUS_MCP_GITHUB_WRITE_SCOPE` and `monte-carlo` reads `NIMBUS_MCP_MONTE_CARLO_WRITE_SCOPE`.
@@ -208,7 +208,7 @@ though, so a temp directory whose path holds one of these characters is refused 
 
 ## Optional dependencies
 
-Four connectors need libraries the other 97 do not: `apple` (`imapflow`, `nodemailer`, `tsdav`),
+Four connectors need libraries the others do not: `apple` (`imapflow`, `nodemailer`, `tsdav`),
 `imap` and `protonmail` (`imapflow`, `nodemailer`), and `dataprofile` (`hyparquet`). They are
 declared as **optional** dependencies, so a normal install fetches them and all 107 connectors work
 out of the box, while a platform that cannot build one does not break the others.

@@ -88,8 +88,8 @@ check never passes.
 ## Commits and releases
 
 Conventional commits. Squash is the only merge method enabled, and release-please reads the squash
-commit that lands on `main`. Its subject defaults to the **PR title** — or, for a single-commit PR,
-to that commit's subject — and its body to the PR's commit messages; whoever merges can edit both.
+commit that lands on `main`. Its subject defaults to the **PR title** and its body to the PR
+description; whoever merges can edit both.
 So give the PR a Conventional Commit title, and keep every commit subject conventional too.
 
 Four checks must pass before a PR can merge: `CI — required gates` (the three-OS matrix),

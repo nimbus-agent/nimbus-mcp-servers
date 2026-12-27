@@ -83,8 +83,8 @@ them, which [`NOTICE`](./NOTICE) states exactly. Nothing below changes that spli
 - [x] **Per-connector READMEs.** *Done in 0.23.2 (#123, #124, #131).* Every one of the 100 READMEs now
   names every tool its connector registers, every environment variable it reads, and, for each
   write, what it changes, whether it is declared recoverable, and its standalone write-scope kinds;
-  each was checked against the source. They live in the repository: the npm package ships only the
-  root README.
+  each was checked against the source. They also ship in the npm
+  package.
 - [ ] **Re-measure the client-support matrix.** It is a dated observation (2026-08-24): one client
   measured, two rows taken from vendor documentation. Measure the two unmeasured clients, and
   measure again when a client adopts the newer protocol revision.
@@ -99,9 +99,9 @@ them, which [`NOTICE`](./NOTICE) states exactly. Nothing below changes that spli
   - [x] **The connector (`monday`).** *Shipped in 0.39.0.* Five reads (boards, one
     board's columns and status labels, items, one item, users) and five writes behind consent:
     create an item, comment, change the name or a text, long text or date column, set a status the
-    board already has, and assign. Nothing is deleted or archived. Not yet run against a real
-    account.
-- [ ] **Connector follow-ups the gateway's write work named.** The gateway's
+    board already has, and assign. Nothing is deleted or archived. Run against a real
+    account (reads 2026-12-26, writes 2026-12-27).
+- [x] **Connector follow-ups the gateway's write work named.** The gateway's
   [Phase 9.7](https://github.com/nimbus-agent/Nimbus/blob/main/docs/roadmap.md#phase-97--connector-write-enablement-the-acting-roster)
   lists tools it needed and did not find here. Each is a small connector change with its own
   release.
