@@ -56,12 +56,10 @@ deferred Phase 8 follow-ups.
 ### Regional endpoints
 
 Wiz hosts regional tenants at `api.<region>.app.wiz.io`
-(e.g. `api.us2.app.wiz.io`). The static sandbox manifest only
-allow-lists the default `api.app.wiz.io` + `auth.app.wiz.io` hosts
-today; regional users supply the explicit URLs via `wiz.api_url` /
-`wiz.auth_url` vault keys. Runtime-merge of arbitrary hostnames into
-the sandbox network allow-list is the same Task 14 follow-up shared
-with Sentry's `sentry.url`.
+(e.g. `api.us2.app.wiz.io`). The default hosts are `api.app.wiz.io` and
+`auth.app.wiz.io`. Regional users supply their URLs via the
+`wiz.api_url` / `wiz.auth_url` vault keys, and the gateway adds those
+hosts to the connector's sandbox when it starts it.
 
 ## See also
 

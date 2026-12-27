@@ -38,11 +38,8 @@ line, tags, effort, debt, message, creation_date, update_date,
 canonical_url }`.
 
 `sonarqube.url` defaults to `https://sonarcloud.io`. Self-hosted
-SonarQube users supply their own URL via that vault key — see
-[`docs/sandbox.md`](https://github.com/nimbus-agent/Nimbus/blob/main/docs/sandbox.md) for the Task 14
-runtime-merge follow-up that will allow the sandbox's network allow-list
-to extend beyond `sonarcloud.io` at runtime; until then, self-hosted
-syncs run with the broader manifest network permission.
+SonarQube users supply their own URL via that vault key. The gateway adds
+that host to the connector's sandbox when it starts it.
 
 Tools exposed:
 
