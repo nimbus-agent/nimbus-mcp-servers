@@ -111,47 +111,70 @@ function sumOf(totals: ReadonlyMap<string, number>, dates: ReadonlySet<string>):
   return [...totals.values()].reduce((sum, amount) => sum + amount, 0);
 }
 
+/** A reply whose report did not run is an error that names the status. */
+function requireReportRan(root: unknown): void {
+  const status = at(root, ["status"]);
+  if (status === "ok") return;
+  throw new Error(
+    `CloudHealth could not run the report (status ${String(textOrNull(status)).slice(0, 80)})`,
+  );
+}
+
+/** What the cells read so far add up to. */
+interface Tally {
+  /** The rows of each group, keyed by its members' indexes. */
+  readonly groups: Map<string, CostRow[]>;
+  /** The report's own total of each date. */
+  readonly totals: Map<string, number>;
+  readonly withData: Set<string>;
+  skipped: number;
+}
+
+/** Counts one cell of a kept date: as a row, as the date's total, or not at all. */
+function addCell(
+  tally: Tally,
+  date: string,
+  index: readonly number[],
+  value: unknown,
+  axes: readonly Axis[],
+  groupBy: readonly string[],
+): void {
+  const members = index.map((m, i) => axes[i]?.[m] ?? null).filter((m) => m !== null);
+  // No member at all is the date's own total; only some is the total of one dimension.
+  const isTotal = members.length === 0;
+  const isRow = members.length === axes.length;
+  if (!isTotal && !isRow) return;
+  tally.withData.add(date);
+  const amount = finiteNumber(value);
+  if (amount === null) {
+    if (isRow) tally.skipped++;
+    return;
+  }
+  if (isTotal) tally.totals.set(date, amount);
+  if (isRow) {
+    const key = index.join(",");
+    const row = { date, amount, currency: null, ...grouping(members, groupBy) };
+    tally.groups.set(key, [...(tally.groups.get(key) ?? []), row]);
+  }
+}
+
 /** A cost history reply as cost rows. A shape the documentation does not show is an error. */
 export function costReport(root: unknown, options: CostReportOptions): CostReport {
-  const status = at(root, ["status"]);
-  if (status !== "ok") {
-    throw new Error(
-      `CloudHealth could not run the report (status ${String(textOrNull(status)).slice(0, 80)})`,
-    );
-  }
+  requireReportRan(root);
   const [time = [], ...axes] = axesOf(root, options.groupBy);
   const times = time.map((t) => (t === null ? null : dateOf(t.label, options.granularity)));
 
-  const groups = new Map<string, CostRow[]>();
-  const totals = new Map<string, number>();
-  const withData = new Set<string>();
-  let skipped = 0;
+  const tally: Tally = { groups: new Map(), totals: new Map(), withData: new Set(), skipped: 0 };
   for (const cell of cells(at(root, ["data"]), [time, ...axes], [])) {
     const [t = 0, ...index] = cell.at;
     const date = times[t] ?? null;
     if (date === null || !options.keep(date)) continue;
-    const members = index.map((m, i) => axes[i]?.[m] ?? null).filter((m) => m !== null);
-    // No member at all is the date's own total; only some is the total of one dimension.
-    const isTotal = members.length === 0;
-    const isRow = members.length === axes.length;
-    if (!isTotal && !isRow) continue;
-    withData.add(date);
-    const amount = finiteNumber(cell.value);
-    if (amount === null) {
-      if (isRow) skipped++;
-      continue;
-    }
-    if (isTotal) totals.set(date, amount);
-    if (isRow) {
-      const key = index.join(",");
-      const row = { date, amount, currency: null, ...grouping(members, options.groupBy) };
-      groups.set(key, [...(groups.get(key) ?? []), row]);
-    }
+    addCell(tally, date, index, cell.value, axes, options.groupBy);
   }
   return {
     dates: times.filter((date) => date !== null),
-    groups: [...groups.values()],
-    reportTotal: sumOf(totals, withData),
-    skipped,
+    groups: [...tally.groups.values()],
+    reportTotal: sumOf(tally.totals, tally.withData),
+    skipped: tally.skipped,
   };
 }

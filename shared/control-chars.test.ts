@@ -27,6 +27,15 @@ describe("showHiddenChars", () => {
     expect(showHiddenChars(plain)).toBe(plain);
   });
 
+  test("leaves surrogate pairs and lone surrogates beside a hidden character whole", () => {
+    const override = String.fromCodePoint(0x202e);
+    for (const c of ["\u{1f642}", "\u{10ffff}", "\ud83d", "\udc00"]) {
+      expect(showHiddenChars(`${c}${override}${c}`)).toBe(`${c}\\u202e${c}`);
+    }
+    expect(showHiddenChars("")).toBe("");
+    expect(showHiddenChars(override.repeat(3))).toBe("\\u202e".repeat(3));
+  });
+
   test("JSON text still parses to the same value", () => {
     const value = { t: `x\\${String.fromCodePoint(0x202e, 0x7f)}y` };
     const shown = showHiddenChars(JSON.stringify(value));

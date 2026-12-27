@@ -5,6 +5,8 @@ function isHidden(c: number): boolean {
   return (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069);
 }
 
+const UNICODE_ESCAPE = String.raw`\u`;
+
 /**
  * `s` with every hidden character written as `\uXXXX`. In JSON text that is the same value to a
  * parser, so only a reader of the raw text sees a difference.
@@ -13,9 +15,9 @@ export function showHiddenChars(s: string): string {
   let out = "";
   let from = 0;
   for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
+    const c = s.codePointAt(i) ?? 0;
     if (!isHidden(c)) continue;
-    out += `${s.slice(from, i)}\\u${c.toString(16).padStart(4, "0")}`;
+    out += `${s.slice(from, i)}${UNICODE_ESCAPE}${c.toString(16).padStart(4, "0")}`;
     from = i + 1;
   }
   return from === 0 ? s : out + s.slice(from);

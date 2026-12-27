@@ -133,6 +133,20 @@ describe("boards", () => {
     });
   });
 
+  it("shows a label that is not text as its JSON", async () => {
+    const labels = [
+      { id: 1, label: { text: "Done" } },
+      { id: 2, label: null },
+      { id: 3, label: 4 },
+    ];
+    const column = { id: "s", title: "S", type: "status", settings: { labels } };
+    http = serve(data({ boards: [{ ...BOARD, columns: [column], groups: [] }] }));
+    const got = await call("monday_board_get", { boardId: "42" });
+    expect(got).toMatchObject({
+      columns: [{ labels: [{ label: '{"text":"Done"}' }, { label: "" }, { label: "4" }] }],
+    });
+  });
+
   it("says so when there is no such board", async () => {
     http = serve(data({ boards: [] }));
     await expect(call("monday_board_get", { boardId: "9" })).rejects.toThrow("no board 9");

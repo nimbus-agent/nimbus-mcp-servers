@@ -19,6 +19,45 @@ import {
   type VaultEntry,
 } from "./vaults.ts";
 
+interface ListedNote {
+  id: string;
+  vault_id: string;
+  vault_name: string;
+  path: string;
+  title: string;
+}
+
+/** The tag to look for. Frontmatter lists a tag without the `#` a person types in a note body. */
+function wantedTag(asked: string | undefined): string | undefined {
+  const tag = asked?.replace(/^#+/, "");
+  if (tag === "") {
+    throw new Error("tag names no tag: give the tag's name after the #");
+  }
+  return tag;
+}
+
+function frontmatterHas(raw: string, tag: string): boolean {
+  return FRONTMATTER_RE.exec(raw)?.[1]?.includes(tag) === true;
+}
+
+/** Up to `limit` notes of `vaults`, in order, keeping those whose frontmatter has `tag`. */
+function listedNotes(
+  vaults: readonly VaultEntry[],
+  tag: string | undefined,
+  limit: number,
+): ListedNote[] {
+  const out: ListedNote[] = [];
+  for (const v of vaults) {
+    for (const rel of listNotesInVault(v.root)) {
+      if (out.length >= limit) return out;
+      const { title, raw } = readNote(v.root, rel);
+      if (tag !== undefined && !frontmatterHas(raw, tag)) continue;
+      out.push({ id: noteIdFor(v.id, rel), vault_id: v.id, vault_name: v.name, path: rel, title });
+    }
+  }
+  return out;
+}
+
 export function registerNoteTools(kit: ObsidianRegistrars): void {
   const { VAULTS, DISCOVERY, reg } = kit;
 
@@ -42,36 +81,7 @@ export function registerNoteTools(kit: ObsidianRegistrars): void {
           ? undefined
           : requireVault(VAULTS, parsed.vault, "Unknown vault");
       const targetVaults = filterVault === undefined ? VAULTS : [filterVault];
-      // Frontmatter lists a tag without the `#` a person types in a note body.
-      const tag = parsed.tag?.replace(/^#+/, "");
-      if (tag === "") {
-        throw new Error("tag names no tag: give the tag's name after the #");
-      }
-      const out: Array<{
-        id: string;
-        vault_id: string;
-        vault_name: string;
-        path: string;
-        title: string;
-      }> = [];
-      for (const v of targetVaults) {
-        for (const rel of listNotesInVault(v.root)) {
-          if (out.length >= limit) break;
-          const { title, raw } = readNote(v.root, rel);
-          if (tag !== undefined) {
-            const fm = FRONTMATTER_RE.exec(raw);
-            if (!fm?.[1]?.includes(tag)) continue;
-          }
-          out.push({
-            id: noteIdFor(v.id, rel),
-            vault_id: v.id,
-            vault_name: v.name,
-            path: rel,
-            title,
-          });
-        }
-      }
-      return jsonResult(out);
+      return jsonResult(listedNotes(targetVaults, wantedTag(parsed.tag), limit));
     }),
   );
 
