@@ -122,7 +122,7 @@ export function requiredList(
 ): readonly unknown[] {
   const value = at(root, path);
   if (!Array.isArray(value)) {
-    throw new Error(`Datadog's reply to ${endpoint} has no ${path.join(".")} list`);
+    throw new TypeError(`Datadog's reply to ${endpoint} has no ${path.join(".")} list`);
   }
   return value;
 }

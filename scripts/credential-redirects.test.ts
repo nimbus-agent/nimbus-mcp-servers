@@ -197,7 +197,7 @@ const DIRECT_CALL_ALLOWED: Readonly<Record<string, { reason: string; evidence: s
     reason: "the transport handed to the guarded sender, which marks a request with no reply",
     evidence: "{ fetch: transport, read }",
   },
-  "connectors/vantage/src/tools.ts": {
+  "connectors/vantage/src/tools/rest.ts": {
     reason: "the transport handed to the guarded JSON client",
     evidence: "fetch: vantageFetch(deps)",
   },
