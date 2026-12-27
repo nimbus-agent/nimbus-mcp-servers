@@ -92,6 +92,9 @@ describe("a reply that is a failure", () => {
       http = serve({ status: 401, body: JSON.stringify({ error_message: sentAs }) });
       expect(await read()).toBe(`monday.com 401: ${shown}`);
     }
+    http.restore();
+    http = serve({ status: 401, body: '{"error_message":1e400}' });
+    expect(await read()).toBe("monday.com 401: Infinity");
   });
 
   it("fails a reply with no data", async () => {

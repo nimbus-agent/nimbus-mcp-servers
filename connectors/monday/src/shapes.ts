@@ -23,7 +23,9 @@ export function parsed(value: unknown): unknown {
 
 /** A member monday documents as text. Anything else is shown as its JSON, never [object Object]. */
 export function textOf(value: unknown): string {
-  return typeof value === "string" ? value : JSON.stringify(value);
+  if (typeof value === "string") return value;
+  // JSON has no way to write Infinity, which is what a number as large as 1e400 is read as.
+  return typeof value === "number" ? String(value) : JSON.stringify(value);
 }
 
 /** The labels of a status column. `label_id` is what a write takes, not the display position. */
