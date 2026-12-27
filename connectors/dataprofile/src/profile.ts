@@ -296,7 +296,7 @@ export async function getDataModel(
     return await profileFileOrWhyNot(candidate, root, format, readParquet);
   } catch (err) {
     if (err instanceof NotProfilable) {
-      throw new Error(`${relative(root, candidate)} could not be profiled: ${err.message}`);
+      throw new TypeError(`${relative(root, candidate)} could not be profiled: ${err.message}`);
     }
     throw err;
   }

@@ -77,6 +77,26 @@ describe("a reply that is a failure", () => {
     expect(await read()).toContain("resets at midnight UTC");
   });
 
+  it("shows an error_message that is not text as its JSON", async () => {
+    const message = { code: "DAILY_LIMIT_EXCEEDED", detail: TOKEN };
+    http = serve({ status: 429, body: JSON.stringify({ error_message: message }) });
+    expect(await read()).toBe(
+      'monday.com 429: {"code":"DAILY_LIMIT_EXCEEDED","detail":"[redacted]"}; the account\'s daily call limit resets at midnight UTC',
+    );
+    for (const [sentAs, shown] of [
+      ["Not Authenticated", "Not Authenticated"],
+      [["a", "b"], '["a","b"]'],
+      [404, "404"],
+    ] as const) {
+      http.restore();
+      http = serve({ status: 401, body: JSON.stringify({ error_message: sentAs }) });
+      expect(await read()).toBe(`monday.com 401: ${shown}`);
+    }
+    http.restore();
+    http = serve({ status: 401, body: '{"error_message":1e400}' });
+    expect(await read()).toBe("monday.com 401: Infinity");
+  });
+
   it("fails a reply with no data", async () => {
     http = serve("<html>sign in</html>");
     expect(await read()).toBe("monday.com: malformed response");

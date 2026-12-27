@@ -47,6 +47,14 @@ describe("walkFiles", () => {
     ).rejects.toThrow(`${file} (set by SOME_DIR) is a file, not a folder`);
   });
 
+  it("names the system's code for a root it cannot read for another reason", async () => {
+    // A NUL in a path is refused by the runtime on every platform.
+    const bad = join(tmpdir(), "walk-\0-bad");
+    await expect(walkFiles(bad, { ...all, select: byExtension(".json") })).rejects.toThrow(
+      /^The folder .* cannot be read \(ERR_[A-Z_]+\)$/s,
+    );
+  });
+
   it("an existing, empty root is still an empty list", async () => {
     const root = tree({ "sub/x.txt": "x" });
     expect(await walkFiles(join(root, "sub"), { ...all, select: byExtension(".json") })).toEqual(

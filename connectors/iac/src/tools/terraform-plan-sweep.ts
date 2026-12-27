@@ -11,7 +11,7 @@ import {
 } from "./terraform-plan-files.ts";
 
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
-const PLAN_NAMES: readonly string[] = [PLAN_NAME, DESTROY_PLAN_NAME, REFRESH_PLAN_NAME];
+const PLAN_NAMES: ReadonlySet<string> = new Set([PLAN_NAME, DESTROY_PLAN_NAME, REFRESH_PLAN_NAME]);
 
 /**
  * The files of one folder this connector made (a plan id, holding nothing but plan files), when all
@@ -23,7 +23,7 @@ async function oldPlanFiles(dir: string, now: number): Promise<string[] | undefi
   const names = await readdir(dir);
   for (const name of names) {
     const file = await lstat(join(dir, name));
-    if (!PLAN_NAMES.includes(name) || !file.isFile() || now - file.mtimeMs < MAX_AGE_MS) {
+    if (!PLAN_NAMES.has(name) || !file.isFile() || now - file.mtimeMs < MAX_AGE_MS) {
       return undefined;
     }
   }

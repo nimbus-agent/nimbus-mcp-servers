@@ -21,6 +21,13 @@ export function parsed(value: unknown): unknown {
   return typeof value === "string" ? jsonOrUndefined(value) : value;
 }
 
+/** A member monday documents as text. Anything else is shown as its JSON, never [object Object]. */
+export function textOf(value: unknown): string {
+  if (typeof value === "string") return value;
+  // JSON has no way to write Infinity, which is what a number as large as 1e400 is read as.
+  return typeof value === "number" ? String(value) : JSON.stringify(value);
+}
+
 /** The labels of a status column. `label_id` is what a write takes, not the display position. */
 export function statusLabels(settings: unknown): StatusLabel[] {
   return arrayOf(asRecord(parsed(settings))?.["labels"]).flatMap((raw) => {
@@ -30,7 +37,7 @@ export function statusLabels(settings: unknown): StatusLabel[] {
     return [
       {
         label_id: id,
-        label: String(label?.["label"] ?? ""),
+        label: textOf(label?.["label"] ?? ""),
         is_done: label?.["is_done"] === true,
         deactivated: label?.["is_deactivated"] === true,
       },
