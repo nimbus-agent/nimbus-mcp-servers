@@ -25,6 +25,16 @@ nimbus connector auth gcp
 nimbus ask "Which Cloud Logging sinks route to BigQuery?"
 ```
 
+## Standalone
+
+Outside the gateway there is no Vault: set this in the environment your MCP client starts the connector with.
+
+| Variable | Required | What it holds |
+| --- | --- | --- |
+| `GOOGLE_CLOUD_PROJECT` | no | Passed to `gcloud` as `--project` when set; otherwise the project `gcloud` is configured with. |
+
+The connector runs the `gcloud` CLI, which must be installed, and uses that tool's own credentials: a sign-in made with `gcloud auth login` (or `gcloud auth activate-service-account` for a service account key), or a credential file named by `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE`. `GOOGLE_APPLICATION_CREDENTIALS` does not sign `gcloud` in.
+
 ## Tools
 
 - `cloud_logging_list` — list log routing sinks (metadata only).

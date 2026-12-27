@@ -26,6 +26,19 @@ nimbus connector auth aws
 nimbus ask "Which CloudWatch log groups have the most stored bytes?"
 ```
 
+## Standalone
+
+Outside the gateway there is no Vault: the connector runs the `aws` CLI, which must be installed, and
+the CLI finds its sign-in the way it always does. These work when they are set in the environment your
+MCP client starts the connector with; so does a profile made with `aws configure`.
+
+| Variable | Required | What it holds |
+| --- | --- | --- |
+| `AWS_ACCESS_KEY_ID` | no | The access key id. |
+| `AWS_SECRET_ACCESS_KEY` | no | The secret that belongs to it. |
+| `AWS_DEFAULT_REGION` | unless the profile names one | The region whose log groups are read. |
+| `AWS_PROFILE` | no | A named profile, instead of a key pair. |
+
 ## Tools
 
 - `cloudwatch_list` — list log groups (metadata only; optional name prefix).
