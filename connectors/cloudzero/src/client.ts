@@ -6,6 +6,7 @@ import {
   envAuthHeaders,
   type JsonApiConfig,
   type JsonFetch,
+  jsonApiStatus,
 } from "../../../shared/env-json-api.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
 
@@ -163,14 +164,9 @@ export const filtersArg = z
 export const limitArg = z.number().int().min(1).max(500).optional();
 export const DEFAULT_LIMIT = 100;
 
-/**
- * The HTTP status of an error the shared getter or sender threw (`CloudZero <status>: …` or
- * `CloudZero <METHOD> <path> <status>: …`), read from the anchored prefix only.
- */
+/** The HTTP status of a CloudZero request's error, as {@link jsonApiStatus} reads it. */
 export function cloudzeroStatus(err: unknown): number | undefined {
-  if (!(err instanceof Error)) return undefined;
-  const m = /^CloudZero (?:[A-Z]+ \S+ )?(\d{3}):/.exec(err.message);
-  return m?.[1] === undefined ? undefined : Number(m[1]);
+  return jsonApiStatus(LABEL, err);
 }
 
 /** `fn`'s result, with a status in `statuses` (404 by default) rethrown as `missing`. */

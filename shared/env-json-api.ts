@@ -262,6 +262,18 @@ function sendFor(
 }
 
 /**
+ * The HTTP status of an error the getter or sender of the API labelled `label` threw
+ * (`<label> <status>: …` or `<label> <METHOD> <path> <status>: …`), read from the anchored prefix
+ * only, so a body that merely quotes a status is never mistaken for one. Undefined for any other
+ * error.
+ */
+export function jsonApiStatus(label: string, err: unknown): number | undefined {
+  if (!(err instanceof Error) || !err.message.startsWith(`${label} `)) return undefined;
+  const m = /^(?:[A-Z]+ \S+ )?(\d{3}):/.exec(err.message.slice(label.length + 1));
+  return m === null ? undefined : Number(m[1]);
+}
+
+/**
  * A `(path) => Promise<unknown>` GET client for `config`. Resolves to the parsed
  * JSON body, and throws `"<label> <status>: <body snippet>"` on any non-2xx. A 2xx
  * body that is not JSON (a sign-in page, say) throws too, naming the service.
