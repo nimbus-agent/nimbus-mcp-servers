@@ -40,9 +40,8 @@ const COST_SET: ReadonlySet<string> = new Set(COST_RECOMMENDERS);
 
 /** The whole value, alternation included: `^a|b$` would anchor only one end of each branch. */
 const anchored = (body: string): RegExp => new RegExp(`^(?:${body})$`);
-const NUMBER = "[0-9]{1,20}";
 /** Recommender names a project by its NUMBER in the names it returns; a caller may use the id. */
-const PROJECT_OR_NUMBER = `${PROJECT}|${NUMBER}`;
+const PROJECT_OR_NUMBER = `${PROJECT}|[0-9]{1,20}`;
 
 export const billingAccountId = z
   .string()
@@ -50,8 +49,7 @@ export const billingAccountId = z
 
 export const projectId = z.string().regex(anchored(PROJECT), "not a project id");
 
-// Spelled `[0-9]`: a tool's input schema publishes this pattern's source.
-export const projectNumber = z.string().regex(new RegExp(`^${NUMBER}$`), "not a project number");
+export const projectNumber = z.string().regex(/^[0-9]{1,20}$/, "not a project number");
 
 /** A Recommender location: `global`, a region or a zone. */
 export const location = z
