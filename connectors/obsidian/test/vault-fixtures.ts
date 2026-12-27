@@ -1,6 +1,6 @@
 // Temporary vaults shared by the Obsidian tool tests.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CapturedTools, captureTools } from "../../../scripts/connector-tool-harness.ts";
@@ -79,4 +79,13 @@ export function outsideDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "obsidian-outside-"));
   tempDirs.push(dir);
   return dir;
+}
+
+/**
+ * A directory link at `link` to `target`. A junction, so making one needs no privilege on
+ * Windows; on macOS and Linux the type is ignored and it is an ordinary directory symlink. So
+ * every directory-link test runs on all three systems.
+ */
+export function dirLink(target: string, link: string): void {
+  symlinkSync(target, link, "junction");
 }

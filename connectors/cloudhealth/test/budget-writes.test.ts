@@ -1,17 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import {
-  approvedStandaloneWrite,
-  captureStandaloneTools,
-  type FetchStub,
-  stubFetch,
-} from "../../../scripts/connector-tool-harness.ts";
+import { stubFetch } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
-import { registerCloudhealthTools } from "../src/tools.ts";
+import {
+  CREATE,
+  inputOf,
+  lastDocument,
+  OTHER_ID,
+  restoreFetch,
+  serve,
+  standalone,
+  trace,
+  use,
+  year,
+} from "./budget-fixtures.ts";
 import {
   BUDGET_ID,
   calls,
   configured,
-  type GraphqlRequest,
   graphqlOf,
   isLogin,
   LOGIN,
@@ -21,91 +26,13 @@ import {
   toolsAt,
 } from "./fixtures.ts";
 
-const WRITES = [
-  "cloudhealth_budget_create",
-  "cloudhealth_budget_update",
-  "cloudhealth_budget_delete",
-  "cloudhealth_cost_anomaly_feedback_update",
-];
-const SCOPE_ENV = "NIMBUS_MCP_CLOUDHEALTH_WRITE_SCOPE";
-const OTHER_ID = BUDGET_ID.replace("5b3f", "5b3e");
-
 const TOTAL = {
   ...RAW_BUDGET,
   type: "TOTAL",
   data: MONTHS_2026.map((period) => ({ period, amount: 10.25 })),
 };
-const year = (amount: number, extra: Record<string, string> = {}) =>
-  MONTHS_2026.map((month) => ({ month, amount, ...extra }));
-const CREATE = { name: "Platform", cloud: "AWS", fiscalStart: "2026-01", entries: year(100) };
-
-let http: FetchStub | undefined;
-
-interface Replies {
-  readonly read?: unknown;
-  readonly created?: unknown;
-  readonly updated?: unknown;
-  readonly deleted?: unknown;
-}
-
-function serve({
-  read = RAW_BUDGET,
-  created = RAW_BUDGET,
-  updated,
-  deleted = true,
-}: Replies = {}): FetchStub {
-  http?.restore();
-  const stub = stubGraphql(({ query }: GraphqlRequest) => {
-    if (query.includes("createBudget")) return { createBudget: created };
-    if (query.includes("updateBudget")) {
-      // By default CloudHealth answers with the budget as the update leaves it.
-      const after = { ...(read as Record<string, unknown>), ...inputOf(stub) };
-      return { updateBudget: updated ?? after };
-    }
-    if (query.includes("delete(")) return { delete: deleted };
-    return { node: read };
-  });
-  http = stub;
-  return stub;
-}
-
-/** The kind of each request but the logins. */
-const trace = (stub: FetchStub) =>
-  calls(stub).map((c) => /createBudget|updateBudget|delete\(|node\(/.exec(graphqlOf(c).query)?.[0]);
-
-/** The document of the last request. */
-const lastDocument = (stub: FetchStub) => graphqlOf(calls(stub).at(-1)).query;
-
-/** The `input` literal of the last request, read back as GraphQL reads it. */
-function inputOf(stub: FetchStub): Record<string, unknown> {
-  const text = /input: (\{.*\})\) \{ id/s.exec(lastDocument(stub))?.[1] ?? "null";
-  const tokens = text.match(/"(?:[^"\\]|\\.)*"|[^"]+/g) ?? [];
-  const json = tokens
-    .map((t) =>
-      t.startsWith('"')
-        ? t
-        : t.replace(/([A-Za-z_]\w*)(\s*:)?/g, (word: string, name: string, colon?: string) =>
-            colon !== undefined || !/^(true|false|null)$/.test(name)
-              ? `"${name}"${colon ?? ""}`
-              : word,
-          ),
-    )
-    .join("");
-  return JSON.parse(json) as Record<string, unknown>;
-}
-
 const call = (tool: string, args: Record<string, unknown>) =>
   configured(() => toolsAt().callJson(tool, args));
-
-const standalone = (scope: string, tool: string, args: Record<string, unknown>) =>
-  configured(() =>
-    approvedStandaloneWrite(
-      (server: never) => registerCloudhealthTools(server),
-      { [SCOPE_ENV]: scope },
-      tool,
-      args,
-    ),
-  );
 
 beforeEach(() => {
   resetConnectorModeForTests();
@@ -114,8 +41,7 @@ beforeEach(() => {
 
 afterEach(() => {
   resetConnectorModeForTests();
-  http?.restore();
-  http = undefined;
+  restoreFetch();
 });
 
 describe("cloudhealth_budget_create", () => {
@@ -180,10 +106,12 @@ describe("cloudhealth_budget_create", () => {
   });
 
   it("does not take a reply with errors for a success", async () => {
-    http = stubFetch((req) =>
-      isLogin(req)
-        ? LOGIN
-        : JSON.stringify({ data: { createBudget: RAW_BUDGET }, errors: [{ message: "taken" }] }),
+    use(
+      stubFetch((req) =>
+        isLogin(req)
+          ? LOGIN
+          : JSON.stringify({ data: { createBudget: RAW_BUDGET }, errors: [{ message: "taken" }] }),
+      ),
     );
     await expect(call("cloudhealth_budget_create", CREATE)).rejects.toThrow("CloudHealth: taken");
   });
@@ -300,7 +228,7 @@ describe("cloudhealth_budget_update", () => {
       stored = { ...stored, data: inputOf(stub)["data"] };
       return { updateBudget: stored };
     });
-    http = stub;
+    use(stub);
     await configured(async () => {
       const tools = toolsAt();
       const set = (month: string, amount: number) =>
@@ -452,63 +380,5 @@ describe("cloudhealth_budget_delete", () => {
   it.each([false, null, "true"])("does not report %p as deleted", async (deleted) => {
     serve({ deleted });
     await expect(remove()).rejects.toThrow("did not confirm the delete");
-  });
-});
-
-describe("standalone", () => {
-  beforeEach(() => {
-    resetConnectorModeForTests();
-    setConnectorMode("standalone");
-  });
-
-  it("lists the writes only to a client that can be asked", () => {
-    const names = (elicitation: boolean) =>
-      captureStandaloneTools((server: never) => registerCloudhealthTools(server), {
-        elicitation,
-      }).tools.names();
-    expect(names(false).some((n) => WRITES.includes(n))).toBe(false);
-    expect(WRITES.every((n) => names(true).includes(n))).toBe(true);
-  });
-
-  it.each<[string, Record<string, unknown>, string, string]>([
-    ["cloudhealth_budget_create", CREATE, "cloud:AZURE", "cloud:AWS"],
-    [
-      "cloudhealth_budget_update",
-      { budgetId: BUDGET_ID, name: "New" },
-      `budget:${OTHER_ID}`,
-      `budget:${BUDGET_ID}`,
-    ],
-    [
-      "cloudhealth_budget_delete",
-      { budgetId: BUDGET_ID },
-      `budget:${OTHER_ID}`,
-      `budget:${BUDGET_ID}`,
-    ],
-  ])("keeps %s to its scope", async (tool, args, outside, inside) => {
-    const stub = serve();
-    expect((await standalone(outside, tool, args)).answer).toEqual({
-      ok: false,
-      error: `out of scope: ${inside} is not in ${SCOPE_ENV}`,
-    });
-    expect(stub.calls).toHaveLength(0);
-    expect((await standalone(inside, tool, args)).answer).toMatchObject({ ok: true });
-  });
-
-  it("refuses an empty update before asking anyone", async () => {
-    const run = await standalone(`budget:${BUDGET_ID}`, "cloudhealth_budget_update", {
-      budgetId: BUDGET_ID,
-    });
-    expect(run.answer).toMatchObject({ ok: false });
-    expect(run.audit.some((e) => e.outcome === "executed")).toBe(false);
-  });
-
-  it("records the budget before a delete, and not who made it", async () => {
-    serve();
-    const run = await standalone(`budget:${BUDGET_ID}`, "cloudhealth_budget_delete", {
-      budgetId: BUDGET_ID,
-    });
-    const recorded = JSON.stringify(run);
-    expect(recorded).toContain("1000.5");
-    expect(recorded).not.toContain("jane.doe");
   });
 });
