@@ -12,6 +12,7 @@ import { z } from "zod";
 
 const ACCOUNT = "[0-9A-Fa-f]{6}-[0-9A-Fa-f]{6}-[0-9A-Fa-f]{6}";
 const PROJECT = "[a-z][a-z0-9-]{4,28}[a-z0-9]";
+const PROJECT_NUMBER = "[0-9]{1,20}";
 const LOCATION = "[a-z0-9][a-z0-9-]{0,62}";
 
 /** Recommender's cost recommenders (docs check, 2026-12-21). MachineTypeRecommender is Performance. */
@@ -41,7 +42,7 @@ const COST_SET: ReadonlySet<string> = new Set(COST_RECOMMENDERS);
 /** The whole value, alternation included: `^a|b$` would anchor only one end of each branch. */
 const anchored = (body: string): RegExp => new RegExp(`^(?:${body})$`);
 /** Recommender names a project by its NUMBER in the names it returns; a caller may use the id. */
-const PROJECT_OR_NUMBER = `${PROJECT}|[0-9]{1,20}`;
+const PROJECT_OR_NUMBER = `${PROJECT}|${PROJECT_NUMBER}`;
 
 export const billingAccountId = z
   .string()
@@ -49,7 +50,9 @@ export const billingAccountId = z
 
 export const projectId = z.string().regex(anchored(PROJECT), "not a project id");
 
-export const projectNumber = z.string().regex(/^[0-9]{1,20}$/, "not a project number");
+export const projectNumber = z
+  .string()
+  .regex(new RegExp(`^${PROJECT_NUMBER}$`), "not a project number");
 
 /** A Recommender location: `global`, a region or a zone. */
 export const location = z
