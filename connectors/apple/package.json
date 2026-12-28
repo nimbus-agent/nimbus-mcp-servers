@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@nimbus-dev/sdk": "^2.3.0",
+    "@nimbus-dev/sdk": "^4.2.0",
     "imapflow": "^2.12.2",
     "nodemailer": "^10.6.1",
     "tsdav": "^2.5.1",
