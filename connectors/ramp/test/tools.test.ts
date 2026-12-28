@@ -9,6 +9,7 @@ import {
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { __resetRampTokenForTests, RAMP_TOOL_NAMES, registerRampTools } from "../src/tools.ts";
+import { configured } from "./fixtures.ts";
 
 const API = "https://api.ramp.com";
 const TOKEN_URL = `${API}/developer/v1/token`;
@@ -45,10 +46,6 @@ function serve(api: StubReply, token: StubReply = TOKEN): FetchStub {
   http?.restore();
   http = stubFetch((req: RecordedRequest) => (req.url === TOKEN_URL ? token : api));
   return http;
-}
-
-function configured(fn: () => Promise<void>): Promise<void> {
-  return withEnv({ RAMP_CLIENT_ID: "client-id", RAMP_CLIENT_SECRET: "client-secret" }, fn);
 }
 
 beforeEach(() => {

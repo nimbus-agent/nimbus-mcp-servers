@@ -14,6 +14,7 @@ import {
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerFlagsmithTools } from "../src/tools.ts";
+import { configured } from "./fixtures.ts";
 
 const FUTURE = "https://api.flagsmith.com/api/__future__";
 const STATE_URL = `${FUTURE}/environments/ENVKEY123/features/42/`;
@@ -26,9 +27,6 @@ function serve(reply: StubReply | ((req: RecordedRequest) => StubReply | undefin
   http = stubFetch(reply);
   return http;
 }
-
-const withToken = (fn: () => Promise<void>): Promise<void> =>
-  withEnv({ FLAGSMITH_TOKEN: "fs-token", FLAGSMITH_API_BASE: undefined }, fn);
 
 beforeEach(() => {
   resetConnectorModeForTests();
@@ -55,7 +53,7 @@ describe("flagsmith feature state (gateway mode)", () => {
 
   it("get reads the __future__ endpoint with the same Token header the reads use", async () => {
     const stub = serve(JSON.stringify(STATE));
-    await withToken(async () => {
+    await configured(async () => {
       expect(await tools.callJson("flagsmith_feature_state_get", ARGS)).toEqual(STATE);
     });
     expect(`${stub.only.method} ${stub.only.url}`).toBe(`GET ${STATE_URL}`);
@@ -65,7 +63,7 @@ describe("flagsmith feature state (gateway mode)", () => {
   it("get caps segment overrides at 50 and discloses the rest", async () => {
     const many = Array.from({ length: 60 }, (_, i) => ({ id: i }));
     serve(JSON.stringify({ ...STATE, segment_overrides: many }));
-    await withToken(async () => {
+    await configured(async () => {
       const out = (await tools.callJson("flagsmith_feature_state_get", ARGS)) as {
         segment_overrides: unknown[];
         segmentOverridesNotShown: number;
@@ -90,7 +88,7 @@ describe("flagsmith feature state (gateway mode)", () => {
 
   it("set with only enabled PATCHes just that, leaving the value out", async () => {
     const stub = serve('{"environment_default":{"enabled":false}}');
-    await withToken(async () => {
+    await configured(async () => {
       expect(
         await tools.callJson("flagsmith_feature_state_set", { ...ARGS, enabled: false }),
       ).toEqual({ ok: true, confirmed: true, ...ARGS, enabled: false });
@@ -105,7 +103,7 @@ describe("flagsmith feature state (gateway mode)", () => {
 
   it("set with a typed value sends the value as a string", async () => {
     const stub = serve("{}");
-    await withToken(async () => {
+    await configured(async () => {
       await tools.call("flagsmith_feature_state_set", {
         ...ARGS,
         enabled: true,
@@ -119,7 +117,7 @@ describe("flagsmith feature state (gateway mode)", () => {
 
   it("set refuses a value that does not match its type, sending nothing", async () => {
     const stub = serve("{}");
-    await withToken(async () => {
+    await configured(async () => {
       for (const value of [
         { type: "integer", value: "12.5" },
         { type: "integer", value: "1e3" },
@@ -137,7 +135,7 @@ describe("flagsmith feature state (gateway mode)", () => {
 
   it("set refuses an environment key or id that could reach another path", async () => {
     const stub = serve("{}");
-    await withToken(async () => {
+    await configured(async () => {
       for (const environmentKey of ["../x", "a/b", "a b", "", "a?b"]) {
         await expect(
           tools.call("flagsmith_feature_state_set", { ...ARGS, environmentKey, enabled: true }),
@@ -157,7 +155,7 @@ describe("flagsmith feature state (gateway mode)", () => {
       '{"environment_default":{"enabled":"true"}}',
     ]) {
       serve(reply);
-      await withToken(async () => {
+      await configured(async () => {
         expect(
           await tools.callJson("flagsmith_feature_state_set", { ...ARGS, enabled: true }),
         ).toMatchObject({ ok: true, confirmed: false });
@@ -176,7 +174,7 @@ describe("flagsmith feature state (gateway mode)", () => {
     ];
     for (const [reply, confirmed] of cases) {
       serve(reply);
-      await withToken(async () => {
+      await configured(async () => {
         expect(
           await tools.callJson("flagsmith_feature_state_set", { ...ARGS, enabled: true, value }),
           reply,
@@ -193,7 +191,7 @@ describe("flagsmith feature state (gateway mode)", () => {
 
   it("quotes Flagsmith's refusal (change requests enabled)", async () => {
     serve({ status: 400, body: "change requests are enabled" });
-    await withToken(async () => {
+    await configured(async () => {
       await expect(
         tools.call("flagsmith_feature_state_set", { ...ARGS, enabled: true }),
       ).rejects.toThrow(/400.*change requests are enabled/);
@@ -202,7 +200,7 @@ describe("flagsmith feature state (gateway mode)", () => {
 
   it("refuses a 307 to another origin and never follows it", async () => {
     const stub = serve({ status: 307, headers: { Location: "https://evil.test/steal" } });
-    await withToken(async () => {
+    await configured(async () => {
       await expect(
         tools.call("flagsmith_feature_state_set", { ...ARGS, enabled: true }),
       ).rejects.toThrow(/redirect/i);
@@ -212,7 +210,7 @@ describe("flagsmith feature state (gateway mode)", () => {
 
   it("a read refuses a redirect to another origin, with the Token sent nowhere else", async () => {
     const stub = serve({ status: 302, headers: { Location: "https://evil.test/steal" } });
-    await withToken(async () => {
+    await configured(async () => {
       await expect(tools.call("flagsmith_feature_state_get", ARGS)).rejects.toThrow(
         /another origin/,
       );
@@ -278,7 +276,7 @@ describe("flagsmith feature state (standalone mode)", () => {
     const tools = await standalone("flag:ENVKEY123/42");
     const before = { environment_default: { enabled: true }, segment_overrides: [] };
     const stub = serve((req) => (req.method === "GET" ? JSON.stringify(before) : "{}"));
-    await withToken(async () => {
+    await configured(async () => {
       await tools.call("flagsmith_feature_state_set", { ...ARGS, enabled: false });
     });
     expect(stub.calls.map((c) => `${c.method} ${c.url}`)).toEqual([
@@ -299,7 +297,7 @@ describe("flagsmith feature state (standalone mode)", () => {
   it("is out of scope for another feature, with no request", async () => {
     const tools = await standalone("flag:ENVKEY123/7");
     const stub = serve("{}");
-    await withToken(async () => {
+    await configured(async () => {
       expect(
         await tools.callJson("flagsmith_feature_state_set", { ...ARGS, enabled: true }),
       ).toEqual({

@@ -4,10 +4,12 @@
 // preview — never a full body or attachment bytes — and apple_calendar_list
 // caps event notes at 2000 chars while still surfacing attendee emails.
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { parseResult } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import type { EmailMessageMeta } from "../src/apple-mail-core.ts";
 import type { CalDavClient } from "../src/caldav-core.ts";
 import { APPLE_TOOL_NAMES, registerAppleTools } from "../src/tools.ts";
+import { stubServer } from "./calendar-fixtures.ts";
 
 // Contract cases assert the TOOL SURFACE, not the consent gate, against a minimal fake server.
 // Gateway mode is the shape they were written against. Reset on BOTH sides — bun test runs many
@@ -19,46 +21,6 @@ beforeEach(() => {
 afterEach(() => {
   resetConnectorModeForTests();
 });
-
-function stubServer() {
-  const tools: Record<string, (input: unknown) => Promise<unknown>> = {};
-  return {
-    server: {
-      registerTool: (
-        name: string,
-        _cfg: unknown,
-        cb: (i: unknown) => Promise<unknown>,
-      ): { disable: () => void } => {
-        tools[name] = cb;
-        return { disable: () => undefined };
-      },
-      tool: (
-        name: string,
-        _desc: string,
-        _schema: unknown,
-        cb: (i: unknown) => Promise<unknown>,
-      ) => {
-        tools[name] = cb;
-      },
-    },
-    tools,
-  };
-}
-
-function parseResult(result: unknown): unknown {
-  if (
-    typeof result === "object" &&
-    result !== null &&
-    "content" in result &&
-    Array.isArray((result as { content: unknown[] }).content)
-  ) {
-    const first = (result as { content: { type: string; text: string }[] }).content[0];
-    if (first?.type === "text") {
-      return JSON.parse(first.text) as unknown;
-    }
-  }
-  return result;
-}
 
 // A message whose preview is already capped at 2000 (the real server.ts caps via
 // capPreview) and which carries attachment METADATA but no bytes/body anywhere.

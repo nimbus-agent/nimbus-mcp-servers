@@ -4,22 +4,14 @@ import {
   captureTools,
   type FetchStub,
   stubFetch,
-  withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { __resetSupersetLoginForTests, registerSupersetTools } from "../src/tools.ts";
+import { BASE, configured } from "./fixtures.ts";
 
-const BASE = "https://superset.example.com";
 const LOGIN_URL = `${BASE}/api/v1/security/login`;
 
 let tools: CapturedTools;
 let http: FetchStub | undefined;
-
-function configured(fn: () => Promise<void>): Promise<void> {
-  return withEnv(
-    { SUPERSET_URL: `${BASE}/`, SUPERSET_USERNAME: "admin", SUPERSET_PASSWORD: "pw" },
-    fn,
-  );
-}
 
 beforeEach(() => {
   __resetSupersetLoginForTests();

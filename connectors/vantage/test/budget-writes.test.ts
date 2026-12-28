@@ -12,7 +12,7 @@ import {
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerVantageToolsWith, VANTAGE_TOOL_NAMES } from "../src/tools.ts";
-import { BUDGET, TEST_TOKEN } from "./fixtures.ts";
+import { BUDGET, configured, TEST_TOKEN } from "./fixtures.ts";
 
 const BUDGETS = "https://api.vantage.sh/v2/budgets";
 const DEPS = { now: () => Date.UTC(2026, 11, 15), sleep: async () => undefined };
@@ -27,10 +27,6 @@ function serve(reply: StubReply | ((req: RecordedRequest) => StubReply | undefin
   http?.restore();
   http = stubFetch(reply);
   return http;
-}
-
-function configured<T>(fn: () => Promise<T>, env: Record<string, string | undefined> = {}) {
-  return withEnv({ VANTAGE_API_TOKEN: TEST_TOKEN, VANTAGE_WORKSPACE_TOKEN: undefined, ...env }, fn);
 }
 
 /** The JSON body a request carried. */

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
   captureStandaloneTools,
+  consentFakeServer,
+  payloadOf,
   stubFetch,
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
@@ -19,23 +21,6 @@ afterEach(() => {
   resetConnectorModeForTests();
 });
 
-/**
- * Minimal server for the consent kit. In gateway mode it never reads the capability surface, but
- * it DOES register through `registerTool` — so this records into the same sink the read registrar
- * fills, or the connector's write tools would vanish from the captured surface.
- */
-function consentFakeServer(sink: (name: string, handler: unknown) => void): never {
-  return {
-    server: { getClientCapabilities: () => undefined },
-    registerTool: (name: string, _cfg: unknown, handler: unknown) => {
-      sink(name, handler);
-      return { disable: () => undefined };
-    },
-    sendToolListChanged: () => undefined,
-    sendLoggingMessage: () => Promise.resolve(),
-  } as unknown as never;
-}
-
 type Handler = (args: unknown) => Promise<McpListResult>;
 
 function captureTools(): Map<string, Handler> {
@@ -46,10 +31,6 @@ function captureTools(): Map<string, Handler> {
     consentFakeServer((n, h) => tools.set(n, h as Handler)),
   );
   return tools;
-}
-
-function payload(res: McpListResult): Record<string, unknown> {
-  return JSON.parse((res.content[0] as { text: string }).text) as Record<string, unknown>;
 }
 
 describe("argocd write tools", () => {
@@ -73,7 +54,9 @@ describe("argocd write tools", () => {
   });
 
   it("argocd_app_sync POSTs /applications/{name}/sync and returns status:requested", async () => {
-    const out = payload(await (captureTools().get("argocd_app_sync") as Handler)({ name: "web" }));
+    const out = payloadOf(
+      await (captureTools().get("argocd_app_sync") as Handler)({ name: "web" }),
+    );
     expect(out["status"]).toBe("requested");
     expect(calls[0]?.url).toBe("https://argo.example.com/api/v1/applications/web/sync");
     expect(calls[0]?.init?.method).toBe("POST");

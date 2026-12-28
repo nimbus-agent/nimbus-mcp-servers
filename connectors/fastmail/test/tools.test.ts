@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { payloadOrEmpty, recordingServer } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
-import type { McpListResult } from "../../../shared/mcp-tool-kit.ts";
 import type { JmapClient, JmapEmailView, SendMailInput, SendMailResult } from "../src/jmap-core.ts";
 import { FASTMAIL_TOOL_NAMES, registerFastmailTools } from "../src/tools.ts";
 
@@ -15,25 +15,6 @@ beforeEach(() => {
 afterEach(() => {
   resetConnectorModeForTests();
 });
-
-type Handler = (args: unknown) => Promise<McpListResult>;
-
-function fakeServer() {
-  const handlers = new Map<string, Handler>();
-  const server = {
-    tool: (name: string, _desc: string, _shape: unknown, handler: Handler): void => {
-      handlers.set(name, handler);
-    },
-
-    // The consent kit registers through `registerTool`, which returns a handle; the deprecated
-    // `tool` above is what the read tools still use. Both record into the same map.
-    registerTool: (name: string, _cfg: unknown, handler: Handler): { disable: () => void } => {
-      handlers.set(name, handler);
-      return { disable: () => undefined };
-    },
-  };
-  return { server, handlers };
-}
 
 function sampleView(): JmapEmailView {
   return {
@@ -70,12 +51,8 @@ class FakeClient implements JmapClient {
   }
 }
 
-function parse(result: McpListResult): Record<string, unknown> {
-  return JSON.parse(result.content[0]?.text ?? "{}") as Record<string, unknown>;
-}
-
 function wire() {
-  const { server, handlers } = fakeServer();
+  const { server, handlers } = recordingServer();
   const client = new FakeClient();
   registerFastmailTools(server, client);
   return { handlers, client };
@@ -91,7 +68,7 @@ describe("registerFastmailTools", () => {
 
   test("fastmail_list returns the header/metadata/preview view — never attachment bytes", async () => {
     const { handlers } = wire();
-    const out = parse(await handlers.get("fastmail_list")!({ limit: 10 }));
+    const out = payloadOrEmpty(await handlers.get("fastmail_list")!({ limit: 10 }));
     const items = out.items as Array<Record<string, unknown>>;
     expect(items).toHaveLength(1);
     const m = items[0]!;
@@ -111,23 +88,25 @@ describe("registerFastmailTools", () => {
 
   test("fastmail_get fetches by id and returns null for an unknown id", async () => {
     const { handlers, client } = wire();
-    const hit = parse(await handlers.get("fastmail_get")!({ id: "M9" }));
+    const hit = payloadOrEmpty(await handlers.get("fastmail_get")!({ id: "M9" }));
     expect((hit.item as Record<string, unknown>).id).toBe("M9");
     expect(client.lastGetId).toBe("M9");
-    const miss = parse(await handlers.get("fastmail_get")!({ id: "ZZZ" }));
+    const miss = payloadOrEmpty(await handlers.get("fastmail_get")!({ id: "ZZZ" }));
     expect(miss.item).toBeNull();
   });
 
   test("fastmail_search passes the query + clamped limit through", async () => {
     const { handlers, client } = wire();
-    const out = parse(await handlers.get("fastmail_search")!({ query: "invoice", limit: 5 }));
+    const out = payloadOrEmpty(
+      await handlers.get("fastmail_search")!({ query: "invoice", limit: 5 }),
+    );
     expect(out.matches as unknown[]).toHaveLength(1);
     expect(client.lastSearch).toEqual({ query: "invoice", limit: 5 });
   });
 
   test("fastmail_mail_send delegates to the client and returns the submission result", async () => {
     const { handlers, client } = wire();
-    const out = parse(
+    const out = payloadOrEmpty(
       await handlers.get("fastmail_mail_send")!({
         to: "dest@x.com",
         subject: "Hi",

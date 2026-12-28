@@ -4,6 +4,7 @@ import {
   type CapturedTools,
   captureStandaloneTools,
   captureTools,
+  errorOf,
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
@@ -11,7 +12,6 @@ import { registerSonarqubeTools } from "../src/tools.ts";
 import {
   cleanup,
   cloud,
-  errorOf,
   form,
   ISSUE,
   ISSUE_AFTER,

@@ -1,42 +1,13 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { GoogleApiError, type GoogleFetch, googleClient } from "../src/google-api.ts";
+import { caught, jsonResponse, queuedFetch } from "../../../scripts/connector-tool-harness.ts";
+import { GoogleApiError, googleClient } from "../src/google-api.ts";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const KEY_PATH = "/secret/place/prod-key.json";
 const EMAIL = "cost-bot@my-project.iam.gserviceaccount.com";
 
-interface Call {
-  readonly url: string;
-  readonly init: RequestInit;
-}
-
-function fakeFetch(replies: Array<Response | (() => Response)>): {
-  fetch: GoogleFetch;
-  calls: Call[];
-} {
-  const calls: Call[] = [];
-  const fetch: GoogleFetch = async (url, init) => {
-    calls.push({ url, init });
-    const next = replies.shift();
-    if (next === undefined) throw new Error(`unexpected request to ${url}`);
-    return typeof next === "function" ? next() : next;
-  };
-  return { fetch, calls };
-}
-
-const json = (body: unknown, status = 200, headers?: Record<string, string>) =>
-  new Response(JSON.stringify(body), { status, headers });
 const tokenReply = (token = "tok-1", expiresIn = 3600) =>
-  json({ access_token: token, expires_in: expiresIn, token_type: "Bearer" });
-
-async function caught(p: Promise<unknown>): Promise<Error> {
-  try {
-    await p;
-  } catch (e) {
-    return e as Error;
-  }
-  throw new Error("expected a throw");
-}
+  jsonResponse({ access_token: token, expires_in: expiresIn, token_type: "Bearer" });
 
 function b64urlDecode(s: string): Uint8Array {
   const b64 = s.replaceAll("-", "+").replaceAll("_", "/");
@@ -80,7 +51,7 @@ const keyEnv = () => ({ GOOGLE_APPLICATION_CREDENTIALS: ` ${KEY_PATH} ` });
 
 /** A client reading `file` as the key file, with a fixed clock. */
 function withKey(file: string, replies: Array<Response | (() => Response)>, now = () => 1_000_000) {
-  const f = fakeFetch(replies);
+  const f = queuedFetch(replies);
   const reads: string[] = [];
   const call = googleClient({
     fetch: f.fetch,
@@ -99,7 +70,7 @@ function withKey(file: string, replies: Array<Response | (() => Response)>, now 
 
 describe("the service-account token", () => {
   test("is a signed RS256 JWT exchanged at the token URL, then sent as a bearer", async () => {
-    const k = withKey(serviceAccount(), [tokenReply("tok-a"), json({ ok: 1 })]);
+    const k = withKey(serviceAccount(), [tokenReply("tok-a"), jsonResponse({ ok: 1 })]);
     const reply = await k.call("billingbudgets", "GET", "/v1/billingAccounts/x/budgets", {
       pageSize: "100",
     });
@@ -140,7 +111,7 @@ describe("the service-account token", () => {
   // Claim sets one byte apart cover every base64 padding length; the signature always has some.
   test("signs unpadded base64url segments, whatever their length and characters", async () => {
     for (const email of ["a@x", "ab@x", "abc@x", "rôbot-é中@x", `${"a".repeat(2000)}@x`]) {
-      const k = withKey(serviceAccount({ client_email: email }), [tokenReply(), json({})]);
+      const k = withKey(serviceAccount({ client_email: email }), [tokenReply(), jsonResponse({})]);
       await k.call("recommender", "GET", "/v1/a", {});
       const form = new URLSearchParams(String(k.calls[0]?.init.body));
       const parts = (form.get("assertion") ?? "").split(".");
@@ -164,13 +135,13 @@ describe("the service-account token", () => {
       serviceAccount(),
       [
         tokenReply("a", 3600),
-        json({}),
-        json({}),
+        jsonResponse({}),
+        jsonResponse({}),
         tokenReply("b", 3600),
-        json({}),
-        json({}, 401),
+        jsonResponse({}),
+        jsonResponse({}, 401),
         tokenReply("c", 3600),
-        json({}),
+        jsonResponse({}),
       ],
       () => t,
     );
@@ -195,7 +166,7 @@ describe("the service-account token", () => {
         client_secret: "csecret",
         refresh_token: "rtok",
       }),
-      [tokenReply("u"), json({})],
+      [tokenReply("u"), jsonResponse({})],
     );
     await k.call("bigquery", "GET", "/bigquery/v2/projects/p/datasets/d/tables/t", {});
     const form = new URLSearchParams(String(k.calls[0]?.init.body));
@@ -236,7 +207,7 @@ describe("the service-account token", () => {
 
   test("a file that cannot be read is reported without its path or the system's message", async () => {
     const call = googleClient({
-      fetch: fakeFetch([]).fetch,
+      fetch: queuedFetch([]).fetch,
       env: keyEnv,
       readFile: async () => {
         throw new Error(`ENOENT: no such file or directory, open '${KEY_PATH}'`);
@@ -255,12 +226,12 @@ describe("the service-account token", () => {
     ]);
     expect((await caught(k.call("recommender", "GET", "/v1/x", {}))).message).toContain("redirect");
     k = withKey(serviceAccount(), [
-      json({ error: "invalid_grant", error_description: "Invalid JWT Signature." }, 400),
+      jsonResponse({ error: "invalid_grant", error_description: "Invalid JWT Signature." }, 400),
     ]);
     const e = await caught(k.call("recommender", "GET", "/v1/x", {}));
     expect(e.message).toContain("invalid_grant");
     expect(e.message).not.toContain("Signature");
-    k = withKey(serviceAccount(), [json({ error: "<script>" }, 400)]);
+    k = withKey(serviceAccount(), [jsonResponse({ error: "<script>" }, 400)]);
     expect((await caught(k.call("recommender", "GET", "/v1/x", {}))).message).not.toContain(
       "<script>",
     );
@@ -269,7 +240,7 @@ describe("the service-account token", () => {
 
 describe("the gcloud fallback", () => {
   const gcloud = (reply: () => Promise<unknown>, replies: Response[], now = () => 1_000_000) => {
-    const f = fakeFetch(replies);
+    const f = queuedFetch(replies);
     let asked = 0;
     const call = googleClient({
       fetch: f.fetch,
@@ -287,7 +258,7 @@ describe("the gcloud fallback", () => {
   test("with no key file, gcloud's token is used, and a zoned expiry sets its lifetime", async () => {
     const g = gcloud(
       async () => ({ credential: { access_token: "g-tok", token_expiry: "1970-01-01T01:00:00Z" } }),
-      [json({}), json({})],
+      [jsonResponse({}), jsonResponse({})],
     );
     await g.call("recommender", "GET", "/v1/x", {});
     await g.call("recommender", "GET", "/v1/x", {});
@@ -298,7 +269,7 @@ describe("the gcloud fallback", () => {
   test("an expiry without a zone is not trusted: the token serves one call", async () => {
     const g = gcloud(
       async () => ({ credential: { access_token: "g-tok", token_expiry: "1970-01-01T01:00:00" } }),
-      [json({}), json({})],
+      [jsonResponse({}), jsonResponse({})],
     );
     await g.call("recommender", "GET", "/v1/x", {});
     await g.call("recommender", "GET", "/v1/x", {});
@@ -328,7 +299,7 @@ describe("the gcloud fallback", () => {
 
 describe("Google requests", () => {
   const client = (replies: Response[]) => {
-    const f = fakeFetch(replies);
+    const f = queuedFetch(replies);
     return {
       call: googleClient({
         fetch: f.fetch,
@@ -343,7 +314,7 @@ describe("Google requests", () => {
     const { call, calls } = client([
       new Response("", { status: 307, headers: { location: "https://evil.example" } }),
       new Response("", { status: 200 }),
-      json({ name: "b" }),
+      jsonResponse({ name: "b" }),
     ]);
     expect((await caught(call("billingbudgets", "GET", "/v1/a", {}))).message).toContain(
       "redirect",
@@ -359,7 +330,7 @@ describe("Google requests", () => {
 
   test("an error keeps the status, its reason and a bounded snippet; a 429 its retry-after", async () => {
     const { call } = client([
-      json(
+      jsonResponse(
         {
           error: {
             code: 409,
@@ -370,7 +341,7 @@ describe("Google requests", () => {
         },
         409,
       ),
-      json({ error: { status: "RESOURCE_EXHAUSTED" } }, 429, { "retry-after": "12" }),
+      jsonResponse({ error: { status: "RESOURCE_EXHAUSTED" } }, 429, { "retry-after": "12" }),
     ]);
     const e = (await caught(call("billingbudgets", "PATCH", "/v1/a", {}, {}))) as GoogleApiError;
     expect(e.status).toBe(409);
@@ -383,7 +354,7 @@ describe("Google requests", () => {
   });
 
   test("a path outside the service's prefix, or with //, ?, # or a dot segment, never reaches the network", async () => {
-    const f = fakeFetch([]);
+    const f = queuedFetch([]);
     const call = googleClient({ fetch: f.fetch, env: () => ({}), gcloudToken: async () => ({}) });
     for (const [service, path] of [
       ["billingbudgets", "/bigquery/v2/x"],
@@ -401,7 +372,7 @@ describe("Google requests", () => {
   });
 
   test("a query value is encoded, so it cannot add a parameter", async () => {
-    const { call, calls } = client([json({})]);
+    const { call, calls } = client([jsonResponse({})]);
     await call("recommender", "GET", "/v1/x", {
       pageToken: "a&b=c",
       filter: "stateInfo.state = ACTIVE",
@@ -414,7 +385,7 @@ describe("Google requests", () => {
 
 describe("final review fixes", () => {
   test("I1: a percent-encoded dot segment never reaches the network", async () => {
-    const f = fakeFetch([]);
+    const f = queuedFetch([]);
     const call = googleClient({ fetch: f.fetch, env: () => ({}), gcloudToken: async () => ({}) });
     for (const path of ["/v1/projects/a/%2e%2e/%2E%2e/organizations/1", "/v1/a%2Fb"]) {
       expect((await caught(call("recommender", "GET", path, {}))).message).toContain("path");

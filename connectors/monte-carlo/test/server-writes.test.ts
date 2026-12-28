@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { captureStandaloneTools } from "../../../scripts/connector-tool-harness.ts";
+import {
+  captureStandaloneTools,
+  consentFakeServer,
+  handlerFor,
+  payloadOf,
+} from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import type { McpListResult, ZodObjectSchema } from "../../../shared/mcp-tool-kit.ts";
 import { registerMonteCarloTools } from "../src/server.ts";
@@ -14,23 +19,6 @@ beforeEach(() => {
 afterEach(() => {
   resetConnectorModeForTests();
 });
-
-/**
- * Minimal server for the consent kit. In gateway mode it never reads the capability surface, but
- * it DOES register through `registerTool` — so this records into the same sink the read registrar
- * fills, or the connector's write tools would vanish from the captured surface.
- */
-function consentFakeServer(sink: (name: string, handler: unknown) => void): never {
-  return {
-    server: { getClientCapabilities: () => undefined },
-    registerTool: (name: string, _cfg: unknown, handler: unknown) => {
-      sink(name, handler);
-      return { disable: () => undefined };
-    },
-    sendToolListChanged: () => undefined,
-    sendLoggingMessage: () => Promise.resolve(),
-  } as unknown as never;
-}
 
 type Handler = (args: unknown) => Promise<McpListResult>;
 
@@ -48,16 +36,6 @@ function captureTools(): Map<string, Handler> {
     consentFakeServer((n, h) => tools.set(n, h as Handler)),
   );
   return tools;
-}
-
-function tool(tools: Map<string, Handler>, name: string): Handler {
-  const handler = tools.get(name);
-  if (handler === undefined) throw new Error(`tool not registered: ${name}`);
-  return handler;
-}
-
-function payload(res: McpListResult): Record<string, unknown> {
-  return JSON.parse((res.content[0] as { text: string }).text) as Record<string, unknown>;
 }
 
 interface Captured {
@@ -103,8 +81,8 @@ describe("monte carlo write tools", () => {
   // with lower-case options; `updateAlert(uuid: UUID!, status: AlertStatusInput)` is the documented
   // status change (https://apidocs.getmontecarlo.com/#mutation-updateAlert).
   it("acknowledge sends updateAlert with status ACKNOWLEDGED", async () => {
-    const out = payload(
-      await tool(
+    const out = payloadOf(
+      await handlerFor(
         captureTools(),
         "montecarlo_incident_acknowledge",
       )({ incidentId: "0d83e150-a94c-4876-8d3e-75b37fd9f5b0" }),
@@ -122,8 +100,8 @@ describe("monte carlo write tools", () => {
   });
 
   it("resolve sends updateAlert with status FIXED, the documented resolved status", async () => {
-    const out = payload(
-      await tool(
+    const out = payloadOf(
+      await handlerFor(
         captureTools(),
         "montecarlo_incident_resolve",
       )({ incidentId: "f83867b6-8f25-428b-807c-08518f63384c" }),
@@ -137,7 +115,7 @@ describe("monte carlo write tools", () => {
 
   it("refuses an incidentId that is not a UUID without sending anything", async () => {
     await expect(
-      tool(captureTools(), "montecarlo_incident_acknowledge")({ incidentId: "inc-1" }),
+      handlerFor(captureTools(), "montecarlo_incident_acknowledge")({ incidentId: "inc-1" }),
     ).rejects.toThrow("Monte Carlo incident id must be an alert UUID: inc-1");
     expect(calls).toEqual([]);
   });
@@ -149,7 +127,7 @@ describe("monte carlo write tools", () => {
       })) as unknown as typeof fetch;
 
     await expect(
-      tool(
+      handlerFor(
         captureTools(),
         "montecarlo_incident_acknowledge",
       )({ incidentId: "0d83e150-a94c-4876-8d3e-75b37fd9f5b0" }),
@@ -161,7 +139,7 @@ describe("monte carlo write tools", () => {
       new Response("Forbidden", { status: 403 })) as unknown as typeof fetch;
 
     await expect(
-      tool(
+      handlerFor(
         captureTools(),
         "montecarlo_incident_resolve",
       )({ incidentId: "f83867b6-8f25-428b-807c-08518f63384c" }),
@@ -222,11 +200,11 @@ describe("monte carlo write tools in STANDALONE mode", () => {
   it("each tool asks approval for its own action type and sends its own status", async () => {
     const prompts: string[] = [];
     const tools = approvingStandaloneTools(prompts);
-    await tool(
+    await handlerFor(
       tools,
       "montecarlo_incident_acknowledge",
     )({ incidentId: "0d83e150-a94c-4876-8d3e-75b37fd9f5b0" });
-    await tool(
+    await handlerFor(
       tools,
       "montecarlo_incident_resolve",
     )({ incidentId: "0d83e150-a94c-4876-8d3e-75b37fd9f5b0" });
@@ -240,7 +218,9 @@ describe("monte carlo write tools in STANDALONE mode", () => {
   it("an incident outside the write scope is refused before any prompt or request", async () => {
     const prompts: string[] = [];
     const tools = approvingStandaloneTools(prompts);
-    const out = payload(await tool(tools, "montecarlo_incident_resolve")({ incidentId: "i9" }));
+    const out = payloadOf(
+      await handlerFor(tools, "montecarlo_incident_resolve")({ incidentId: "i9" }),
+    );
     expect(out).toEqual({
       ok: false,
       error: "out of scope: incident:i9 is not in NIMBUS_MCP_MONTE_CARLO_WRITE_SCOPE",

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stepNamed } from "./workflow-fixtures.ts";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 const read = (name: string): string =>
@@ -33,8 +34,6 @@ interface Workflow {
 
 /** A GitHub Actions expression, `${{ … }}`, as the parsed workflow holds it. */
 const gha = (expression: string): string => `\${{ ${expression} }}`;
-const stepNamed = (steps: Step[], name: string): Step | undefined =>
-  steps.find((s) => s.name === name);
 
 describe("the registry liveness workflow", () => {
   const text = read("registry-liveness.yml");

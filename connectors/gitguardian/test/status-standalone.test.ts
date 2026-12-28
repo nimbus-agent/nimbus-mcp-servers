@@ -10,7 +10,7 @@ import {
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerGitguardianTools } from "../src/tools.ts";
-import { plantedIncident } from "./fixtures.ts";
+import { configured, plantedIncident } from "./fixtures.ts";
 
 const SCOPE = { NIMBUS_MCP_GITGUARDIAN_WRITE_SCOPE: "incident:4242" };
 const API = "https://api.gitguardian.com/v1/incidents/secrets/4242";
@@ -23,9 +23,6 @@ function serve(reply: StubReply | ((req: RecordedRequest) => StubReply | undefin
   http = stubFetch(reply);
   return http;
 }
-
-const configured = <T>(fn: () => Promise<T>, extra: Record<string, string | undefined> = {}) =>
-  withEnv({ GITGUARDIAN_API_KEY: "gg_test_key", GITGUARDIAN_API_URL: undefined, ...extra }, fn);
 
 beforeEach(() => {
   resetConnectorModeForTests();

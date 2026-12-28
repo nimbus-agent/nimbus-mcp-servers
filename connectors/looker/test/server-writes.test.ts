@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { consentFakeServer, payloadOf } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import type { McpListResult, ZodObjectSchema } from "../../../shared/mcp-tool-kit.ts";
 import { registerLookerTools } from "../src/server.ts";
@@ -14,23 +15,6 @@ afterEach(() => {
   resetConnectorModeForTests();
 });
 
-/**
- * Minimal server for the consent kit. In gateway mode it never reads the capability surface, but
- * it DOES register through `registerTool` — so this records into the same sink the read registrar
- * fills, or the connector's write tools would vanish from the captured surface.
- */
-function consentFakeServer(sink: (name: string, handler: unknown) => void): never {
-  return {
-    server: { getClientCapabilities: () => undefined },
-    registerTool: (name: string, _cfg: unknown, handler: unknown) => {
-      sink(name, handler);
-      return { disable: () => undefined };
-    },
-    sendToolListChanged: () => undefined,
-    sendLoggingMessage: () => Promise.resolve(),
-  } as unknown as never;
-}
-
 type Handler = (args: unknown) => Promise<McpListResult>;
 
 function captureTools(): Map<string, Handler> {
@@ -41,10 +25,6 @@ function captureTools(): Map<string, Handler> {
     consentFakeServer((n, h) => t.set(n, h as Handler)),
   );
   return t;
-}
-
-function payload(res: McpListResult): Record<string, unknown> {
-  return JSON.parse((res.content[0] as { text: string }).text) as Record<string, unknown>;
 }
 
 describe("looker write tools", () => {
@@ -74,7 +54,7 @@ describe("looker write tools", () => {
   });
 
   it("looker_datagroup_trigger: PATCHes the datagroup endpoint with stale_before and returns ok", async () => {
-    const out = payload(
+    const out = payloadOf(
       await (captureTools().get("looker_datagroup_trigger") as Handler)({ datagroupId: "dg-1" }),
     );
     expect(out).toEqual({ status: "ok", datagroupId: "dg-1" });
@@ -85,7 +65,7 @@ describe("looker write tools", () => {
   });
 
   it("looker_schedule_run_once: POSTs to run_once endpoint and returns queued", async () => {
-    const out = payload(
+    const out = payloadOf(
       await (captureTools().get("looker_schedule_run_once") as Handler)({
         scheduledPlanId: "sp-2",
       }),

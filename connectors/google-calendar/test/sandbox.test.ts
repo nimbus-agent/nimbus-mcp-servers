@@ -5,6 +5,7 @@ import { runSandboxContractTests } from "@nimbus-dev/sdk/testing";
 import {
   approvedStandaloneWrite,
   captureStandaloneTools,
+  inMode,
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import {
@@ -13,7 +14,6 @@ import {
   sandboxName,
   withCleanup,
 } from "../../../scripts/sandbox-live-env.ts";
-import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerGoogleCalendarTools } from "../src/tools.ts";
 
 const manifestPath = resolve(fileURLToPath(import.meta.url), "../../nimbus.extension.json");
@@ -102,20 +102,6 @@ describe.skipIf(!live.enabled)(live.title, () => {
   const dayStart = Math.floor(Date.now() / DAY_MS) * DAY_MS + 14 * DAY_MS;
   const tenUtc = dayStart + 10 * 3_600_000;
 
-  /**
-   * Run `body` in standalone mode, where the connector's own consent kit is the gate. Not a
-   * beforeAll/afterAll pair: Bun counts a skipped describe's hooks as skipped tests.
-   */
-  async function standalone(body: () => Promise<void>): Promise<void> {
-    resetConnectorModeForTests();
-    setConnectorMode("standalone");
-    try {
-      await body();
-    } finally {
-      resetConnectorModeForTests();
-    }
-  }
-
   function scopeFor(calendarId: string): Record<string, string> {
     // The write scope names only the throwaway calendar, so the consent kit refuses any other.
     return { NIMBUS_MCP_GOOGLE_CALENDAR_WRITE_SCOPE: `calendar:${calendarId}` };
@@ -165,7 +151,7 @@ describe.skipIf(!live.enabled)(live.title, () => {
   it(
     "creates a timed event, renames it, moves it to all-day and back, deletes it twice",
     () =>
-      standalone(async () => {
+      inMode("standalone", async () => {
         const calendarId = throwawayCalendar();
         let eventId: string | undefined;
         let deleted = false;
@@ -242,7 +228,7 @@ describe.skipIf(!live.enabled)(live.title, () => {
   it(
     "creates a recurring event with an RRULE and an EXDATE;TZID line, then deletes it",
     () =>
-      standalone(async () => {
+      inMode("standalone", async () => {
         const calendarId = throwawayCalendar();
         const timeZone = "Europe/Berlin";
         // Three daily occurrences; the EXDATE removes the second, named in Berlin wall-clock time.

@@ -9,6 +9,7 @@ import {
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { __resetWizTokenForTests, registerWizTools, WIZ_TOOL_NAMES } from "../src/tools.ts";
+import { configured } from "./fixtures.ts";
 
 const API = "https://api.app.wiz.io/graphql";
 const AUTH = "https://auth.app.wiz.io/oauth/token";
@@ -65,18 +66,6 @@ function serve(api: StubReply, token: StubReply = TOKEN): FetchStub {
   http?.restore();
   http = stubFetch((req: RecordedRequest) => (req.url === AUTH ? token : api));
   return http;
-}
-
-function configured(fn: () => Promise<void>): Promise<void> {
-  return withEnv(
-    {
-      WIZ_CLIENT_ID: "client-id",
-      WIZ_CLIENT_SECRET: "client-secret",
-      WIZ_API_URL: undefined,
-      WIZ_AUTH_URL: undefined,
-    },
-    fn,
-  );
 }
 
 /** The GraphQL variables one request carried. */

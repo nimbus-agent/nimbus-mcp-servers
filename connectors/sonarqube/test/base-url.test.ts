@@ -3,11 +3,12 @@ import {
   approvedStandaloneWrite,
   captureStandaloneTools,
   captureTools,
+  errorOf,
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerSonarqubeTools } from "../src/tools.ts";
-import { cleanup, cloud, errorOf, HOTSPOT, ISSUE, ISSUE_AFTER, serve } from "./support.ts";
+import { cleanup, cloud, HOTSPOT, ISSUE, ISSUE_AFTER, serve } from "./support.ts";
 
 beforeEach(() => {
   resetConnectorModeForTests();

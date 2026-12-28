@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { captureStandaloneTools } from "../../../scripts/connector-tool-harness.ts";
+import { captureStandaloneTools, parseResult } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import type { CalDavClient, CalendarRef } from "../src/caldav-core.ts";
 import { registerAppleCalendarTools } from "../src/calendar-tools.ts";
-import { makeFakeCalDavClient, parseResult, stubServer, WORK_CAL } from "./calendar-fixtures.ts";
+import { makeFakeCalDavClient, stubServer, WORK_CAL } from "./calendar-fixtures.ts";
 
 // These cases exercise the TOOL SURFACE, not the consent gate, and pass a minimal fake server.
 // Gateway mode is the shape they were written against: the connector registers everything and

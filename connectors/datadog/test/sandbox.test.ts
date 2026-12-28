@@ -2,18 +2,17 @@ import { describe, expect, it } from "bun:test";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runSandboxContractTests } from "@nimbus-dev/sdk/testing";
-import { approvedStandaloneWrite, captureTools } from "../../../scripts/connector-tool-harness.ts";
+import {
+  approvedStandaloneWrite,
+  captureTools,
+  inMode,
+} from "../../../scripts/connector-tool-harness.ts";
 import {
   LIVE_TEST_TIMEOUT_MS,
   liveSandboxGate,
   sandboxName,
   withCleanup,
 } from "../../../scripts/sandbox-live-env.ts";
-import {
-  type ConnectorMode,
-  resetConnectorModeForTests,
-  setConnectorMode,
-} from "../../../shared/connector-mode.ts";
 import { datadogSite } from "../src/client.ts";
 import { registerDatadogTools } from "../src/tools.ts";
 
@@ -24,17 +23,6 @@ describe.skipIf(!process.env["NIMBUS_TEST_HARNESS"])("sandbox contract", () => {
     await expect(runSandboxContractTests(manifestPath)).resolves.toBeUndefined();
   });
 });
-
-/** Run `body` with the connector mode locked to `mode`, then put the mode back to unset. */
-async function inMode<T>(mode: ConnectorMode, body: () => Promise<T>): Promise<T> {
-  resetConnectorModeForTests();
-  setConnectorMode(mode);
-  try {
-    return await body();
-  } finally {
-    resetConnectorModeForTests();
-  }
-}
 
 const read = (tool: string, args: Record<string, unknown>): Promise<unknown> =>
   inMode("gateway", () => captureTools(registerDatadogTools).callJson(tool, args));

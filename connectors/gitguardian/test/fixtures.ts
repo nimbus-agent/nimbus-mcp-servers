@@ -1,3 +1,4 @@
+import { withEnv } from "../../../scripts/connector-tool-harness.ts";
 /**
  * Fixtures for the GitGuardian tests: an incident and an occurrence carrying every field of the
  * API's schemas plus planted values. Every `PLANT-` string is something that must never leave the
@@ -89,4 +90,12 @@ export function plantedOccurrence(
     secret_value: "PLANT-7",
     ...overrides,
   };
+}
+
+/** Run `fn` with the connector configured; `env` adds to or overrides what is set. */
+export function configured<T>(fn: () => Promise<T>, env: Record<string, string | undefined> = {}) {
+  return withEnv(
+    { GITGUARDIAN_API_KEY: "gg_test_key", GITGUARDIAN_API_URL: undefined, ...env },
+    fn,
+  );
 }

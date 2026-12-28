@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { consentFakeServer, payloadOf } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import type { McpListResult, ZodObjectSchema } from "../../../shared/mcp-tool-kit.ts";
 import { registerPowerBiTools } from "../src/server.ts";
@@ -14,23 +15,6 @@ afterEach(() => {
   resetConnectorModeForTests();
 });
 
-/**
- * Minimal server for the consent kit. In gateway mode it never reads the capability surface, but
- * it DOES register through `registerTool` — so this records into the same sink the read registrar
- * fills, or the connector's write tools would vanish from the captured surface.
- */
-function consentFakeServer(sink: (name: string, handler: unknown) => void): never {
-  return {
-    server: { getClientCapabilities: () => undefined },
-    registerTool: (name: string, _cfg: unknown, handler: unknown) => {
-      sink(name, handler);
-      return { disable: () => undefined };
-    },
-    sendToolListChanged: () => undefined,
-    sendLoggingMessage: () => Promise.resolve(),
-  } as unknown as never;
-}
-
 type Handler = (args: unknown) => Promise<McpListResult>;
 
 function captureTools(): Map<string, Handler> {
@@ -41,10 +25,6 @@ function captureTools(): Map<string, Handler> {
     consentFakeServer((n, h) => t.set(n, h as Handler)),
   );
   return t;
-}
-
-function payload(res: McpListResult): Record<string, unknown> {
-  return JSON.parse((res.content[0] as { text: string }).text) as Record<string, unknown>;
 }
 
 describe("power bi write tools", () => {
@@ -78,7 +58,7 @@ describe("power bi write tools", () => {
   });
 
   it("dataset refresh with a groupId targets the group-scoped endpoint", async () => {
-    const out = payload(
+    const out = payloadOf(
       await (captureTools().get("powerbi_dataset_refresh") as Handler)({
         groupId: "g1",
         datasetId: "d1",
@@ -91,7 +71,7 @@ describe("power bi write tools", () => {
   });
 
   it("dataset refresh without a groupId targets the My-Workspace endpoint", async () => {
-    const out = payload(
+    const out = payloadOf(
       await (captureTools().get("powerbi_dataset_refresh") as Handler)({ datasetId: "d1" }),
     );
     expect(out).toEqual({ status: "queued", datasetId: "d1" });
@@ -100,7 +80,7 @@ describe("power bi write tools", () => {
   });
 
   it("dataset refresh accepts a null groupId (My-Workspace metadata) → My-Workspace endpoint", async () => {
-    const out = payload(
+    const out = payloadOf(
       await (captureTools().get("powerbi_dataset_refresh") as Handler)({
         groupId: null,
         datasetId: "d1",
@@ -112,7 +92,7 @@ describe("power bi write tools", () => {
   });
 
   it("dataflow refresh targets the group-scoped dataflow endpoint", async () => {
-    const out = payload(
+    const out = payloadOf(
       await (captureTools().get("powerbi_dataflow_refresh") as Handler)({
         groupId: "g1",
         dataflowId: "f1",

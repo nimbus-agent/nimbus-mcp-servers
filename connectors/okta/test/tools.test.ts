@@ -6,6 +6,7 @@ import {
   captureTools,
   type FetchStub,
   type RecordedRequest,
+  requestLog,
   type StubReply,
   stubFetch,
   withEnv,
@@ -52,8 +53,6 @@ function org(from: string, to: string): FetchStub {
   });
 }
 
-const sent = (stub: FetchStub) => stub.calls.map((c) => `${c.method} ${c.url}`);
-
 beforeEach(() => {
   resetConnectorModeForTests();
   setConnectorMode("gateway");
@@ -77,7 +76,7 @@ describe("okta_user_get", () => {
         lastLogin: "2026-12-20T08:00:00.000Z",
       });
     });
-    expect(sent(stub)).toEqual([`GET ${USER_URL}`]);
+    expect(requestLog(stub)).toEqual([`GET ${USER_URL}`]);
     expect(stub.calls[0]?.headers["authorization"]).toBe(`SSWS ${TOKEN}`);
   });
 
@@ -216,7 +215,7 @@ for (const [tool, verb, from, to] of [
           confirmed: true,
         });
       });
-      expect(sent(stub)).toEqual([
+      expect(requestLog(stub)).toEqual([
         `GET ${USER_URL}`,
         `POST ${USER_URL}/lifecycle/${verb}`,
         `GET ${USER_URL}`,
@@ -233,7 +232,7 @@ for (const [tool, verb, from, to] of [
             `only from ${from}, and this one is ${status}; nothing was changed`,
           );
         });
-        expect(sent(stub)).toEqual([`GET ${USER_URL}`]);
+        expect(requestLog(stub)).toEqual([`GET ${USER_URL}`]);
       }
     });
 
@@ -244,7 +243,7 @@ for (const [tool, verb, from, to] of [
           await expect(tools.call(tool, { userId: USER, login })).rejects.toThrow(
             "an account with another login; nothing was changed",
           );
-          expect(sent(stub)).toEqual([`GET ${USER_URL}`]);
+          expect(requestLog(stub)).toEqual([`GET ${USER_URL}`]);
         }
         serve(user(from, { profile: {} }));
         await expect(tools.call(tool, CHANGE)).rejects.toThrow("another login");

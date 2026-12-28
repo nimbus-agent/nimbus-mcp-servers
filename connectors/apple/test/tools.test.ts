@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
   captureStandaloneTools,
+  parseResult,
   type StandaloneCapture,
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import type { CalDavClient } from "../src/caldav-core.ts";
 import { APPLE_TOOL_NAMES, registerAppleTools } from "../src/tools.ts";
+import { stubServer } from "./calendar-fixtures.ts";
 
 // These cases exercise the TOOL SURFACE, not the consent gate, and pass a minimal fake server.
 // Gateway mode is the shape they were written against: the connector registers everything and
@@ -19,54 +21,6 @@ beforeEach(() => {
 afterEach(() => {
   resetConnectorModeForTests();
 });
-
-/**
- * Minimal stub MCP server that captures registered tool handlers keyed by name.
- * Mirrors the pattern from imap/test/tools.test.ts — the server.tool signature
- * is (name, description, inputShape, handler) per createRegisterSimpleTool.
- */
-function stubServer() {
-  const tools: Record<string, (input: unknown) => Promise<unknown>> = {};
-  return {
-    server: {
-      // The consent kit registers through `registerTool`, which returns a handle; the deprecated
-      // `tool` below is what the read tools still use. Both record into the same map.
-      registerTool: (
-        name: string,
-        _cfg: unknown,
-        cb: (i: unknown) => Promise<unknown>,
-      ): { disable: () => void } => {
-        tools[name] = cb;
-        return { disable: () => undefined };
-      },
-      tool: (
-        name: string,
-        _desc: string,
-        _schema: unknown,
-        cb: (i: unknown) => Promise<unknown>,
-      ) => {
-        tools[name] = cb;
-      },
-    },
-    tools,
-  };
-}
-
-/** Parse the JSON payload from an mcpJsonResult content envelope. */
-function parseResult(result: unknown): unknown {
-  if (
-    typeof result === "object" &&
-    result !== null &&
-    "content" in result &&
-    Array.isArray((result as { content: unknown[] }).content)
-  ) {
-    const first = (result as { content: { type: string; text: string }[] }).content[0];
-    if (first?.type === "text") {
-      return JSON.parse(first.text) as unknown;
-    }
-  }
-  return result;
-}
 
 /** Minimal fake CalDavClient for tool-registration tests. */
 function fakeCalendar(overrides?: Partial<CalDavClient>): {

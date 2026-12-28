@@ -1,3 +1,4 @@
+import { withEnv } from "../../../scripts/connector-tool-harness.ts";
 /**
  * Fixtures for the Vantage connector tests.
  *
@@ -225,3 +226,8 @@ export const ANOMALY_ALERTS_PAGE_ONE = {
 
 /** A token-shaped string for tests. Not a real credential. */
 export const TEST_TOKEN = "vantage-test-token-not-real";
+
+/** Run `fn` with the connector configured; `env` adds to or overrides what is set. */
+export function configured<T>(fn: () => Promise<T>, env: Record<string, string | undefined> = {}) {
+  return withEnv({ VANTAGE_API_TOKEN: TEST_TOKEN, VANTAGE_WORKSPACE_TOKEN: undefined, ...env }, fn);
+}

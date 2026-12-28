@@ -9,6 +9,7 @@ import {
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { LAUNCHDARKLY_TOOL_NAMES, registerLaunchdarklyTools } from "../src/tools.ts";
+import { configured } from "./fixtures.ts";
 
 const API = "https://app.launchdarkly.com/api/v2";
 
@@ -31,10 +32,6 @@ function serve(reply: StubReply): FetchStub {
   http?.restore();
   http = stubFetch(reply);
   return http;
-}
-
-function configured(fn: () => Promise<void>): Promise<void> {
-  return withEnv({ LAUNCHDARKLY_TOKEN: "api-ld", LAUNCHDARKLY_BASE_URL: undefined }, fn);
 }
 
 beforeEach(() => {

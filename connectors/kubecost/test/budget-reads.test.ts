@@ -6,11 +6,10 @@ import {
   type RecordedRequest,
   type StubReply,
   stubFetch,
-  withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerKubecostTools } from "../src/tools.ts";
-import { BUDGET, budgets, KUBECOST_BASE, SECRETS, WEEKLY_BUDGET } from "./fixtures.ts";
+import { BUDGET, budgets, configured, KUBECOST_BASE, SECRETS, WEEKLY_BUDGET } from "./fixtures.ts";
 
 // The budget writes register through the consent kit, which builds them only once the mode is
 // set: gateway mode, as the gateway spawns the connector.
@@ -30,10 +29,6 @@ function serve(reply: StubReply | ((req: RecordedRequest) => StubReply | undefin
   http?.restore();
   http = stubFetch(reply);
   return http;
-}
-
-function configured<T>(fn: () => Promise<T>, env: Record<string, string | undefined> = {}) {
-  return withEnv({ KUBECOST_URL: KUBECOST_BASE, KUBECOST_TOKEN: undefined, ...env }, fn);
 }
 
 beforeEach(() => {

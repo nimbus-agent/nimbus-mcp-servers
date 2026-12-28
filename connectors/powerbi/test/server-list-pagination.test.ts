@@ -1,4 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import {
+  consentFakeServer,
+  handlerFor,
+  payloadOf,
+} from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import type { McpListResult, ZodObjectSchema } from "../../../shared/mcp-tool-kit.ts";
 import { registerPowerBiTools } from "../src/server.ts";
@@ -13,23 +18,6 @@ beforeEach(() => {
 afterEach(() => {
   resetConnectorModeForTests();
 });
-
-/**
- * Minimal server for the consent kit. In gateway mode it never reads the capability surface, but
- * it DOES register through `registerTool` — so this records into the same sink the read registrar
- * fills, or the connector's write tools would vanish from the captured surface.
- */
-function consentFakeServer(sink: (name: string, handler: unknown) => void): never {
-  return {
-    server: { getClientCapabilities: () => undefined },
-    registerTool: (name: string, _cfg: unknown, handler: unknown) => {
-      sink(name, handler);
-      return { disable: () => undefined };
-    },
-    sendToolListChanged: () => undefined,
-    sendLoggingMessage: () => Promise.resolve(),
-  } as unknown as never;
-}
 
 type Handler = (args: unknown) => Promise<McpListResult>;
 
@@ -47,19 +35,6 @@ function captureTools(): Map<string, Handler> {
     consentFakeServer((n, h) => tools.set(n, h as Handler)),
   );
   return tools;
-}
-
-function tool(tools: Map<string, Handler>, name: string): Handler {
-  const handler = tools.get(name);
-  if (handler === undefined) throw new Error(`tool not registered: ${name}`);
-  return handler;
-}
-
-function parsePayload(res: McpListResult): { items: unknown[]; nextCursor: string | null } {
-  return JSON.parse((res.content[0] as { text: string }).text) as {
-    items: unknown[];
-    nextCursor: string | null;
-  };
 }
 
 describe("powerbi_list (single fetch + expanded dataset tables)", () => {
@@ -109,7 +84,9 @@ describe("powerbi_list (single fetch + expanded dataset tables)", () => {
   it("returns all reports with nextCursor=null and the reports endpoint hit exactly once", async () => {
     installFetch();
     const tools = captureTools();
-    const out = parsePayload(await tool(tools, "powerbi_list")({ cursor: null, limit: 200 }));
+    const out = payloadOf<{ items: unknown[]; nextCursor: string | null }>(
+      await handlerFor(tools, "powerbi_list")({ cursor: null, limit: 200 }),
+    );
 
     expect(out.items).toHaveLength(2);
     expect(out.nextCursor).toBeNull();
@@ -119,7 +96,9 @@ describe("powerbi_list (single fetch + expanded dataset tables)", () => {
   it("expands each report with its dataset-table refs", async () => {
     installFetch();
     const tools = captureTools();
-    const out = parsePayload(await tool(tools, "powerbi_list")({ cursor: null, limit: 200 }));
+    const out = payloadOf<{ items: unknown[]; nextCursor: string | null }>(
+      await handlerFor(tools, "powerbi_list")({ cursor: null, limit: 200 }),
+    );
 
     for (const item of out.items) {
       const r = item as { datasetTables?: unknown };

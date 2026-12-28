@@ -1,3 +1,8 @@
+import {
+  type FetchStub,
+  type RecordedRequest,
+  withEnv,
+} from "../../../scripts/connector-tool-harness.ts";
 /**
  * Replies shaped as CloudZero API v2 documents them (the OpenAPI embedded in each
  * docs.cloudzero.com/reference page, read 2026-12-22). UNVERIFIED against a live account.
@@ -134,4 +139,14 @@ export const RECOMMENDATION = {
 
 export function recommendations(...items: unknown[]) {
   return { recommendations: items, pagination: pagination() };
+}
+
+/** Run `fn` with the connector configured; `env` adds to or overrides what is set. */
+export function configured<T>(fn: () => Promise<T>, env: Record<string, string | undefined> = {}) {
+  return withEnv({ CLOUDZERO_API_KEY: API_KEY, CLOUDZERO_TEST_KEY: undefined, ...env }, fn);
+}
+
+/** The request that changed something, if the stub saw one. */
+export function writeOf(stub: FetchStub): RecordedRequest | undefined {
+  return stub.calls.find((c) => c.method !== "GET");
 }

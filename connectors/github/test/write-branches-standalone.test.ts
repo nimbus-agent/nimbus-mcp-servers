@@ -1,10 +1,11 @@
 // Branch and ref tools outside the gateway.
 
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  auditDetail,
   type CapturedTools,
   captureStandaloneTools,
   type FetchStub,
@@ -67,17 +68,6 @@ describe("github branch delete (standalone mode)", () => {
   }
 
   /** The `detail` of the audit entry the connector recorded with `outcome`. */
-  function audited(outcome: string): Record<string, unknown> | undefined {
-    return readFileSync(auditLog, "utf8")
-      .trim()
-      .split("\n")
-      .map(
-        (l) =>
-          (JSON.parse(l) as { entry: { outcome: string; detail: Record<string, unknown> } }).entry,
-      )
-      .find((e) => e.outcome === outcome)?.detail;
-  }
-
   it("captures the ref's SHA before deleting it, so the branch can be recreated", async () => {
     const tools = await standalone();
     const ref = '{"ref":"refs/heads/feature/x","object":{"sha":"abc123"}}';
@@ -96,7 +86,7 @@ describe("github branch delete (standalone mode)", () => {
       `GET ${API}/repos/acme/api/git/ref/heads%2Ffeature%2Fx`,
       `DELETE ${API}/repos/acme/api/git/refs/heads%2Ffeature%2Fx`,
     ]);
-    expect(audited("executed")?.["preState"]).toEqual({
+    expect(auditDetail(auditLog, "executed")?.["preState"]).toEqual({
       ref: "heads/feature/x",
       resolved: true,
       sha: JSON.parse(ref) as unknown,
@@ -113,7 +103,7 @@ describe("github branch delete (standalone mode)", () => {
     await withEnv({ GITHUB_PAT: "ghp_test" }, async () => {
       await tools.call("github_branch_delete", { owner: "acme", repo: "api", branch: "gone" });
     });
-    expect(audited("executed")?.["preState"]).toEqual({
+    expect(auditDetail(auditLog, "executed")?.["preState"]).toEqual({
       ref: "heads/gone",
       resolved: false,
       sha: { message: "Not Found" },
@@ -165,17 +155,6 @@ describe("github branch create / pr update (standalone mode)", () => {
     return tools;
   }
 
-  function audited(outcome: string): Record<string, unknown> | undefined {
-    return readFileSync(auditLog, "utf8")
-      .trim()
-      .split("\n")
-      .map(
-        (l) =>
-          (JSON.parse(l) as { entry: { outcome: string; detail: Record<string, unknown> } }).entry,
-      )
-      .find((e) => e.outcome === outcome)?.detail;
-  }
-
   it("captures the PR's title, body and base BEFORE the PATCH", async () => {
     const tools = await standalone();
     const pr = JSON.stringify({ title: "Old", body: "old body", base: { ref: "main" }, extra: 1 });
@@ -187,7 +166,7 @@ describe("github branch create / pr update (standalone mode)", () => {
       `GET ${API}/repos/acme/api/pulls/9`,
       `PATCH ${API}/repos/acme/api/pulls/9`,
     ]);
-    expect(audited("executed")?.["preState"]).toEqual({
+    expect(auditDetail(auditLog, "executed")?.["preState"]).toEqual({
       title: "Old",
       body: "old body",
       base: "main",

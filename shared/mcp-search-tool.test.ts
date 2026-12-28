@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { payloadOrEmpty } from "../scripts/connector-tool-harness.ts";
 import { matchesResult, type SearchFilter, searchToolInputSchema } from "./mcp-search-tool.ts";
-import type { McpListResult } from "./mcp-tool-kit.ts";
 
 describe("searchToolInputSchema", () => {
   test("accepts query alone and query+limit", () => {
@@ -47,18 +47,17 @@ describe("matchesResult", () => {
 
   // Parse the JSON payload of the single text part (content[0] is optional under
   // noUncheckedIndexedAccess; matchesResult always emits exactly one part).
-  const payloadOf = (res: McpListResult): unknown => JSON.parse(res.content[0]?.text ?? "{}");
 
   test("filters array rows into a { matches } envelope", () => {
     // query "an" matches only "banana" — proves the filter actually filters (not a no-op).
     const res = matchesResult(["apple", "banana", "grape"], filter, { query: "an" });
-    expect(payloadOf(res)).toEqual({ matches: ["banana"] });
+    expect(payloadOrEmpty(res)).toEqual({ matches: ["banana"] });
   });
 
   test("non-array rows yield empty matches", () => {
     for (const bad of [null, undefined, {}, "str", 42] as unknown[]) {
       const res = matchesResult(bad, filter, { query: "a" });
-      expect(payloadOf(res)).toEqual({ matches: [] });
+      expect(payloadOrEmpty(res)).toEqual({ matches: [] });
     }
   });
 

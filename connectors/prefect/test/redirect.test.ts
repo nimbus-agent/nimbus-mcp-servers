@@ -4,11 +4,9 @@ import {
   captureTools,
   type FetchStub,
   stubFetch,
-  withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { registerPrefectTools } from "../src/tools.ts";
-
-const API = "https://prefect.example.com/api";
+import { API, cloud } from "./fixtures.ts";
 
 let tools: CapturedTools;
 let http: FetchStub | undefined;
@@ -21,10 +19,6 @@ afterEach(() => {
   http?.restore();
   http = undefined;
 });
-
-function cloud(fn: () => Promise<void>): Promise<void> {
-  return withEnv({ PREFECT_API_URL: `${API}/`, PREFECT_API_KEY: "pnu_key" }, fn);
-}
 
 describe("prefect never sends its API key across a redirect", () => {
   it("the deployments/filter POST refuses a 3xx instead of replaying it", async () => {

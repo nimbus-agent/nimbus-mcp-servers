@@ -33,22 +33,6 @@ export function stubServer() {
   };
 }
 
-/** Parse the JSON payload from an mcpJsonResult content envelope. */
-export function parseResult(result: unknown): unknown {
-  if (
-    typeof result === "object" &&
-    result !== null &&
-    "content" in result &&
-    Array.isArray((result as { content: unknown[] }).content)
-  ) {
-    const first = (result as { content: { type: string; text: string }[] }).content[0];
-    if (first?.type === "text") {
-      return JSON.parse(first.text) as unknown;
-    }
-  }
-  return result;
-}
-
 // ---------------------------------------------------------------------------
 // Fake CalDavClient
 // ---------------------------------------------------------------------------

@@ -8,14 +8,15 @@ import {
   type RecordedRequest,
   type StubReply,
   stubFetch,
-  withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
+import { messageOf } from "../../../shared/error-text.ts";
 import { registerKubecostTools } from "../src/tools.ts";
 import {
   ACTION,
   BUDGET,
   budgets,
+  configured,
   EMAIL,
   KUBECOST_BASE,
   SECRETS,
@@ -50,10 +51,6 @@ function serveWith(list: unknown, write: StubReply = JSON.stringify(budgets(BUDG
   return serve((req) => (req.method === "GET" ? JSON.stringify(list) : write));
 }
 
-function configured<T>(fn: () => Promise<T>, env: Record<string, string | undefined> = {}) {
-  return withEnv({ KUBECOST_URL: KUBECOST_BASE, KUBECOST_TOKEN: undefined, ...env }, fn);
-}
-
 function bodyOf(req: RecordedRequest | undefined): unknown {
   return JSON.parse(req?.body ?? "null");
 }
@@ -63,10 +60,6 @@ function expectNoSecret(value: unknown): void {
   for (const secret of SECRETS) expect(text).not.toContain(secret);
   expect(text).not.toContain("hooks.slack.com");
   expect(text).not.toContain("webhook.office.com");
-}
-
-function messageOf(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
 }
 
 beforeEach(() => {

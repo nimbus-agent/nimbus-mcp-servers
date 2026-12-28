@@ -5,6 +5,7 @@ import { runSandboxContractTests } from "@nimbus-dev/sdk/testing";
 import {
   approvedStandaloneWrite,
   captureStandaloneTools,
+  inMode,
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import {
@@ -12,7 +13,6 @@ import {
   liveSandboxGate,
   withCleanup,
 } from "../../../scripts/sandbox-live-env.ts";
-import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerUnleashTools } from "../src/tools.ts";
 
 const manifestPath = resolve(fileURLToPath(import.meta.url), "../../nimbus.extension.json");
@@ -45,20 +45,6 @@ describe.skipIf(!live.enabled)(live.title, () => {
   const scope = {
     NIMBUS_MCP_UNLEASH_WRITE_SCOPE: `flag:${target.projectId}/${target.environment}/${target.featureName}`,
   };
-
-  /**
-   * Run `body` in standalone mode, where the connector's own consent kit is the gate. Not a
-   * beforeAll/afterAll pair: Bun counts a skipped describe's hooks as skipped tests.
-   */
-  async function standalone(body: () => Promise<void>): Promise<void> {
-    resetConnectorModeForTests();
-    setConnectorMode("standalone");
-    try {
-      await body();
-    } finally {
-      resetConnectorModeForTests();
-    }
-  }
 
   async function readState(): Promise<Record<string, unknown>> {
     const answer = await withEnv(scope, () =>
@@ -98,7 +84,7 @@ describe.skipIf(!live.enabled)(live.title, () => {
   it(
     "toggles the throwaway flag to the opposite state, confirms it, and restores it",
     () =>
-      standalone(async () => {
+      inMode("standalone", async () => {
         const before = await readState();
         const original = before["enabled"];
         expect(typeof original).toBe("boolean");

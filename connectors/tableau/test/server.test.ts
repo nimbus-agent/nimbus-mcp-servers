@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
   bootOverStubbedStdio,
   connectOverStubbedStdio,
+  handlerFor,
+  payloadOf,
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
-import type { McpListResult, ZodObjectSchema } from "../../../shared/mcp-tool-kit.ts";
-import { registerTableauTools, startConnector } from "../src/server.ts";
+import { startConnector } from "../src/server.ts";
+import { captureTools } from "./fixtures.ts";
 
 // These cases assert the TOOL SURFACE, not the consent gate. Gateway mode is the shape they were
 // written against: the connector registers everything and executor.ts (I2) is the gate. Reset on
@@ -18,62 +20,13 @@ afterEach(() => {
   resetConnectorModeForTests();
 });
 
-/**
- * Minimal server for the consent kit. In gateway mode it never reads the capability surface, but
- * it DOES register through `registerTool` — so this records into the same sink the read registrar
- * fills, or the connector's write tools would vanish from the captured surface.
- */
-function consentFakeServer(sink: (name: string, handler: unknown) => void): never {
-  return {
-    server: { getClientCapabilities: () => undefined },
-    registerTool: (name: string, _cfg: unknown, handler: unknown) => {
-      sink(name, handler);
-      return { disable: () => undefined };
-    },
-    sendToolListChanged: () => undefined,
-    sendLoggingMessage: () => Promise.resolve(),
-  } as unknown as never;
-}
-
-type Handler = (args: unknown) => Promise<McpListResult>;
-
-function captureTools(): Map<string, Handler> {
-  const tools = new Map<string, Handler>();
-  registerTableauTools(
-    <T>(
-      name: string,
-      _desc: string,
-      _schema: ZodObjectSchema<T>,
-      handler: (args: T) => Promise<McpListResult>,
-    ) => {
-      tools.set(name, handler as Handler);
-    },
-    consentFakeServer((n, h) => tools.set(n, h as Handler)),
-  );
-  return tools;
-}
-
-function tool(tools: Map<string, Handler>, name: string): Handler {
-  const handler = tools.get(name);
-  if (handler === undefined) throw new Error(`tool not registered: ${name}`);
-  return handler;
-}
-
-function parsePayload(res: McpListResult): {
+type Payload = {
   items?: unknown[];
   nextCursor?: string | null;
   luid?: string;
   name?: string;
   matches?: unknown[];
-} {
-  return JSON.parse((res.content[0] as { text: string }).text) as {
-    items?: unknown[];
-    nextCursor?: string | null;
-    luid?: string;
-    name?: string;
-    matches?: unknown[];
-  };
-}
+};
 
 describe("tableau server", () => {
   const origFetch = globalThis.fetch;
@@ -100,7 +53,7 @@ describe("tableau server", () => {
       async (varName) => {
         delete process.env[varName];
         const tools = captureTools();
-        await expect(tool(tools, "tableau_get")({ id: "1" })).rejects.toThrow(
+        await expect(handlerFor(tools, "tableau_get")({ id: "1" })).rejects.toThrow(
           `${varName} is not set`,
         );
       },
@@ -114,7 +67,9 @@ describe("tableau server", () => {
       }) as unknown as typeof fetch;
 
       const tools = captureTools();
-      await expect(tool(tools, "tableau_get")({ id: "1" })).rejects.toThrow("Tableau signin 401");
+      await expect(handlerFor(tools, "tableau_get")({ id: "1" })).rejects.toThrow(
+        "Tableau signin 401",
+      );
     });
 
     it("throws on missing token or site id", async () => {
@@ -125,7 +80,7 @@ describe("tableau server", () => {
       }) as unknown as typeof fetch;
 
       const tools = captureTools();
-      await expect(tool(tools, "tableau_get")({ id: "1" })).rejects.toThrow(
+      await expect(handlerFor(tools, "tableau_get")({ id: "1" })).rejects.toThrow(
         "missing credentials.token or credentials.site.id",
       );
     });
@@ -151,7 +106,7 @@ describe("tableau server", () => {
       }) as unknown as typeof fetch;
 
       const tools = captureTools();
-      const out = parsePayload(await tool(tools, "tableau_get")({ id: "view-123" }));
+      const out = payloadOf<Payload>(await handlerFor(tools, "tableau_get")({ id: "view-123" }));
       expect(out).toEqual({ luid: "view-123", name: "My View" });
     });
 
@@ -174,7 +129,7 @@ describe("tableau server", () => {
       }) as unknown as typeof fetch;
 
       const tools = captureTools();
-      await expect(tool(tools, "tableau_get")({ id: "non-existent" })).rejects.toThrow(
+      await expect(handlerFor(tools, "tableau_get")({ id: "non-existent" })).rejects.toThrow(
         "Tableau view not found: non-existent",
       );
     });
@@ -195,7 +150,7 @@ describe("tableau server", () => {
       }) as unknown as typeof fetch;
 
       const tools = captureTools();
-      await expect(tool(tools, "tableau_get")({ id: "view-123" })).rejects.toThrow(
+      await expect(handlerFor(tools, "tableau_get")({ id: "view-123" })).rejects.toThrow(
         "Tableau views 400",
       );
     });
@@ -224,7 +179,9 @@ describe("tableau server", () => {
       }) as unknown as typeof fetch;
 
       const tools = captureTools();
-      const out = parsePayload(await tool(tools, "tableau_list")({ cursor: null, limit: 10 }));
+      const out = payloadOf<Payload>(
+        await handlerFor(tools, "tableau_list")({ cursor: null, limit: 10 }),
+      );
       expect(out.items).toHaveLength(1);
       expect(out.items![0]).toEqual({ luid: "view-123", name: "My View" });
       expect(out.nextCursor).toBeNull();
@@ -252,7 +209,9 @@ describe("tableau server", () => {
       }) as unknown as typeof fetch;
 
       const tools = captureTools();
-      const out = parsePayload(await tool(tools, "tableau_list")({ cursor: null, limit: 10 }));
+      const out = payloadOf<Payload>(
+        await handlerFor(tools, "tableau_list")({ cursor: null, limit: 10 }),
+      );
       expect(out.items).toHaveLength(1);
       expect(out.nextCursor).toBe("2");
     });
@@ -273,7 +232,7 @@ describe("tableau server", () => {
       }) as unknown as typeof fetch;
 
       const tools = captureTools();
-      await expect(tool(tools, "tableau_list")({ cursor: null, limit: 10 })).rejects.toThrow(
+      await expect(handlerFor(tools, "tableau_list")({ cursor: null, limit: 10 })).rejects.toThrow(
         "Tableau views 400",
       );
     });
@@ -294,7 +253,9 @@ describe("tableau server", () => {
       }) as unknown as typeof fetch;
 
       const tools = captureTools();
-      const out = parsePayload(await tool(tools, "tableau_list")({ cursor: null, limit: 10 }));
+      const out = payloadOf<Payload>(
+        await handlerFor(tools, "tableau_list")({ cursor: null, limit: 10 }),
+      );
       expect(out.items).toEqual([]);
       expect(out.nextCursor).toBeNull();
     });
@@ -327,7 +288,9 @@ describe("tableau server", () => {
       }) as unknown as typeof fetch;
 
       const tools = captureTools();
-      const out = parsePayload(await tool(tools, "tableau_search")({ query: "sale", limit: 10 }));
+      const out = payloadOf<Payload>(
+        await handlerFor(tools, "tableau_search")({ query: "sale", limit: 10 }),
+      );
       expect(out.matches).toHaveLength(1);
       expect(out.matches![0]).toEqual({ luid: "v1", name: "Sales" });
     });

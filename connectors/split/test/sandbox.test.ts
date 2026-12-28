@@ -5,6 +5,7 @@ import { runSandboxContractTests } from "@nimbus-dev/sdk/testing";
 import {
   approvedStandaloneWrite,
   captureStandaloneTools,
+  inMode,
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import {
@@ -12,7 +13,6 @@ import {
   liveSandboxGate,
   withCleanup,
 } from "../../../scripts/sandbox-live-env.ts";
-import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerSplitTools } from "../src/tools.ts";
 
 const manifestPath = resolve(fileURLToPath(import.meta.url), "../../nimbus.extension.json");
@@ -40,20 +40,6 @@ const spacedName = (process.env["SPLIT_SANDBOX_ENVIRONMENT_NAME"] ?? "").trim();
 describe.skipIf(!live.enabled)(live.title, () => {
   const workspaceId = live.values["SPLIT_SANDBOX_WORKSPACE_ID"] ?? "";
   const splitName = live.values["SPLIT_SANDBOX_SPLIT"] ?? "";
-
-  /**
-   * Run `body` in standalone mode, where the connector's own consent kit is the gate. Not a
-   * beforeAll/afterAll pair: Bun counts a skipped describe's hooks as skipped tests.
-   */
-  async function standalone(body: () => Promise<void>): Promise<void> {
-    resetConnectorModeForTests();
-    setConnectorMode("standalone");
-    try {
-      await body();
-    } finally {
-      resetConnectorModeForTests();
-    }
-  }
 
   /** Kill, confirm, restore, confirm, for the split in `environment` (an id or a name). */
   async function killAndRestore(environment: string): Promise<void> {
@@ -115,7 +101,9 @@ describe.skipIf(!live.enabled)(live.title, () => {
   it(
     "kills the throwaway split in SPLIT_SANDBOX_ENVIRONMENT, confirms it, and restores it",
     async () => {
-      await standalone(() => killAndRestore(live.values["SPLIT_SANDBOX_ENVIRONMENT"] ?? ""));
+      await inMode("standalone", () =>
+        killAndRestore(live.values["SPLIT_SANDBOX_ENVIRONMENT"] ?? ""),
+      );
     },
     LIVE_TEST_TIMEOUT_MS,
   );
@@ -126,7 +114,7 @@ describe.skipIf(!live.enabled)(live.title, () => {
       : "kills and restores by an environment name with a space (SPLIT_SANDBOX_ENVIRONMENT_NAME)",
     async () => {
       expect(spacedName).toContain(" ");
-      await standalone(() => killAndRestore(spacedName));
+      await inMode("standalone", () => killAndRestore(spacedName));
     },
     LIVE_TEST_TIMEOUT_MS,
   );

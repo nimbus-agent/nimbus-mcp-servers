@@ -3,10 +3,11 @@
 import {
   type CapturedTools,
   captureTools,
-  type FetchStub,
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { registerGoogleCalendarTools } from "../src/tools.ts";
+
+export { requestLog as log } from "../../../scripts/connector-tool-harness.ts";
 
 export const API = "https://www.googleapis.com/calendar/v3";
 export const FULL_SCOPE = "https://www.googleapis.com/auth/calendar";
@@ -24,10 +25,6 @@ export const SAME_KIND =
 export const END_AFTER = "end.dateTime must be after start.dateTime";
 export const RECURRING_ZONE =
   "a recurring timed event needs start.timeZone and end.timeZone (an IANA name such as Europe/Berlin): Google expands the recurrence in that zone";
-
-export function log(stub: FetchStub): string[] {
-  return stub.calls.map((c) => `${c.method} ${c.url}`);
-}
 
 /** The tools a gateway registers for a token holding `scopes`. */
 export async function gatewayTools(scopes: string | undefined): Promise<CapturedTools> {

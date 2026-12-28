@@ -2,18 +2,17 @@ import { describe, expect, it } from "bun:test";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runSandboxContractTests } from "@nimbus-dev/sdk/testing";
-import { approvedStandaloneWrite, captureTools } from "../../../scripts/connector-tool-harness.ts";
+import {
+  approvedStandaloneWrite,
+  captureTools,
+  inMode,
+} from "../../../scripts/connector-tool-harness.ts";
 import {
   LIVE_TEST_TIMEOUT_MS,
   liveSandboxGate,
   sandboxName,
   withCleanup,
 } from "../../../scripts/sandbox-live-env.ts";
-import {
-  type ConnectorMode,
-  resetConnectorModeForTests,
-  setConnectorMode,
-} from "../../../shared/connector-mode.ts";
 import { registerVantageTools } from "../src/tools.ts";
 
 const manifestPath = resolve(fileURLToPath(import.meta.url), "../../nimbus.extension.json");
@@ -23,20 +22,6 @@ describe.skipIf(!process.env["NIMBUS_TEST_HARNESS"])("sandbox contract", () => {
     await expect(runSandboxContractTests(manifestPath)).resolves.toBeUndefined();
   });
 });
-
-/**
- * Run `body` with the connector mode locked to `mode`. Not a beforeAll/afterAll pair: Bun counts a
- * skipped describe's hooks as skipped tests.
- */
-async function inMode(mode: ConnectorMode, body: () => Promise<void>): Promise<void> {
-  resetConnectorModeForTests();
-  setConnectorMode(mode);
-  try {
-    await body();
-  } finally {
-    resetConnectorModeForTests();
-  }
-}
 
 /** The first token in a list page, or undefined when the page is empty. */
 function firstToken(page: unknown): string | undefined {

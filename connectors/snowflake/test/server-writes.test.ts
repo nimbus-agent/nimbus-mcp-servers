@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { payloadOf } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
-import type { McpListResult, ZodObjectSchema } from "../../../shared/mcp-tool-kit.ts";
-import { registerSnowflakeTools } from "../src/server.ts";
+import type { McpListResult } from "../../../shared/mcp-tool-kit.ts";
+import { captureTools } from "./fixtures.ts";
 
 // These cases assert the TOOL SURFACE, not the consent gate. Gateway mode is the shape they were
 // written against: the connector registers everything and executor.ts (I2) is the gate. Reset on
@@ -14,38 +15,7 @@ afterEach(() => {
   resetConnectorModeForTests();
 });
 
-/**
- * Minimal server for the consent kit. In gateway mode it never reads the capability surface, but
- * it DOES register through `registerTool` — so this records into the same sink the read registrar
- * fills, or the connector's write tools would vanish from the captured surface.
- */
-function consentFakeServer(sink: (name: string, handler: unknown) => void): never {
-  return {
-    server: { getClientCapabilities: () => undefined },
-    registerTool: (name: string, _cfg: unknown, handler: unknown) => {
-      sink(name, handler);
-      return { disable: () => undefined };
-    },
-    sendToolListChanged: () => undefined,
-    sendLoggingMessage: () => Promise.resolve(),
-  } as unknown as never;
-}
-
 type Handler = (args: unknown) => Promise<McpListResult>;
-
-function captureTools(): Map<string, Handler> {
-  const tools = new Map<string, Handler>();
-  registerSnowflakeTools(
-    <T>(n: string, _d: string, _s: ZodObjectSchema<T>, h: (a: T) => Promise<McpListResult>) =>
-      tools.set(n, h as Handler),
-    consentFakeServer((n, h) => tools.set(n, h as Handler)),
-  );
-  return tools;
-}
-
-function payload(res: McpListResult): Record<string, unknown> {
-  return JSON.parse((res.content[0] as { text: string }).text) as Record<string, unknown>;
-}
 
 describe("snowflake write tools", () => {
   const origFetch = globalThis.fetch;
@@ -67,7 +37,7 @@ describe("snowflake write tools", () => {
   });
 
   it("snowflake_tag_set issues ALTER ... SET TAG with escaped literal", async () => {
-    const out = payload(
+    const out = payloadOf(
       await (captureTools().get("snowflake_tag_set") as Handler)({
         object: "DB.SCHEMA.T",
         tag: "GOVERNANCE.PII",
@@ -85,7 +55,7 @@ describe("snowflake write tools", () => {
   });
 
   it("snowflake_comment_set issues COMMENT ON TABLE with escaped literal", async () => {
-    const out = payload(
+    const out = payloadOf(
       await (captureTools().get("snowflake_comment_set") as Handler)({
         object: "DB.SCHEMA.T",
         comment: "it's fine",
@@ -97,7 +67,7 @@ describe("snowflake write tools", () => {
   });
 
   it("accepts a double-quoted identifier part", async () => {
-    const out = payload(
+    const out = payloadOf(
       await (captureTools().get("snowflake_comment_set") as Handler)({
         object: `DB.SCHEMA."My-Table"`,
         comment: "c",

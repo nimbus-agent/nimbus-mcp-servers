@@ -180,6 +180,12 @@ bun run check
 That is lint, typecheck, every audit and the full suite. CI runs the same on Ubuntu, macOS and
 Windows.
 
+A connector's own tests take their scaffolding from `scripts/connector-tool-harness.ts`:
+`captureTools` registers the tools without a server, `stubFetch` answers `fetch` without a network,
+`withEnv` sets the variables for one call, `approvedStandaloneWrite` makes one approved write and
+reads its audit log back, and `errorOf` returns the error a call must end with. What several test
+files of one connector share goes into its `test/fixtures.ts`.
+
 A new connector is picked up automatically by `scripts/connector-tool-contract.test.ts`, which will
 hold it to the same properties as the others — including that every tool refuses by name before
 sending anything when its credential is missing (`opencost` and `kubecost`, whose cluster-local

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { consentFakeServer, payloadOf } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import type { McpListResult, ZodObjectSchema } from "../../../shared/mcp-tool-kit.ts";
 import { registerMlflowTools } from "../src/server.ts";
@@ -14,23 +15,6 @@ afterEach(() => {
   resetConnectorModeForTests();
 });
 
-/**
- * Minimal server for the consent kit. In gateway mode it never reads the capability surface, but
- * it DOES register through `registerTool` — so this records into the same sink the read registrar
- * fills, or the connector's write tools would vanish from the captured surface.
- */
-function consentFakeServer(sink: (name: string, handler: unknown) => void): never {
-  return {
-    server: { getClientCapabilities: () => undefined },
-    registerTool: (name: string, _cfg: unknown, handler: unknown) => {
-      sink(name, handler);
-      return { disable: () => undefined };
-    },
-    sendToolListChanged: () => undefined,
-    sendLoggingMessage: () => Promise.resolve(),
-  } as unknown as never;
-}
-
 type Handler = (args: unknown) => Promise<McpListResult>;
 
 function captureTools(): Map<string, Handler> {
@@ -41,10 +25,6 @@ function captureTools(): Map<string, Handler> {
     consentFakeServer((n, h) => tools.set(n, h as Handler)),
   );
   return tools;
-}
-
-function payload(res: McpListResult): Record<string, unknown> {
-  return JSON.parse((res.content[0] as { text: string }).text) as Record<string, unknown>;
 }
 
 describe("mlflow write tools", () => {
@@ -70,7 +50,7 @@ describe("mlflow write tools", () => {
   });
 
   it("mlflow_model_promote sends stage=Production and archive_existing_versions=true by default", async () => {
-    const out = payload(
+    const out = payloadOf(
       await (captureTools().get("mlflow_model_promote") as Handler)({
         name: "ranker",
         version: "4",

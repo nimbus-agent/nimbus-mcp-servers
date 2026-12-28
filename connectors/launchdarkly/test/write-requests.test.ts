@@ -14,6 +14,7 @@ import {
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerLaunchdarklyTools } from "../src/tools.ts";
+import { configured } from "./fixtures.ts";
 
 const API = "https://app.launchdarkly.com/api/v2";
 const SEMANTIC = "application/json; domain-model=launchdarkly.semanticpatch";
@@ -55,9 +56,6 @@ function serve(reply: StubReply | ((req: RecordedRequest) => StubReply | undefin
   return http;
 }
 
-const withToken = (fn: () => Promise<void>): Promise<void> =>
-  withEnv({ LAUNCHDARKLY_TOKEN: "api-ld", LAUNCHDARKLY_BASE_URL: undefined }, fn);
-
 beforeEach(() => {
   resetConnectorModeForTests();
 });
@@ -78,7 +76,7 @@ describe("launchdarkly writes (gateway mode)", () => {
 
   it("toggle on sends a semantic patch with the domain-model Content-Type and a bare token", async () => {
     const stub = serve('{"environments":{"production":{"on":true}}}');
-    await withToken(async () => {
+    await configured(async () => {
       expect(await tools.callJson("launchdarkly_flag_toggle", { ...FLAG, on: true })).toEqual({
         ok: true,
         confirmed: true,
@@ -98,7 +96,7 @@ describe("launchdarkly writes (gateway mode)", () => {
   });
 
   it("toggle reports confirmed:false when the reply echoes the opposite state or none", async () => {
-    await withToken(async () => {
+    await configured(async () => {
       serve('{"environments":{"production":{"on":false}}}');
       expect(await tools.callJson("launchdarkly_flag_toggle", { ...FLAG, on: true })).toMatchObject(
         { ok: true, confirmed: false, on: false },
@@ -135,7 +133,7 @@ describe("launchdarkly writes (gateway mode)", () => {
         },
       },
     });
-    await withToken(async () => {
+    await configured(async () => {
       serve(JSON.stringify(echo(60000, 40000)));
       expect(
         await tools.callJson("launchdarkly_flag_rollout_set", { ...FLAG, weights }),
@@ -153,7 +151,7 @@ describe("launchdarkly writes (gateway mode)", () => {
 
   it("toggle off sends turnFlagOff", async () => {
     const stub = serve("{}");
-    await withToken(async () => {
+    await configured(async () => {
       await tools.call("launchdarkly_flag_toggle", { ...FLAG, on: false });
     });
     expect(JSON.parse(stub.only.body ?? "null")).toMatchObject({
@@ -174,7 +172,7 @@ describe("launchdarkly writes (gateway mode)", () => {
 
   it("surfaces the 405 an approval-gated environment answers, with its body", async () => {
     serve({ status: 405, body: "approval required" });
-    await withToken(async () => {
+    await configured(async () => {
       await expect(tools.call("launchdarkly_flag_toggle", { ...FLAG, on: true })).rejects.toThrow(
         /405.*approval required/,
       );
@@ -183,7 +181,7 @@ describe("launchdarkly writes (gateway mode)", () => {
 
   it("refuses keys that could reach another path, before any request", async () => {
     const stub = serve("{}");
-    await withToken(async () => {
+    await configured(async () => {
       for (const bad of ["../x", "a/b", "a b", "a?x=1", "", ".", ".."]) {
         await expect(
           tools.call("launchdarkly_flag_toggle", { ...FLAG, flagKey: bad, on: true }),
@@ -198,7 +196,7 @@ describe("launchdarkly writes (gateway mode)", () => {
 
   it("refuses a 302 to another origin and sends nothing there", async () => {
     const stub = serve({ status: 302, headers: { Location: "https://evil.test/steal" } });
-    await withToken(async () => {
+    await configured(async () => {
       await expect(tools.call("launchdarkly_flag_toggle", { ...FLAG, on: true })).rejects.toThrow(
         /redirect/i,
       );
@@ -208,7 +206,7 @@ describe("launchdarkly writes (gateway mode)", () => {
 
   it("a read follows no redirect to another origin either", async () => {
     const stub = serve({ status: 302, headers: { Location: "https://evil.test/steal" } });
-    await withToken(async () => {
+    await configured(async () => {
       await expect(tools.call("launchdarkly_flag_state_get", FLAG)).rejects.toThrow(
         /another origin/,
       );
@@ -218,7 +216,7 @@ describe("launchdarkly writes (gateway mode)", () => {
 
   it("rollout_set sends thousandths keyed by variation id", async () => {
     const stub = serve("{}");
-    await withToken(async () => {
+    await configured(async () => {
       await tools.call("launchdarkly_flag_rollout_set", {
         ...FLAG,
         weights: [
@@ -242,7 +240,7 @@ describe("launchdarkly writes (gateway mode)", () => {
 
   it("rollout_set accepts three decimals that sum to 100", async () => {
     const stub = serve("{}");
-    await withToken(async () => {
+    await configured(async () => {
       await tools.call("launchdarkly_flag_rollout_set", {
         ...FLAG,
         weights: [
@@ -275,7 +273,7 @@ describe("launchdarkly writes (gateway mode)", () => {
         { variationId: "b", percent: 49.9999 },
       ],
     ];
-    await withToken(async () => {
+    await configured(async () => {
       for (const weights of bad) {
         await expect(
           tools.call("launchdarkly_flag_rollout_set", { ...FLAG, weights }),
@@ -316,7 +314,7 @@ describe("launchdarkly_flag_state_get", () => {
 
   it("reads one environment and resolves variation indices to ids", async () => {
     const stub = serve(JSON.stringify(FLAG_DOC));
-    await withToken(async () => {
+    await configured(async () => {
       expect(await tools.callJson("launchdarkly_flag_state_get", FLAG)).toEqual({
         ...FLAG,
         on: true,
@@ -346,7 +344,7 @@ describe("launchdarkly_flag_state_get", () => {
       contextKind: "user",
     });
     serve(JSON.stringify(doc));
-    await withToken(async () => {
+    await configured(async () => {
       const out = (await tools.callJson("launchdarkly_flag_state_get", FLAG)) as {
         fallthrough: Record<string, unknown>;
       };
@@ -357,7 +355,7 @@ describe("launchdarkly_flag_state_get", () => {
 
   it("shows a single-variation fallthrough", async () => {
     serve(JSON.stringify(FLAG_DOC));
-    await withToken(async () => {
+    await configured(async () => {
       const out = (await tools.callJson("launchdarkly_flag_state_get", {
         ...FLAG,
         environmentKey: "staging",
@@ -370,7 +368,7 @@ describe("launchdarkly_flag_state_get", () => {
 
   it("throws when the environment is absent", async () => {
     serve(JSON.stringify(FLAG_DOC));
-    await withToken(async () => {
+    await configured(async () => {
       await expect(
         tools.call("launchdarkly_flag_state_get", { ...FLAG, environmentKey: "qa" }),
       ).rejects.toThrow("environment not found: qa");
@@ -411,7 +409,7 @@ describe("launchdarkly writes (standalone mode)", () => {
   it("captures the previous fallthrough before a rollout change", async () => {
     const tools = await standalone("flag:web/production/new-checkout");
     const stub = serve((req) => (req.method === "GET" ? JSON.stringify(FLAG_DOC) : "{}"));
-    await withToken(async () => {
+    await configured(async () => {
       await tools.call("launchdarkly_flag_rollout_set", {
         ...FLAG,
         weights: [
@@ -440,7 +438,7 @@ describe("launchdarkly writes (standalone mode)", () => {
   it("is out of scope for another environment, with no request", async () => {
     const tools = await standalone("flag:web/staging/new-checkout");
     const stub = serve("{}");
-    await withToken(async () => {
+    await configured(async () => {
       expect(await tools.callJson("launchdarkly_flag_toggle", { ...FLAG, on: true })).toEqual({
         ok: false,
         error:

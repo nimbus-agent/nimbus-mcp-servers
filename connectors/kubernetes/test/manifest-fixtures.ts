@@ -98,3 +98,10 @@ export function fakeCluster() {
   };
   return { world, seen, reset, answer };
 }
+
+export const svc = (name = "api", port = 80) => ({
+  apiVersion: "v1",
+  kind: "Service",
+  metadata: { name, namespace: "shop" },
+  spec: { ports: [port] },
+});

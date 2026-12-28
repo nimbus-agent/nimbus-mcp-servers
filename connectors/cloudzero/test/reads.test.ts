@@ -9,7 +9,7 @@ import {
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerCloudzeroToolsWith } from "../src/tools.ts";
-import { API_KEY, BASE, DIMENSIONS, SECRETS, VIEW, views } from "./fixtures.ts";
+import { API_KEY, BASE, configured, DIMENSIONS, SECRETS, VIEW, views } from "./fixtures.ts";
 
 // The writes register through the consent kit, which builds them only once the mode is set.
 beforeEach(() => {
@@ -38,10 +38,6 @@ let tools: CapturedTools;
 beforeEach(() => {
   tools = captureTools((server: never) => registerCloudzeroToolsWith(server, {}));
 });
-
-function configured<T>(fn: () => Promise<T>, env: Record<string, string | undefined> = {}) {
-  return withEnv({ CLOUDZERO_API_KEY: API_KEY, CLOUDZERO_TEST_KEY: undefined, ...env }, fn);
-}
 
 describe("cloudzero_dimension_list", () => {
   it("sends the raw key, with no Bearer prefix, and lists the dimensions", async () => {

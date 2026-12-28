@@ -58,8 +58,7 @@ export const rowOf = (id: string, extra: Reply = {}): Reply => ({
 export function awsReply(w: World): (command: readonly string[]) => ScriptedReply {
   let polls = 0;
   return (cmd) => {
-    const flag = (f: string): string | undefined =>
-      cmd.includes(f) ? cmd[cmd.indexOf(f) + 1] : undefined;
+    const flag = (f: string): string | undefined => flagValue(cmd, f);
     switch (cmd[2]) {
       case "describe-stacks":
         return w.stackStatus === undefined
@@ -129,3 +128,7 @@ export function savePlanIn(
   writeFileSync(file, bytes);
   return { file, hash: sha(bytes) };
 }
+
+/** The argument after `flag` in a recorded command, if the command has it. */
+export const flagValue = (cmd: readonly string[], flag: string): string | undefined =>
+  cmd.includes(flag) ? cmd[cmd.indexOf(flag) + 1] : undefined;

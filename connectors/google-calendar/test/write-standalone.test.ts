@@ -1,10 +1,11 @@
 // Which tokens list the writes, and the writes outside the gateway.
 
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  auditDetail,
   captureStandaloneTools,
   type FetchStub,
   type RecordedRequest,
@@ -101,17 +102,6 @@ describe("google calendar writes (standalone mode)", () => {
     return cap;
   }
 
-  function audited(outcome: string): Record<string, unknown> | undefined {
-    return readFileSync(auditLog, "utf8")
-      .trim()
-      .split("\n")
-      .map(
-        (l) =>
-          (JSON.parse(l) as { entry: { outcome: string; detail: Record<string, unknown> } }).entry,
-      )
-      .find((e) => e.outcome === outcome)?.detail;
-  }
-
   /** Call `name` and expect `{ ok: false, error }` with no prompt and no request. */
   async function refusedBeforePrompt(
     name: string,
@@ -185,7 +175,7 @@ describe("google calendar writes (standalone mode)", () => {
       `GET ${API}/calendars/primary/events/e1`,
       `PATCH ${API}/calendars/primary/events/e1?sendUpdates=none`,
     ]);
-    expect(audited("executed")?.["preState"]).toEqual({
+    expect(auditDetail(auditLog, "executed")?.["preState"]).toEqual({
       id: "e1",
       status: "confirmed",
       summary: "Old",
@@ -216,7 +206,7 @@ describe("google calendar writes (standalone mode)", () => {
       `GET ${API}/calendars/primary/events/e1`,
       `DELETE ${API}/calendars/primary/events/e1?sendUpdates=none`,
     ]);
-    expect(audited("executed")?.["preState"]).toEqual({
+    expect(auditDetail(auditLog, "executed")?.["preState"]).toEqual({
       id: "e1",
       summary: "Gone soon",
       start: START,
@@ -233,6 +223,9 @@ describe("google calendar writes (standalone mode)", () => {
     await withEnv({ GOOGLE_OAUTH_ACCESS_TOKEN: TOKEN }, async () => {
       await cap.tools.call("gcal_event_delete", { eventId: "e1" });
     });
-    expect(audited("executed")?.["preState"]).toEqual({ resolved: false, status: 404 });
+    expect(auditDetail(auditLog, "executed")?.["preState"]).toEqual({
+      resolved: false,
+      status: 404,
+    });
   });
 });

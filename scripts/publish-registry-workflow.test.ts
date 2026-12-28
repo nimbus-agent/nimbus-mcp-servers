@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LAYOUT } from "./publish-registry.ts";
 import { ROOT } from "./publish-registry-fixtures.ts";
+import { stepNamed } from "./workflow-fixtures.ts";
 
 /** A GitHub Actions expression, `${{ … }}`, as the parsed workflow holds it. */
 const gha = (expression: string): string => `\${{ ${expression} }}`;
@@ -74,8 +75,6 @@ describe("the registry workflow", () => {
   const scoreSteps = score?.steps ?? [];
   const publishSteps = publish?.steps ?? [];
   const allSteps = [...preflightSteps, ...packSteps, ...scoreSteps, ...publishSteps];
-  const stepNamed = (steps: Step[], name: string): Step | undefined =>
-    steps.find((s) => s.name === name);
   const indexNamed = (steps: Step[], name: string): number =>
     steps.findIndex((s) => s.name === name);
   const isDownload = (s: Step): boolean => (s.uses ?? "").startsWith("actions/download-artifact@");

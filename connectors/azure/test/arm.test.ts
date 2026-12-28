@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { stubSpawn } from "../../../scripts/connector-tool-harness.ts";
+import {
+  caught,
+  jsonResponse,
+  queuedFetch,
+  stubSpawn,
+} from "../../../scripts/connector-tool-harness.ts";
 import { ARM_BASE, ArmError, type ArmFetch, armClient, skipTokenOf } from "../src/arm.ts";
 
 const TENANT = "11111111-1111-1111-1111-111111111111";
@@ -10,43 +15,12 @@ const SP_ENV = {
   AZURE_CLIENT_SECRET: SECRET,
 };
 
-interface Call {
-  readonly url: string;
-  readonly init: RequestInit;
-}
-
-/** A fake fetch: each call takes the next reply; every request is recorded. */
-function fakeFetch(replies: Array<Response | (() => Response)>): {
-  fetch: ArmFetch;
-  calls: Call[];
-} {
-  const calls: Call[] = [];
-  const fetch: ArmFetch = async (url, init) => {
-    calls.push({ url, init });
-    const next = replies.shift();
-    if (next === undefined) throw new Error(`unexpected request to ${url}`);
-    return typeof next === "function" ? next() : next;
-  };
-  return { fetch, calls };
-}
-
 const tokenReply = (token = "tok-1", expiresIn = 3600) =>
   new Response(JSON.stringify({ access_token: token, expires_in: expiresIn }), { status: 200 });
-const json = (body: unknown, status = 200, headers?: Record<string, string>) =>
-  new Response(JSON.stringify(body), { status, headers });
-
-async function caught(p: Promise<unknown>): Promise<Error> {
-  try {
-    await p;
-  } catch (e) {
-    return e as Error;
-  }
-  throw new Error("expected a throw");
-}
 
 describe("the service-principal token", () => {
   test("is fetched from the login host with a form body, then sent as a bearer token to ARM", async () => {
-    const f = fakeFetch([tokenReply(), json({ ok: 1 })]);
+    const f = queuedFetch([tokenReply(), jsonResponse({ ok: 1 })]);
     const arm = armClient({ fetch: f.fetch, env: () => SP_ENV, now: () => 1_000 });
     const r = await arm("GET", "/subscriptions/x/providers/A", {
       "api-version": "2026-06-01",
@@ -70,15 +44,15 @@ describe("the service-principal token", () => {
 
   test("is reused while it lives, refreshed when it is 60 s from expiring, and dropped on a 401", async () => {
     let now = 0;
-    const f = fakeFetch([
+    const f = queuedFetch([
       tokenReply("a", 3600),
-      json({}),
-      json({}),
+      jsonResponse({}),
+      jsonResponse({}),
       tokenReply("b", 3600),
-      json({}),
-      json({}, 401),
+      jsonResponse({}),
+      jsonResponse({}, 401),
       tokenReply("c", 3600),
-      json({}),
+      jsonResponse({}),
     ]);
     const arm = armClient({ fetch: f.fetch, env: () => SP_ENV, now: () => now });
     await arm("GET", "/a", { "api-version": "1" });
@@ -95,7 +69,7 @@ describe("the service-principal token", () => {
   });
 
   test("a partial set of the three variables is an error naming the missing ones, before any request", async () => {
-    const f = fakeFetch([]);
+    const f = queuedFetch([]);
     let azCalled = false;
     const arm = armClient({
       fetch: f.fetch,
@@ -117,8 +91,11 @@ describe("the service-principal token", () => {
   });
 
   test("a refused token names the OAuth code only, never the secret, the form body or the reply", async () => {
-    const f = fakeFetch([
-      json({ error: "invalid_client", error_description: `bad secret ${SECRET} trace` }, 401),
+    const f = queuedFetch([
+      jsonResponse(
+        { error: "invalid_client", error_description: `bad secret ${SECRET} trace` },
+        401,
+      ),
     ]);
     const e = await caught(
       armClient({ fetch: f.fetch, env: () => SP_ENV })("GET", "/a", { "api-version": "1" }),
@@ -131,7 +108,7 @@ describe("the service-principal token", () => {
   });
 
   test("an OAuth code that is not a plain code is not quoted", async () => {
-    const f = fakeFetch([json({ error: "x <script> y" }, 400)]);
+    const f = queuedFetch([jsonResponse({ error: "x <script> y" }, 400)]);
     const e = await caught(
       armClient({ fetch: f.fetch, env: () => SP_ENV })("GET", "/a", { "api-version": "1" }),
     );
@@ -141,7 +118,7 @@ describe("the service-principal token", () => {
 
   test("a redirect from the login host is refused, so the secret is never re-sent", async () => {
     for (const status of [302, 307]) {
-      const f = fakeFetch([
+      const f = queuedFetch([
         new Response(null, { status, headers: { location: "https://evil.example/t" } }),
       ]);
       const e = await caught(
@@ -156,7 +133,7 @@ describe("the service-principal token", () => {
 describe("the az fallback", () => {
   test("with no variable set, az's token is used and its expires_on read", async () => {
     let azCalls = 0;
-    const f = fakeFetch([json({}), json({})]);
+    const f = queuedFetch([jsonResponse({}), jsonResponse({})]);
     const arm = armClient({
       fetch: f.fetch,
       env: () => ({}),
@@ -174,7 +151,7 @@ describe("the az fallback", () => {
 
   test("a token with no readable lifetime serves one call only", async () => {
     let azCalls = 0;
-    const f = fakeFetch([json({}), json({})]);
+    const f = queuedFetch([jsonResponse({}), jsonResponse({})]);
     const arm = armClient({
       fetch: f.fetch,
       env: () => ({}),
@@ -190,7 +167,7 @@ describe("the az fallback", () => {
 
   test("an az that never answers is abandoned at the token timeout", async () => {
     const arm = armClient({
-      fetch: fakeFetch([]).fetch,
+      fetch: queuedFetch([]).fetch,
       env: () => ({}),
       azToken: () => new Promise(() => {}),
       tokenTimeoutMs: 20,
@@ -202,7 +179,7 @@ describe("the az fallback", () => {
 
   test("an az reply without a token is an error", async () => {
     const arm = armClient({
-      fetch: fakeFetch([]).fetch,
+      fetch: queuedFetch([]).fetch,
       env: () => ({}),
       azToken: async () => ({}),
     });
@@ -212,7 +189,7 @@ describe("the az fallback", () => {
 
 describe("ARM requests", () => {
   const arm = (replies: Array<Response>) => {
-    const f = fakeFetch([tokenReply(), ...replies]);
+    const f = queuedFetch([tokenReply(), ...replies]);
     return { call: armClient({ fetch: f.fetch, env: () => SP_ENV }), calls: f.calls };
   };
 
@@ -243,7 +220,7 @@ describe("ARM requests", () => {
   });
 
   test("a JSON body is sent with its content type", async () => {
-    const a = arm([json({ id: 1 }, 201)]);
+    const a = arm([jsonResponse({ id: 1 }, 201)]);
     expect(await a.call("PUT", "/a", { "api-version": "1" }, { x: 1 })).toEqual({
       status: 201,
       body: { id: 1 },
@@ -254,7 +231,7 @@ describe("ARM requests", () => {
 
   test("a non-2xx is an ArmError with the status and a bounded snippet", async () => {
     const e = await caught(
-      arm([json({ error: { code: "NotFound", message: "x".repeat(900) } }, 404)]).call(
+      arm([jsonResponse({ error: { code: "NotFound", message: "x".repeat(900) } }, 404)]).call(
         "GET",
         "/b",
         { "api-version": "1" },
@@ -277,7 +254,7 @@ describe("ARM requests", () => {
     ];
     for (const [headers, seconds] of cases) {
       const e = await caught(
-        arm([json({}, 429, headers)]).call("POST", "/q", { "api-version": "1" }, {}),
+        arm([jsonResponse({}, 429, headers)]).call("POST", "/q", { "api-version": "1" }, {}),
       );
       expect((e as ArmError).retryAfterSeconds).toBe(seconds);
     }
@@ -317,7 +294,7 @@ describe("skipTokenOf", () => {
 
 describe("sign-in replies and settings it cannot use", () => {
   test("a tenant id that is not one never reaches the network", async () => {
-    const f = fakeFetch([]);
+    const f = queuedFetch([]);
     const arm = armClient({
       fetch: f.fetch,
       env: () => ({ ...SP_ENV, AZURE_TENANT_ID: "a/b" }),
@@ -329,7 +306,7 @@ describe("sign-in replies and settings it cannot use", () => {
   });
 
   test("a 200 that is not JSON has no access token", async () => {
-    const f = fakeFetch([new Response("<html>", { status: 200 })]);
+    const f = queuedFetch([new Response("<html>", { status: 200 })]);
     const arm = armClient({ fetch: f.fetch, env: () => SP_ENV });
     expect((await caught(arm("GET", "/subscriptions/x", {}))).message).toBe(
       "Azure sign-in returned no access token",
@@ -339,7 +316,7 @@ describe("sign-in replies and settings it cannot use", () => {
   test("with nothing injected for az, the az CLI is asked for an ARM token", async () => {
     const spawn = stubSpawn({ stdout: JSON.stringify({ accessToken: "from-az" }) });
     try {
-      const f = fakeFetch([json({})]);
+      const f = queuedFetch([jsonResponse({})]);
       await armClient({ fetch: f.fetch, env: () => ({}) })("GET", "/subscriptions/x", {});
       expect(spawn.calls.map((c) => c.command)).toEqual([
         [

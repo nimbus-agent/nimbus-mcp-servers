@@ -13,8 +13,8 @@ import {
   registerSupersetTools,
   SUPERSET_TOOL_NAMES,
 } from "../src/tools.ts";
+import { BASE, configured } from "./fixtures.ts";
 
-const BASE = "https://superset.example.com";
 const LOGIN_URL = `${BASE}/api/v1/security/login`;
 const LOGIN = '{"access_token":"jwt-1","refresh_token":"r"}';
 
@@ -38,14 +38,6 @@ function serve(api: StubReply, login: StubReply = LOGIN): FetchStub {
   http?.restore();
   http = stubFetch((req: RecordedRequest) => (req.url === LOGIN_URL ? login : api));
   return http;
-}
-
-/** Run `fn` against a base URL with a trailing slash, which must not double into the path. */
-function configured(fn: () => Promise<void>): Promise<void> {
-  return withEnv(
-    { SUPERSET_URL: `${BASE}/`, SUPERSET_USERNAME: "admin", SUPERSET_PASSWORD: "pw" },
-    fn,
-  );
 }
 
 beforeEach(() => {

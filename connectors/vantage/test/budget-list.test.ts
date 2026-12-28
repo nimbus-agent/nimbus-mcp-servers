@@ -5,11 +5,10 @@ import {
   type FetchStub,
   type StubReply,
   stubFetch,
-  withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerVantageToolsWith } from "../src/tools.ts";
-import { BUDGET, BUDGETS_LAST_PAGE, BUDGETS_PAGE_ONE, TEST_TOKEN } from "./fixtures.ts";
+import { BUDGET, BUDGETS_LAST_PAGE, BUDGETS_PAGE_ONE, configured } from "./fixtures.ts";
 
 // The budget writes register through the consent kit, which builds them only once the mode is
 // set: gateway mode, as the gateway spawns the connector.
@@ -32,10 +31,6 @@ function serve(reply: StubReply): FetchStub {
   http?.restore();
   http = stubFetch(reply);
   return http;
-}
-
-function configured(fn: () => Promise<void>, env: Record<string, string | undefined> = {}) {
-  return withEnv({ VANTAGE_API_TOKEN: TEST_TOKEN, VANTAGE_WORKSPACE_TOKEN: undefined, ...env }, fn);
 }
 
 beforeEach(() => {

@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
-import { captureTools, refusalSaying, stubSpawn } from "../../../scripts/connector-tool-harness.ts";
+import {
+  captureTools,
+  parseResult,
+  refusalSaying,
+  stubSpawn,
+} from "../../../scripts/connector-tool-harness.ts";
 import { registerCloudwatchTools } from "../src/tools.ts";
 
 function stubServer() {
@@ -15,22 +20,6 @@ function stubServer() {
     },
     tools,
   };
-}
-
-/** Parse the JSON payload from an mcpJsonResult content envelope. */
-function parseResult(result: unknown): unknown {
-  if (
-    typeof result === "object" &&
-    result !== null &&
-    "content" in result &&
-    Array.isArray((result as { content: unknown[] }).content)
-  ) {
-    const first = (result as { content: { type: string; text: string }[] }).content[0];
-    if (first?.type === "text") {
-      return JSON.parse(first.text) as unknown;
-    }
-  }
-  return result;
 }
 
 describe("registerCloudwatchTools", () => {

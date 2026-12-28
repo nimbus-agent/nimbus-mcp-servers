@@ -9,8 +9,7 @@ import {
   withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { PREFECT_TOOL_NAMES, registerPrefectTools } from "../src/tools.ts";
-
-const API = "https://prefect.example.com/api";
+import { API, cloud } from "./fixtures.ts";
 
 const DEPLOYMENTS = [
   {
@@ -32,11 +31,6 @@ function serve(reply: StubReply): FetchStub {
   http?.restore();
   http = stubFetch(reply);
   return http;
-}
-
-/** Prefect Cloud: an API key is sent as a bearer token. */
-function cloud(fn: () => Promise<void>): Promise<void> {
-  return withEnv({ PREFECT_API_URL: `${API}/`, PREFECT_API_KEY: "pnu_key" }, fn);
 }
 
 beforeEach(() => {

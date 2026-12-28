@@ -4,27 +4,15 @@ import {
   captureTools,
   type FetchStub,
   stubFetch,
-  withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { __resetWizTokenForTests, registerWizTools } from "../src/tools.ts";
+import { configured } from "./fixtures.ts";
 
 const API = "https://api.app.wiz.io/graphql";
 const AUTH = "https://auth.app.wiz.io/oauth/token";
 
 let tools: CapturedTools;
 let http: FetchStub | undefined;
-
-function configured(fn: () => Promise<void>): Promise<void> {
-  return withEnv(
-    {
-      WIZ_CLIENT_ID: "client-id",
-      WIZ_CLIENT_SECRET: "client-secret",
-      WIZ_API_URL: undefined,
-      WIZ_AUTH_URL: undefined,
-    },
-    fn,
-  );
-}
 
 beforeEach(() => {
   __resetWizTokenForTests();

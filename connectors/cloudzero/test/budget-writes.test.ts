@@ -8,12 +8,11 @@ import {
   type RecordedRequest,
   type StubReply,
   stubFetch,
-  withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { budgetUpdateBody } from "../src/budget.ts";
 import { registerCloudzeroTools } from "../src/tools.ts";
-import { API_KEY, BASE, BUDGET } from "./fixtures.ts";
+import { API_KEY, BASE, BUDGET, configured, writeOf } from "./fixtures.ts";
 
 const WRITES = ["cloudzero_budget_create", "cloudzero_budget_update", "cloudzero_budget_delete"];
 const register = (server: never) => registerCloudzeroTools(server);
@@ -49,16 +48,8 @@ function serveWith(
   return serve((req) => (req.method === "GET" ? read : write));
 }
 
-function configured<T>(fn: () => Promise<T>, env: Record<string, string | undefined> = {}) {
-  return withEnv({ CLOUDZERO_API_KEY: API_KEY, CLOUDZERO_TEST_KEY: undefined, ...env }, fn);
-}
-
 function bodyOf(req: RecordedRequest | undefined): unknown {
   return JSON.parse(req?.body ?? "null");
-}
-
-function writeOf(stub: FetchStub): RecordedRequest | undefined {
-  return stub.calls.find((c) => c.method !== "GET");
 }
 
 beforeEach(() => {

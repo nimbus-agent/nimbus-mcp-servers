@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { captureStandaloneTools } from "../../../scripts/connector-tool-harness.ts";
+import {
+  captureStandaloneTools,
+  consentFakeServer,
+  handlerFor,
+  payloadOf,
+} from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import type { McpListResult, ZodObjectSchema } from "../../../shared/mcp-tool-kit.ts";
 import { registerBigeyeTools } from "../src/server.ts";
@@ -14,23 +19,6 @@ beforeEach(() => {
 afterEach(() => {
   resetConnectorModeForTests();
 });
-
-/**
- * Minimal server for the consent kit. In gateway mode it never reads the capability surface, but
- * it DOES register through `registerTool` — so this records into the same sink the read registrar
- * fills, or the connector's write tools would vanish from the captured surface.
- */
-function consentFakeServer(sink: (name: string, handler: unknown) => void): never {
-  return {
-    server: { getClientCapabilities: () => undefined },
-    registerTool: (name: string, _cfg: unknown, handler: unknown) => {
-      sink(name, handler);
-      return { disable: () => undefined };
-    },
-    sendToolListChanged: () => undefined,
-    sendLoggingMessage: () => Promise.resolve(),
-  } as unknown as never;
-}
 
 type Handler = (args: unknown) => Promise<McpListResult>;
 
@@ -48,10 +36,6 @@ function captureTools(): Map<string, Handler> {
     consentFakeServer((n, h) => tools.set(n, h as Handler)),
   );
   return tools;
-}
-
-function payload(res: McpListResult): Record<string, unknown> {
-  return JSON.parse((res.content[0] as { text: string }).text) as Record<string, unknown>;
 }
 
 describe("bigeye write tools", () => {
@@ -84,7 +68,7 @@ describe("bigeye write tools", () => {
   // change is `PUT /api/v1/issues/{issueId}` with `{ statusUpdate: { newStatus } }`
   // (IssueService_UpdateIssue).
   it("bigeye_issue_acknowledge PUTs statusUpdate ACKNOWLEDGED to /api/v1/issues/{issueId} with apikey auth", async () => {
-    const out = payload(
+    const out = payloadOf(
       await (captureTools().get("bigeye_issue_acknowledge") as Handler)({ issueId: "41" }),
     );
 
@@ -99,7 +83,7 @@ describe("bigeye write tools", () => {
   });
 
   it("bigeye_issue_resolve PUTs statusUpdate CLOSED to /api/v1/issues/{issueId}", async () => {
-    const out = payload(
+    const out = payloadOf(
       await (captureTools().get("bigeye_issue_resolve") as Handler)({ issueId: "42" }),
     );
 
@@ -186,17 +170,11 @@ describe("bigeye write tools in STANDALONE mode", () => {
     return tools;
   }
 
-  function tool(tools: Map<string, Handler>, name: string): Handler {
-    const handler = tools.get(name);
-    if (handler === undefined) throw new Error(`tool not registered: ${name}`);
-    return handler;
-  }
-
   it("each tool asks approval for its own action type and sends its own status", async () => {
     const prompts: string[] = [];
     const tools = approvingStandaloneTools(prompts);
-    await tool(tools, "bigeye_issue_acknowledge")({ issueId: "41" });
-    await tool(tools, "bigeye_issue_resolve")({ issueId: "41" });
+    await handlerFor(tools, "bigeye_issue_acknowledge")({ issueId: "41" });
+    await handlerFor(tools, "bigeye_issue_resolve")({ issueId: "41" });
     expect(prompts).toEqual([
       "Nimbus is about to perform bigeye.issue.acknowledge with:",
       "Nimbus is about to perform bigeye.issue.resolve with:",
@@ -207,7 +185,7 @@ describe("bigeye write tools in STANDALONE mode", () => {
   it("an issue outside the write scope is refused before any prompt or request", async () => {
     const prompts: string[] = [];
     const tools = approvingStandaloneTools(prompts);
-    const out = payload(await tool(tools, "bigeye_issue_resolve")({ issueId: "i9" }));
+    const out = payloadOf(await handlerFor(tools, "bigeye_issue_resolve")({ issueId: "i9" }));
     expect(out).toEqual({
       ok: false,
       error: "out of scope: issue:i9 is not in NIMBUS_MCP_BIGEYE_WRITE_SCOPE",

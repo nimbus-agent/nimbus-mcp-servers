@@ -17,3 +17,24 @@ export const imapConfig: ImapEndpointConfig = {
   pass: "secret",
   secure: true,
 };
+
+export type PrototypeMethod = (
+  this: Record<string, unknown>,
+  ...args: unknown[]
+) => Promise<unknown>;
+
+/** Replace `names` on `proto` with `impl`, run `fn`, and put the originals back. */
+export async function patched(
+  proto: object,
+  impl: Record<string, PrototypeMethod>,
+  fn: () => Promise<void>,
+): Promise<void> {
+  const target = proto as Record<string, unknown>;
+  const saved = new Map(Object.keys(impl).map((name) => [name, target[name]]));
+  Object.assign(target, impl);
+  try {
+    await fn();
+  } finally {
+    for (const [name, original] of saved) target[name] = original;
+  }
+}

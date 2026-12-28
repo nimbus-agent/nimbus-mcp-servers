@@ -129,3 +129,7 @@ export function stubFetch(
     },
   };
 }
+
+/** Each request a stub saw, as `METHOD url`, in order. */
+export const requestLog = (stub: FetchStub): string[] =>
+  stub.calls.map((c) => `${c.method} ${c.url}`);

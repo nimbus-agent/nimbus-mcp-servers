@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { ImapFlow } from "imapflow";
 import { DAVClient } from "tsdav";
+import { patched } from "../../../scripts/imap-fixtures.ts";
 import {
   type AppendCapableFlow,
   buildRfc822Message,
@@ -188,24 +189,6 @@ describe("createAppleDraftAppender", () => {
  * test, so the real constructor runs against the real config and no socket is ever opened.
  */
 describe("the default client factories", () => {
-  type Method = (this: Record<string, unknown>, ...args: unknown[]) => Promise<unknown>;
-
-  /** Replace `names` on `proto` with `impl`, run `fn`, and put the originals back. */
-  async function patched(
-    proto: object,
-    impl: Record<string, Method>,
-    fn: () => Promise<void>,
-  ): Promise<void> {
-    const target = proto as Record<string, unknown>;
-    const saved = new Map(Object.keys(impl).map((name) => [name, target[name]]));
-    Object.assign(target, impl);
-    try {
-      await fn();
-    } finally {
-      for (const [name, original] of saved) target[name] = original;
-    }
-  }
-
   it("the draft appender drives a real ImapFlow for iCloud over implicit TLS", async () => {
     const seen: { options?: unknown; appended?: unknown[]; loggedOut: number } = { loggedOut: 0 };
     await patched(

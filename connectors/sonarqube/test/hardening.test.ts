@@ -3,11 +3,12 @@ import {
   approvedStandaloneWrite,
   type CapturedTools,
   captureTools,
+  errorOf,
   type StubReply,
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerSonarqubeTools } from "../src/tools.ts";
-import { cleanup, cloud, errorOf, HOTSPOT, ISSUE, ISSUE_AFTER, MARKER, serve } from "./support.ts";
+import { cleanup, cloud, HOTSPOT, ISSUE, ISSUE_AFTER, MARKER, serve } from "./support.ts";
 
 const ISSUE_SCOPE = { NIMBUS_MCP_SONARQUBE_WRITE_SCOPE: "issue:AX1" };
 const HOTSPOT_SCOPE = { NIMBUS_MCP_SONARQUBE_WRITE_SCOPE: "hotspot:HS1" };

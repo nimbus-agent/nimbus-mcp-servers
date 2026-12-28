@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { payloadOrEmpty, recordingServer } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
-import type { McpListResult } from "../../../shared/mcp-tool-kit.ts";
 import type {
   ImapClient,
   ImapListOptions,
@@ -23,25 +23,6 @@ beforeEach(() => {
 afterEach(() => {
   resetConnectorModeForTests();
 });
-
-type Handler = (args: unknown) => Promise<McpListResult>;
-
-function fakeServer() {
-  const handlers = new Map<string, Handler>();
-  const server = {
-    tool: (name: string, _desc: string, _shape: unknown, handler: Handler): void => {
-      handlers.set(name, handler);
-    },
-
-    // The consent kit registers through `registerTool`, which returns a handle; the deprecated
-    // `tool` above is what the read tools still use. Both record into the same map.
-    registerTool: (name: string, _cfg: unknown, handler: Handler): { disable: () => void } => {
-      handlers.set(name, handler);
-      return { disable: () => undefined };
-    },
-  };
-  return { server, handlers };
-}
 
 function sampleMessage(): ImapMessageMeta {
   return {
@@ -87,12 +68,8 @@ class FakeMailer implements SmtpMailer {
   }
 }
 
-function parse(result: McpListResult): Record<string, unknown> {
-  return JSON.parse(result.content[0]?.text ?? "{}") as Record<string, unknown>;
-}
-
 function wire() {
-  const { server, handlers } = fakeServer();
+  const { server, handlers } = recordingServer();
   const client = new FakeClient();
   const mailer = new FakeMailer();
   registerImapTools(server, client, mailer);
@@ -109,7 +86,7 @@ describe("registerImapTools", () => {
 
   test("imap_list returns the header/metadata/preview view — never attachment bytes", async () => {
     const { handlers } = wire();
-    const out = parse(await handlers.get("imap_list")!({ limit: 10 }));
+    const out = payloadOrEmpty(await handlers.get("imap_list")!({ limit: 10 }));
     const items = out.items as Array<Record<string, unknown>>;
     expect(items).toHaveLength(1);
     const m = items[0]!;
@@ -130,23 +107,23 @@ describe("registerImapTools", () => {
 
   test("imap_get fetches by uid and returns null for an unknown uid", async () => {
     const { handlers, client } = wire();
-    const hit = parse(await handlers.get("imap_get")!({ uid: 9 }));
+    const hit = payloadOrEmpty(await handlers.get("imap_get")!({ uid: 9 }));
     expect((hit.item as Record<string, unknown>).uid).toBe(9);
     expect(client.lastGetUid).toBe(9);
-    const miss = parse(await handlers.get("imap_get")!({ uid: 404 }));
+    const miss = payloadOrEmpty(await handlers.get("imap_get")!({ uid: 404 }));
     expect(miss.item).toBeNull();
   });
 
   test("imap_search passes the query through and returns matches", async () => {
     const { handlers, client } = wire();
-    const out = parse(await handlers.get("imap_search")!({ query: "hello", limit: 5 }));
+    const out = payloadOrEmpty(await handlers.get("imap_search")!({ query: "hello", limit: 5 }));
     expect(out.matches as unknown[]).toHaveLength(1);
     expect(client.lastSearch?.query).toBe("hello");
   });
 
   test("imap_mail_send delegates to the SMTP mailer and returns the send result", async () => {
     const { handlers, mailer } = wire();
-    const out = parse(
+    const out = payloadOrEmpty(
       await handlers.get("imap_mail_send")!({
         to: "dest@x.com",
         subject: "Hi",

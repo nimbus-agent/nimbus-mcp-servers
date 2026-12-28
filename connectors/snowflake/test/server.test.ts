@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { payloadOf } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
-import type { McpListResult, ZodObjectSchema } from "../../../shared/mcp-tool-kit.ts";
-import { registerSnowflakeTools } from "../src/server.ts";
+import type { McpListResult } from "../../../shared/mcp-tool-kit.ts";
+import { captureTools, statementsResponse } from "./fixtures.ts";
 
 // These cases assert the TOOL SURFACE, not the consent gate. Gateway mode is the shape they were
 // written against: the connector registers everything and executor.ts (I2) is the gate. Reset on
@@ -14,54 +15,7 @@ afterEach(() => {
   resetConnectorModeForTests();
 });
 
-/**
- * Minimal server for the consent kit. In gateway mode it never reads the capability surface, but
- * it DOES register through `registerTool` — so this records into the same sink the read registrar
- * fills, or the connector's write tools would vanish from the captured surface.
- */
-function consentFakeServer(sink: (name: string, handler: unknown) => void): never {
-  return {
-    server: { getClientCapabilities: () => undefined },
-    registerTool: (name: string, _cfg: unknown, handler: unknown) => {
-      sink(name, handler);
-      return { disable: () => undefined };
-    },
-    sendToolListChanged: () => undefined,
-    sendLoggingMessage: () => Promise.resolve(),
-  } as unknown as never;
-}
-
 type Handler = (args: unknown) => Promise<McpListResult>;
-
-function captureTools(): Map<string, Handler> {
-  const tools = new Map<string, Handler>();
-  registerSnowflakeTools(
-    <T>(n: string, _d: string, _s: ZodObjectSchema<T>, h: (a: T) => Promise<McpListResult>) =>
-      tools.set(n, h as Handler),
-    consentFakeServer((n, h) => tools.set(n, h as Handler)),
-  );
-  return tools;
-}
-
-function payload(res: McpListResult): Record<string, unknown> {
-  return JSON.parse((res.content[0] as { text: string }).text) as Record<string, unknown>;
-}
-
-// Snowflake SQL-API /api/v2/statements response shape: { resultSetMetaData: { rowType }, data: [[...]] }.
-function statementsResponse(rows: string[][]): string {
-  return JSON.stringify({
-    resultSetMetaData: {
-      rowType: [
-        { name: "DATABASE_NAME" },
-        { name: "SCHEMA_NAME" },
-        { name: "TABLE_NAME" },
-        { name: "ROW_COUNT" },
-        { name: "LAST_ALTERED" },
-      ],
-    },
-    data: rows,
-  });
-}
 
 describe("snowflake server main tools", () => {
   const origFetch = globalThis.fetch;
@@ -97,7 +51,7 @@ describe("snowflake server main tools", () => {
   it("snowflake_get returns a specific table when found", async () => {
     const handler = captureTools().get("snowflake_get") as Handler;
     const res = await handler({ id: "DB1.PUBLIC.USERS" });
-    const out = payload(res);
+    const out = payloadOf(res);
     expect(out).toEqual({
       database_name: "DB1",
       schema_name: "PUBLIC",
@@ -120,7 +74,7 @@ describe("snowflake server main tools", () => {
   it("snowflake_search returns matched tables via filterSnowflakeTables", async () => {
     const handler = captureTools().get("snowflake_search") as Handler;
     const res = await handler({ query: "ORDER", limit: 10 });
-    const out = payload(res);
+    const out = payloadOf(res);
     expect(Array.isArray(out["matches"])).toBe(true);
     expect(out["matches"]).toHaveLength(1);
     expect((out["matches"] as unknown[])[0]).toMatchObject({
@@ -167,7 +121,7 @@ describe("snowflake server main tools", () => {
         { status: 200 },
       );
     }) as unknown as typeof fetch;
-    const out = payload(
+    const out = payloadOf(
       await (captureTools().get("snowflake_list") as Handler)({ cursor: "not-a-number" }),
     );
     expect(out["items"]).toEqual([
@@ -205,14 +159,14 @@ describe("snowflake server main tools", () => {
         { status: 200 },
       )) as unknown as typeof fetch;
     const get = captureTools().get("snowflake_get") as Handler;
-    expect(payload(await get({ id: "db1..events" }))).toEqual({
+    expect(payloadOf(await get({ id: "db1..events" }))).toEqual({
       database_name: "DB1",
       schema_name: null,
       table_name: "EVENTS",
       columns: [],
       columns_complete: false,
     });
-    expect(payload(await get({ id: ".public." }))).toEqual({
+    expect(payloadOf(await get({ id: ".public." }))).toEqual({
       database_name: null,
       schema_name: "PUBLIC",
       table_name: 7,
@@ -226,7 +180,7 @@ describe("snowflake server main tools", () => {
       new Response('{"code":"390318","message":"session expired"}', {
         status: 200,
       })) as unknown as typeof fetch;
-    const out = payload(
+    const out = payloadOf(
       await (captureTools().get("snowflake_search") as Handler)({ query: "events" }),
     );
     expect(out).toEqual({ matches: [] });

@@ -7,11 +7,10 @@ import {
   type RecordedRequest,
   type StubReply,
   stubFetch,
-  withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { registerCloudzeroTools } from "../src/tools.ts";
-import { API_KEY, BASE, INSIGHT, REASON_SECRET, RECOMMENDATION } from "./fixtures.ts";
+import { BASE, configured, INSIGHT, REASON_SECRET, RECOMMENDATION, writeOf } from "./fixtures.ts";
 
 const register = (server: never) => registerCloudzeroTools(server);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -43,14 +42,6 @@ function confirmed(ids: string[] = ["rec-12345"]): string {
     status: "not_started",
     updated_ts: 1766400000,
   });
-}
-
-function configured<T>(fn: () => Promise<T>, env: Record<string, string | undefined> = {}) {
-  return withEnv({ CLOUDZERO_API_KEY: API_KEY, CLOUDZERO_TEST_KEY: undefined, ...env }, fn);
-}
-
-function writeOf(stub: FetchStub): RecordedRequest | undefined {
-  return stub.calls.find((c) => c.method !== "GET");
 }
 
 beforeEach(() => {

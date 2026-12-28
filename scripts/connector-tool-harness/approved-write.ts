@@ -20,6 +20,11 @@ function auditEntries(auditLog: string): AuditEntry[] {
     .map((line) => (JSON.parse(line) as { entry: AuditEntry }).entry);
 }
 
+/** The detail of the first entry with `outcome` in a `NIMBUS_MCP_AUDIT_LOG` file. */
+export function auditDetail(auditLog: string, outcome: string): AuditEntry["detail"] | undefined {
+  return auditEntries(auditLog).find((e) => e.outcome === outcome)?.detail;
+}
+
 /** What {@link approvedStandaloneWrite} saw. */
 export interface ApprovedWrite {
   /** The tool's JSON answer. */

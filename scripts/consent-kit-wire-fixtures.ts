@@ -13,6 +13,9 @@ import { z } from "zod";
 import { resetConnectorModeForTests, setConnectorMode } from "../shared/connector-mode.ts";
 import { createPrepareToolRegistrar, createWriteToolRegistrar } from "../shared/consent-kit.ts";
 import { createLayerServer, type LayerServer } from "../shared/layer-server.ts";
+import { ok } from "./consent-kit-fixtures.ts";
+
+export { ok } from "./consent-kit-fixtures.ts";
 
 export const MODERN = "2026-07-28";
 export const VERSION_KEY = "io.modelcontextprotocol/protocolVersion";
@@ -57,10 +60,6 @@ export function useStandaloneKit(): void {
   afterAll(async () => {
     await Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true })));
   });
-}
-
-export function ok(): McpListResult {
-  return { content: [{ type: "text" as const, text: "{}" }] };
 }
 
 export type Kit = {

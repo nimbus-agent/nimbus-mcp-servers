@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  auditDetail,
   type CapturedTools,
   captureStandaloneTools,
   captureTools,
@@ -350,17 +351,6 @@ describe("vercel writes (standalone mode)", () => {
     return tools;
   }
 
-  function executedPreState(): unknown {
-    return readFileSync(auditLog, "utf8")
-      .trim()
-      .split("\n")
-      .map(
-        (l) =>
-          (JSON.parse(l) as { entry: { outcome: string; detail: Record<string, unknown> } }).entry,
-      )
-      .find((e) => e.outcome === "executed")?.detail["preState"];
-  }
-
   it("records the source deployment before a redeploy", async () => {
     const tools = await standalone("deployment:dpl_src");
     const stub = serve((req) =>
@@ -374,7 +364,7 @@ describe("vercel writes (standalone mode)", () => {
     });
     // pre-state GET, then the handler's own GET, then the POST.
     expect(stub.calls.map((c) => c.method)).toEqual(["GET", "GET", "POST"]);
-    expect(executedPreState()).toEqual({
+    expect(auditDetail(auditLog, "executed")?.["preState"]).toEqual({
       id: "dpl_src",
       target: "production",
       readyState: "READY",
@@ -394,7 +384,7 @@ describe("vercel writes (standalone mode)", () => {
       `GET ${API}/v9/projects/prj_1`,
       `POST ${API}/v10/projects/prj_1/promote/dpl_src`,
     ]);
-    expect(executedPreState()).toMatchObject({
+    expect(auditDetail(auditLog, "executed")?.["preState"]).toMatchObject({
       projectId: "prj_1",
       production: { id: "dpl_live" },
     });

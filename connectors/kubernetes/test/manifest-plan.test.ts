@@ -14,7 +14,7 @@ import {
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { diffSha256 } from "../src/manifest-diff.ts";
 import { planHash, registerKubernetesTools } from "../src/tools.ts";
-import { CTX, dep, fakeCluster, KUBECONFIG_BODY, SERVER_FIELDS } from "./manifest-fixtures.ts";
+import { CTX, dep, fakeCluster, KUBECONFIG_BODY, SERVER_FIELDS, svc } from "./manifest-fixtures.ts";
 
 let tools: CapturedTools;
 let spawn: SpawnStub | undefined;
@@ -55,13 +55,6 @@ describe("k8s_manifest_plan and k8s_manifest_apply", () => {
   const SHA_VECTOR = "6e9e27651017001b79ee38c8cd239330eff826603900a77d0732a577788dfb75";
   const savedEnv = new Map<string, string | undefined>();
   let scratchBase = "";
-
-  const svc = (name = "api", port = 80) => ({
-    apiVersion: "v1",
-    kind: "Service",
-    metadata: { name, namespace: "shop" },
-    spec: { ports: [port] },
-  });
 
   /** The diff of replicas 2 -> 3 on deployment.apps/api, and its hash (pinned). */
   const UPDATE_DIFF = [

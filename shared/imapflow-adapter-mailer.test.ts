@@ -4,7 +4,7 @@ import { describe, expect, it } from "bun:test";
 import { ImapFlow } from "imapflow";
 import type { Transporter } from "nodemailer";
 import Mail from "nodemailer/lib/mailer";
-import { imapConfig } from "../scripts/imap-fixtures.ts";
+import { imapConfig, patched } from "../scripts/imap-fixtures.ts";
 import {
   createImapFlowClient,
   createNodemailerMailer,
@@ -146,8 +146,6 @@ describe("createNodemailerMailer", () => {
  * the real constructors run against the real configuration and no socket is ever opened.
  */
 describe("the default clients (network methods swapped out)", () => {
-  type Method = (this: Record<string, unknown>, ...args: unknown[]) => Promise<unknown>;
-
   const smtpTls: SmtpEndpointConfig = {
     host: "smtp.example.test",
     port: 465,
@@ -155,22 +153,6 @@ describe("the default clients (network methods swapped out)", () => {
     pass: "secret",
     secure: true,
   };
-
-  /** Replace `names` on `proto` with `impl`, run `fn`, and put the originals back. */
-  async function patched(
-    proto: object,
-    impl: Record<string, Method>,
-    fn: () => Promise<void>,
-  ): Promise<void> {
-    const target = proto as Record<string, unknown>;
-    const saved = new Map(Object.keys(impl).map((name) => [name, target[name]]));
-    Object.assign(target, impl);
-    try {
-      await fn();
-    } finally {
-      for (const [name, original] of saved) target[name] = original;
-    }
-  }
 
   it("the IMAP client constructs a real ImapFlow from its configuration", async () => {
     const seen: { options?: unknown; locked: unknown[]; loggedOut: number } = {

@@ -1,4 +1,3 @@
-import { expect } from "bun:test";
 import {
   type FetchStub,
   type RecordedRequest,
@@ -74,11 +73,4 @@ export const cloud = (fn: () => Promise<void>, extra: Record<string, string | un
 
 export function form(req: RecordedRequest | undefined): Record<string, string> {
   return Object.fromEntries(new URLSearchParams(req?.body ?? ""));
-}
-
-/** Resolves a rejected promise to its Error, failing the test if it did not reject with one. */
-export async function errorOf(p: Promise<unknown>): Promise<Error> {
-  const e = await p.catch((error_: unknown) => error_);
-  expect(e).toBeInstanceOf(Error);
-  return e as Error;
 }

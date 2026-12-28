@@ -1,10 +1,11 @@
 // Reviews, label and assignee removal and issue edits.
 
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  auditDetail,
   type CapturedTools,
   captureStandaloneTools,
   captureTools,
@@ -325,17 +326,6 @@ describe("github review and issue edit (standalone mode)", () => {
     return cap;
   }
 
-  function audited(outcome: string): Record<string, unknown> | undefined {
-    return readFileSync(auditLog, "utf8")
-      .trim()
-      .split("\n")
-      .map(
-        (l) =>
-          (JSON.parse(l) as { entry: { outcome: string; detail: Record<string, unknown> } }).entry,
-      )
-      .find((e) => e.outcome === outcome)?.detail;
-  }
-
   it("refuses an issue_update with nothing to change before the prompt", async () => {
     const cap = await standalone();
     const stub = serve("{}");
@@ -377,7 +367,10 @@ describe("github review and issue edit (standalone mode)", () => {
       `GET ${API}/repos/acme/api/issues/3`,
       `PATCH ${API}/repos/acme/api/issues/3`,
     ]);
-    expect(audited("executed")?.["preState"]).toEqual({ title: "Old", body: "old body" });
+    expect(auditDetail(auditLog, "executed")?.["preState"]).toEqual({
+      title: "Old",
+      body: "old body",
+    });
   });
 
   it("pr_review_create records the pull request's head and state BEFORE the review", async () => {
@@ -396,6 +389,9 @@ describe("github review and issue edit (standalone mode)", () => {
       `GET ${API}/repos/acme/api/pulls/9`,
       `POST ${API}/repos/acme/api/pulls/9/reviews`,
     ]);
-    expect(audited("executed")?.["preState"]).toEqual({ state: "open", headSha: SHA });
+    expect(auditDetail(auditLog, "executed")?.["preState"]).toEqual({
+      state: "open",
+      headSha: SHA,
+    });
   });
 });

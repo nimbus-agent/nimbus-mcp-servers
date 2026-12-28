@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { McpStateError } from "@nimbus-dev/sdk/mcp-server";
 import { z } from "zod";
-
+import { replyText } from "../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "./connector-mode.ts";
 import { createConnectorServer } from "./connector-server.ts";
 import { createLayerServer, type LayerServer } from "./layer-server.ts";
@@ -41,11 +41,6 @@ async function ask(
   });
   return sent[0] ?? {};
 }
-
-const text = (reply: Reply): string =>
-  ((reply.result?.["content"] as Array<{ text?: string }> | undefined) ?? [])
-    .map((c) => c.text ?? "")
-    .join("");
 
 const OK = { content: [{ type: "text" as const, text: "ok" }] };
 
@@ -95,7 +90,7 @@ describe("createLayerServer", () => {
     ]);
     expect(tools[1]?.["inputSchema"]).toEqual({ type: "object" });
     expect(
-      text(await ask(server, "tools/call", { name: "acme_ping", arguments: { any: 1 } })),
+      replyText(await ask(server, "tools/call", { name: "acme_ping", arguments: { any: 1 } })),
     ).toBe("ok");
   });
 
@@ -108,7 +103,7 @@ describe("createLayerServer", () => {
     });
     const bad = await ask(server, "tools/call", { name: "acme_get", arguments: { id: 7 } });
     expect(bad.result?.["isError"]).toBe(true);
-    expect(text(bad)).toStartWith("Invalid arguments for tool acme_get: ");
+    expect(replyText(bad)).toStartWith("Invalid arguments for tool acme_get: ");
     expect(seen).toEqual([]);
     await ask(server, "tools/call", { name: "acme_get", arguments: { id: "a", extra: "dropped" } });
     expect(seen).toEqual([{ id: "a" }]);
@@ -125,8 +120,10 @@ describe("createLayerServer", () => {
     });
     const failed = await ask(server, "tools/call", { name: "throws_error" });
     expect(failed.result?.["isError"]).toBe(true);
-    expect(text(failed)).toBe("GitHub API 404");
-    expect(text(await ask(server, "tools/call", { name: "throws_text" }))).toBe("remote said no");
+    expect(replyText(failed)).toBe("GitHub API 404");
+    expect(replyText(await ask(server, "tools/call", { name: "throws_text" }))).toBe(
+      "remote said no",
+    );
     const state = await ask(server, "tools/call", { name: "bad_state" });
     expect(state.error?.code).toBe(-32602);
     expect(state.result).toBeUndefined();
@@ -139,8 +136,8 @@ describe("createLayerServer", () => {
     server.registerTool("fails", {}, () => {
       throw new Error(`a${bidi}b`);
     });
-    expect(text(await ask(server, "tools/call", { name: "reads" }))).toBe("a\\u202eb");
-    expect(text(await ask(server, "tools/call", { name: "fails" }))).toBe("a\\u202eb");
+    expect(replyText(await ask(server, "tools/call", { name: "reads" }))).toBe("a\\u202eb");
+    expect(replyText(await ask(server, "tools/call", { name: "fails" }))).toBe("a\\u202eb");
   });
 
   test("a thrown message loses the credentials and local paths it carries, and keeps the rest", async () => {
@@ -156,11 +153,11 @@ describe("createLayerServer", () => {
     try {
       const failed = await ask(server, "tools/call", { name: "echoes" });
       expect(failed.result?.["isError"]).toBe(true);
-      expect(text(failed)).toStartWith("Acme 401: ");
-      expect(text(failed)).not.toContain(secret);
-      expect(text(failed)).not.toContain(homedir());
-      expect(text(failed)).toContain("[redacted]");
-      expect(text(failed)).toContain(join("~", ".acme", "config"));
+      expect(replyText(failed)).toStartWith("Acme 401: ");
+      expect(replyText(failed)).not.toContain(secret);
+      expect(replyText(failed)).not.toContain(homedir());
+      expect(replyText(failed)).toContain("[redacted]");
+      expect(replyText(failed)).toContain(join("~", ".acme", "config"));
     } finally {
       if (prior === undefined) delete process.env["ACME_API_TOKEN"];
       else process.env["ACME_API_TOKEN"] = prior;
@@ -184,10 +181,10 @@ describe("createLayerServer", () => {
     expect(await names({})).toEqual(["read"]);
     expect(await names({ elicitation: {} })).toEqual(["read", "write"]);
     // Not listed to this client, and it answers all the same.
-    expect(text(await ask(server, "tools/call", { name: "write" }))).toBe("ok");
+    expect(replyText(await ask(server, "tools/call", { name: "write" }))).toBe("ok");
     write.disable();
     expect(await names({ elicitation: {} })).toEqual(["read"]);
-    expect(text(await ask(server, "tools/call", { name: "write" }, { elicitation: {} }))).toBe(
+    expect(replyText(await ask(server, "tools/call", { name: "write" }, { elicitation: {} }))).toBe(
       "ok",
     );
     expect(server.toolsFor("call", { clientCapabilities: {} }).map((t) => t.name)).toEqual([

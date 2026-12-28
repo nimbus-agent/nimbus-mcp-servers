@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { payloadOf } from "../../../scripts/connector-tool-harness.ts";
 import type { McpListResult, ZodObjectSchema } from "../../../shared/mcp-tool-kit.ts";
 import { registerWorkdayTools } from "../src/server.ts";
 
@@ -11,10 +12,6 @@ function captureTools(): Map<string, Handler> {
       t.set(n, h as Handler),
   );
   return t;
-}
-
-function payload(res: McpListResult): Record<string, unknown> {
-  return JSON.parse((res.content[0] as { text: string }).text) as Record<string, unknown>;
 }
 
 describe("workday connector tools", () => {
@@ -51,7 +48,7 @@ describe("workday connector tools", () => {
   });
 
   it("workday_list returns the workers array", async () => {
-    const out = payload(await (captureTools().get("workday_list") as Handler)({}));
+    const out = payloadOf(await (captureTools().get("workday_list") as Handler)({}));
     expect(out["data"]).toEqual([{ id: "w1", descriptor: "Ada Lovelace" }]);
   });
 

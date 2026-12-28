@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inputRequired } from "@nimbus-dev/sdk/mcp-server";
-
+import { replyText } from "../scripts/connector-tool-harness.ts";
 import {
   ACCEPT,
   ARGS,
@@ -53,11 +53,6 @@ async function call(server: LayerServer, name: string): Promise<Reply> {
   });
   return sent[0] ?? {};
 }
-
-const textOf = (reply: Reply): string =>
-  ((reply.result?.["content"] as Array<{ text?: string }> | undefined) ?? [])
-    .map((c) => c.text ?? "")
-    .join("");
 
 const textResult = (text: string) => ({ content: [{ type: "text" as const, text }] });
 
@@ -146,7 +141,7 @@ describe("a tool result on the standalone server", () => {
     s.tool("acme_list", "List.", {}, () => textResult("x".repeat(LIMIT)));
     const reply = await call(s, "acme_list");
     expect(reply.result?.["isError"]).toBeUndefined();
-    expect(textOf(reply)).toHaveLength(LIMIT);
+    expect(replyText(reply)).toHaveLength(LIMIT);
   });
 
   test("one byte over, the caller gets the reason and what to do, and none of the result", async () => {
@@ -154,7 +149,7 @@ describe("a tool result on the standalone server", () => {
     s.tool("acme_list", "List.", {}, () => textResult("x".repeat(LIMIT + 1)));
     const reply = await call(s, "acme_list");
     expect(reply.result?.["isError"]).toBe(true);
-    expect(textOf(reply)).toBe(
+    expect(replyText(reply)).toBe(
       "acme_list ran, but its result is 2,049 bytes, over the limit of 2,048 for one result, so " +
         "it was not returned. Ask for less: a smaller limit or page, a filter, or a narrower " +
         "path. NIMBUS_MCP_MAX_RESULT_BYTES changes the limit.",
@@ -170,7 +165,7 @@ describe("a tool result on the standalone server", () => {
   test("a hidden character is weighed as it is sent: shown, not as it came", async () => {
     const s = server();
     s.tool("acme_list", "List.", {}, () => textResult("\u202E".repeat(600)));
-    expect(textOf(await call(s, "acme_list"))).toStartWith("acme_list ran, but its result is ");
+    expect(replyText(await call(s, "acme_list"))).toStartWith("acme_list ran, but its result is ");
   });
 
   test("structuredContent counts, and so does a result the tool marked as an error", async () => {
@@ -183,11 +178,13 @@ describe("a tool result on the standalone server", () => {
       ...textResult("z".repeat(LIMIT + 1)),
       isError: true,
     }));
-    expect(textOf(await call(s, "acme_struct"))).toStartWith("acme_struct ran, but its result is ");
+    expect(replyText(await call(s, "acme_struct"))).toStartWith(
+      "acme_struct ran, but its result is ",
+    );
     const failed = await call(s, "acme_failed");
     expect(failed.result?.["isError"]).toBe(true);
     // Not "ran": the consent kit refuses a write before it runs with such a result.
-    expect(textOf(failed)).toBe(
+    expect(replyText(failed)).toBe(
       "acme_failed answered with an error of 2,049 bytes, over the limit of 2,048 for one result, " +
         "so its text was not returned. If the tool writes, check whether it did before you try " +
         "again. NIMBUS_MCP_MAX_RESULT_BYTES changes the limit.",
@@ -216,7 +213,7 @@ describe("a tool result on the standalone server", () => {
     s.tool("__nimbus_sync", "Sync.", {}, () => textResult("p".repeat(3 * 1024 * 1024)));
     s.tool("acme_list", "List.", {}, () => textResult("q".repeat(20_000_000)));
     expect((await call(s, "__nimbus_sync")).result?.["isError"]).toBeUndefined();
-    expect(textOf(await call(s, "acme_list"))).toBe(
+    expect(replyText(await call(s, "acme_list"))).toBe(
       "acme_list ran, but its result is 20,000,000 bytes, over the limit of 4,194,304 for one " +
         "result, so it was not returned. Ask for less: a smaller limit or page, a filter, or a " +
         "narrower path. NIMBUS_MCP_MAX_RESULT_BYTES changes the limit.",

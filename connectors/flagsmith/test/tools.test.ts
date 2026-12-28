@@ -9,6 +9,7 @@ import {
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { FLAGSMITH_TOOL_NAMES, registerFlagsmithTools } from "../src/tools.ts";
+import { configured } from "./fixtures.ts";
 
 const API = "https://api.flagsmith.com/api/v1";
 
@@ -30,10 +31,6 @@ function serve(reply: StubReply): FetchStub {
   http?.restore();
   http = stubFetch(reply);
   return http;
-}
-
-function configured(fn: () => Promise<void>): Promise<void> {
-  return withEnv({ FLAGSMITH_TOKEN: "fs-token", FLAGSMITH_API_BASE: undefined }, fn);
 }
 
 beforeEach(() => {

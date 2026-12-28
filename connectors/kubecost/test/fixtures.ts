@@ -1,3 +1,4 @@
+import { withEnv } from "../../../scripts/connector-tool-harness.ts";
 /**
  * Kubecost budget and alert replies, written from Kubecost's Budget API and alerts pages (IBM,
  * Kubecost Self Hosted 2.x). Every recipient kind is present, so a leak test can look for each
@@ -113,3 +114,8 @@ export const ALERT_STATUS = [
     lastError: `Post "${SLACK_WEBHOOK}": dial tcp: i/o timeout`,
   },
 ];
+
+/** Run `fn` with the connector configured; `env` adds to or overrides what is set. */
+export function configured<T>(fn: () => Promise<T>, env: Record<string, string | undefined> = {}) {
+  return withEnv({ KUBECOST_URL: KUBECOST_BASE, KUBECOST_TOKEN: undefined, ...env }, fn);
+}

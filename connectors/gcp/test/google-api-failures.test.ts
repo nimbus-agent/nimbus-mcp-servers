@@ -1,7 +1,7 @@
 /** Key files, sign-in replies and request paths the Google transport cannot use. */
 
 import { describe, expect, test } from "bun:test";
-import { stubSpawn } from "../../../scripts/connector-tool-harness.ts";
+import { caught, stubSpawn } from "../../../scripts/connector-tool-harness.ts";
 import { type GoogleApiError, type GoogleFetch, googleClient } from "../src/google-api.ts";
 
 function fakeFetch(replies: Response[]) {
@@ -36,15 +36,6 @@ const pem = (base64: string) =>
   `-----BEGIN PRIVATE KEY-----\n${base64}\n-----END PRIVATE KEY-----\n`;
 
 const user = { type: "authorized_user", client_id: "c", client_secret: "s", refresh_token: "r" };
-
-async function caught(p: Promise<unknown>): Promise<Error> {
-  try {
-    await p;
-  } catch (e) {
-    return e as Error;
-  }
-  throw new Error("expected a throw");
-}
 
 describe("a key file that cannot sign", () => {
   test.each([

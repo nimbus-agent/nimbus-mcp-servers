@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { parseICalendar } from "@nimbus-dev/sdk";
+import { parseResult } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import {
   hasControlCharacter,
@@ -12,13 +13,7 @@ import {
   ICLOUD_UID_REFUSAL,
   registerAppleCalendarTools,
 } from "../src/calendar-tools.ts";
-import {
-  HOME_CAL,
-  makeFakeCalDavClient,
-  parseResult,
-  stubServer,
-  WORK_CAL,
-} from "./calendar-fixtures.ts";
+import { HOME_CAL, makeFakeCalDavClient, stubServer, WORK_CAL } from "./calendar-fixtures.ts";
 
 // These cases exercise the TOOL SURFACE, not the consent gate, and pass a minimal fake server.
 // Gateway mode is the shape they were written against: the connector registers everything and

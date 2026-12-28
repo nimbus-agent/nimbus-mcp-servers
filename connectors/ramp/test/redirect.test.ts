@@ -4,9 +4,9 @@ import {
   captureTools,
   type FetchStub,
   stubFetch,
-  withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { __resetRampTokenForTests, registerRampTools } from "../src/tools.ts";
+import { configured } from "./fixtures.ts";
 
 const API = "https://api.ramp.com";
 const TOKEN_URL = `${API}/developer/v1/token`;
@@ -14,10 +14,6 @@ const TRANSACTIONS_URL = `${API}/developer/v1/transactions?page_size=100`;
 
 let tools: CapturedTools;
 let http: FetchStub | undefined;
-
-function configured(fn: () => Promise<void>): Promise<void> {
-  return withEnv({ RAMP_CLIENT_ID: "client-id", RAMP_CLIENT_SECRET: "client-secret" }, fn);
-}
 
 beforeEach(() => {
   __resetRampTokenForTests();

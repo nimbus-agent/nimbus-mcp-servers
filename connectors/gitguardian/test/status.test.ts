@@ -2,16 +2,16 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
   type CapturedTools,
   captureTools,
+  errorOf,
   type FetchStub,
   type RecordedRequest,
   type StubReply,
   stubFetch,
-  withEnv,
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { GitguardianHttpError, postObject } from "../src/client.ts";
 import { registerGitguardianTools } from "../src/tools.ts";
-import { plantedIncident } from "./fixtures.ts";
+import { configured, plantedIncident } from "./fixtures.ts";
 
 const API = "https://api.gitguardian.com/v1";
 const BASE = `${API}/incidents/secrets/4242`;
@@ -23,15 +23,6 @@ function serve(reply: StubReply | ((req: RecordedRequest) => StubReply | undefin
   http?.restore();
   http = stubFetch(reply);
   return http;
-}
-
-const configured = <T>(fn: () => Promise<T>, extra: Record<string, string | undefined> = {}) =>
-  withEnv({ GITGUARDIAN_API_KEY: "gg_test_key", GITGUARDIAN_API_URL: undefined, ...extra }, fn);
-
-async function errorOf(p: Promise<unknown>): Promise<Error> {
-  const e = await p.catch((x: unknown) => x);
-  expect(e).toBeInstanceOf(Error);
-  return e as Error;
 }
 
 const incidentAfter = plantedIncident({ status: "RESOLVED", secret_revoked: true });

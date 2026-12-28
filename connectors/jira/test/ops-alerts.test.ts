@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  auditDetail,
   type CapturedTools,
   captureStandaloneTools,
   captureTools,
@@ -354,17 +355,6 @@ describe("jira JSM Operations alerts (standalone mode)", () => {
     return tools;
   }
 
-  function executedPreState(): unknown {
-    return readFileSync(auditLog, "utf8")
-      .trim()
-      .split("\n")
-      .map(
-        (l) =>
-          (JSON.parse(l) as { entry: { outcome: string; detail: Record<string, unknown> } }).entry,
-      )
-      .find((e) => e.outcome === "executed")?.detail["preState"];
-  }
-
   const ALERT = {
     id: "A1",
     status: "open",
@@ -385,7 +375,9 @@ describe("jira JSM Operations alerts (standalone mode)", () => {
       await tools.call("jira_ops_alert_close", { alertId: "A1" });
     });
     expect(stub.calls.map((c) => c.method)).toEqual(["GET", "POST"]);
-    expect(executedPreState()).toEqual({ captureFailed: "Jira Operations 404: no such alert" });
+    expect(auditDetail(auditLog, "executed")?.["preState"]).toEqual({
+      captureFailed: "Jira Operations 404: no such alert",
+    });
   });
 
   for (const [tool, action] of [
@@ -404,7 +396,7 @@ describe("jira JSM Operations alerts (standalone mode)", () => {
         `GET ${OPS}/alerts/A1`,
         `POST ${OPS}/alerts/A1/${action}`,
       ]);
-      expect(executedPreState()).toEqual({
+      expect(auditDetail(auditLog, "executed")?.["preState"]).toEqual({
         status: "open",
         acknowledged: false,
         message: "disk full",

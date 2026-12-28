@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, truncateSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,14 +12,13 @@ import {
 } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { iacTimeHooks, registerIacTools } from "../src/tools.ts";
-import { savePlanIn } from "./iac-fixtures.ts";
+import { flagValue, savePlanIn, sha, subs } from "./iac-fixtures.ts";
 
 // Failure and edge paths the main suite (`tools.test.ts`) leaves out: an oversize plan file, a
 // refresh-only plan whose rows are not objects, aws answers that are not the JSON object the
 // connector expects, a failed cleanup behind a failed change set, and the pre-state a discard or
 // a deploy records when its subject does not exist.
 
-const sha = (s: string): string => createHash("sha256").update(s).digest("hex");
 const ACCOUNT = "123456789012";
 const UUID = "11111111-2222-3333-4444-555555555555";
 const arnOf = (name: string): string =>
@@ -75,8 +73,6 @@ function script(
   spawn = stubSpawnScript(fn);
   return spawn;
 }
-
-const subs = (stub: SpawnStub): string[] => stub.calls.map((c) => c.command[2] ?? "");
 
 const savedPlan = (bytes = "APPROVED-PLAN", name = "plan.tfplan") =>
   savePlanIn(planDir, bytes, name);
@@ -145,8 +141,7 @@ function awsWith(over: {
   deleteChangeSet?: ScriptedReply;
 }): SpawnStub {
   return script((cmd) => {
-    const flag = (f: string): string | undefined =>
-      cmd.includes(f) ? cmd[cmd.indexOf(f) + 1] : undefined;
+    const flag = (f: string): string | undefined => flagValue(cmd, f);
     switch (cmd[2]) {
       case "describe-stacks":
         return (
