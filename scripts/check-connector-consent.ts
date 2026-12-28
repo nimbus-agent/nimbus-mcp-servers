@@ -10,6 +10,7 @@ import { registersWriteTool } from "../standalone/src/launcher.ts";
 export type ConsentViolation = {
   readonly rule:
     | "mode-setter-confined"
+    | "manifest-readable"
     | "mutation-declared"
     | "write-tool-declared"
     | "prepare-tool-registrar";
@@ -40,34 +41,29 @@ const MODE_SETTER_ALLOWED = new Set(["shared/connector-mode.ts"]);
  * true for the ten that mutate through a CLI, the filesystem or a mail protocol with no HTTP
  * request to inspect. A connector that mutates with neither the declaration nor the consent kit is a
  * connector bug — caught in review, not by a heuristic that provably cannot tell. One that uses the
- * kit without the declaration is caught here: {@link unlistedWriteViolations}.
+ * kit without the declaration is caught here: {@link manifestViolation}.
  */
 export const MUTATION_RULE_BLOCKING = true;
 
 /**
- * Whether the connector owning `rel` declares `write` or `delete` in `hitlRequired`.
+ * Whether the manifest at `path` lists `write` or `delete` in `hitlRequired`; undefined when it is
+ * missing or is not JSON.
  *
  * The manifest is the reliable mutation signal for the ten connectors that mutate through a CLI,
  * the filesystem or a mail protocol, where no verb appears in source — and it is the ONLY signal
  * this audit reads. The HTTP-verb pattern once checked beside it is gone; see
  * {@link MUTATION_RULE_BLOCKING} for why.
  */
-function connectorDeclaresWrite(root: string, rel: string): boolean {
-  const name = rel.split("/")[1];
-  if (name === undefined || name === "") return false;
+function declaresWrite(path: string): boolean | undefined {
+  let manifest: unknown;
   try {
-    const manifest: unknown = JSON.parse(
-      readFileSync(join(root, CONNECTORS_SUBDIR, name, "nimbus.extension.json"), "utf8"),
-    );
-    if (typeof manifest !== "object" || manifest === null) return false;
-    const hitl = (manifest as Record<string, unknown>)["hitlRequired"];
-    return Array.isArray(hitl) && hitl.some((h) => h === "write" || h === "delete");
+    manifest = JSON.parse(readFileSync(path, "utf8"));
   } catch {
-    // An unreadable manifest is an OBSERVATION failure. Fail SAFE: treat it as declaring a write,
-    // so the cost is a false positive on one connector rather than silently certifying a mutating
-    // one as needing no declaration.
-    return true;
+    return undefined;
   }
+  if (typeof manifest !== "object" || manifest === null) return false;
+  const hitl = (manifest as Record<string, unknown>)["hitlRequired"];
+  return Array.isArray(hitl) && hitl.some((h) => h === "write" || h === "delete");
 }
 
 /**
@@ -186,50 +182,46 @@ function modeSetterViolation({ rel, src }: Source): ConsentViolation | undefined
 }
 
 /**
- * Connectors that declare a mutating tool without registering one through the consent kit.
+ * Where a connector's manifest and the write tools it registers disagree, or its manifest cannot be
+ * read, which is a finding whatever it registers: nothing vouches for its tools then.
  *
  * Per CONNECTOR, not per file: a connector's write registration lives in one of its files and its
- * verb literals may live in another.
+ * verb literals may live in another. A registered but unlisted write is still asked about by the
+ * kit, but `hitlRequired` is what the standalone launcher and the documents go by, and they would
+ * call the connector read-only.
  */
-function undeclaredWriteViolations(
+function manifestViolation(
   root: string,
-  names: readonly string[],
-  hardened: ReadonlySet<string>,
-): ConsentViolation[] {
-  return names
-    .filter((name) => connectorDeclaresWrite(root, `${CONNECTORS_SUBDIR}/${name}/src/server.ts`))
-    .filter((name) => !hardened.has(name))
-    .map((name) => ({
-      rule: "mutation-declared" as const,
-      file: `${CONNECTORS_SUBDIR}/${name}/nimbus.extension.json`,
-      reason:
-        "declares write or delete in hitlRequired but no file in the connector registers a write " +
-        "tool through the consent kit — running it standalone would expose ungated mutations. " +
-        "Route its mutating tools through registerWriteTool, or correct the manifest if it does " +
-        "not actually mutate",
-    }));
-}
-
-/**
- * The other way round: a connector that registers a write tool and whose manifest does not say so.
- * The kit still asks before each write, but `hitlRequired` is what the standalone launcher and the
- * documents go by, and they would call the connector read-only.
- */
-function unlistedWriteViolations(
-  root: string,
-  names: readonly string[],
-  hardened: ReadonlySet<string>,
-): ConsentViolation[] {
-  return names
-    .filter((name) => hardened.has(name))
-    .filter((name) => !connectorDeclaresWrite(root, `${CONNECTORS_SUBDIR}/${name}/src/server.ts`))
-    .map((name) => ({
-      rule: "write-tool-declared" as const,
-      file: `${CONNECTORS_SUBDIR}/${name}/nimbus.extension.json`,
-      reason:
-        "registers a write tool, but hitlRequired lists neither write nor delete. Add the one its " +
-        "tools need",
-    }));
+  name: string,
+  registers: boolean,
+): ConsentViolation | undefined {
+  const file = `${CONNECTORS_SUBDIR}/${name}/nimbus.extension.json`;
+  const declares = declaresWrite(join(root, file));
+  if (declares === undefined) {
+    return {
+      rule: "manifest-readable",
+      file,
+      reason: "is missing or is not JSON, so nothing says whether the connector writes",
+    };
+  }
+  if (declares === registers) return undefined;
+  return declares
+    ? {
+        rule: "mutation-declared",
+        file,
+        reason:
+          "declares write or delete in hitlRequired but no file in the connector registers a write " +
+          "tool through the consent kit — running it standalone would expose ungated mutations. " +
+          "Route its mutating tools through registerWriteTool, or correct the manifest if it does " +
+          "not actually mutate",
+      }
+    : {
+        rule: "write-tool-declared",
+        file,
+        reason:
+          "registers a write tool, but hitlRequired lists neither write nor delete. Add the one its " +
+          "tools need",
+      };
 }
 
 /**
@@ -264,12 +256,7 @@ function prepareRegistrarViolations({ rel, src }: Source): ConsentViolation[] {
   return out;
 }
 
-/**
- * Split into readSources / modeSetterViolation / undeclaredWriteViolations because this function
- * was doing all three at once, at a cognitive complexity of 22 against the 15 allowed. The pieces
- * are also the units worth testing separately: "which files does it read" and "what counts as a
- * violation" are different questions.
- */
+/** Every finding of the tree: those of its source files first, then those of the manifests. */
 export function checkConnectorConsent(
   root: string = resolve(import.meta.dir, ".."),
 ): ConsentViolation[] {
@@ -288,11 +275,11 @@ export function checkConnectorConsent(
     if (registersWriteTool(source.src)) hardened.add(connectorOf(source.rel));
   }
 
-  return [
-    ...out,
-    ...undeclaredWriteViolations(root, names, hardened),
-    ...unlistedWriteViolations(root, names, hardened),
-  ];
+  for (const name of names) {
+    const violation = manifestViolation(root, name, hardened.has(name));
+    if (violation !== undefined) out.push(violation);
+  }
+  return out;
 }
 
 /**

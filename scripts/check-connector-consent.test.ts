@@ -76,6 +76,7 @@ describe("checkConnectorConsent — rules over a whole tree", () => {
 
   const READ_ONLY_SERVER = 'export const NAME = "acme";\n';
   const READ_ONLY_MANIFEST = JSON.stringify({ id: "com.nimbus.acme", hitlRequired: ["read"] });
+  const REGISTERS_WRITE = "  registerWriteTool(\n";
 
   test("a tree without a connectors/ directory has no connectors and no findings", () => {
     const root = tree({ "shared/kit.ts": "export const x = 1;\n" });
@@ -112,16 +113,20 @@ describe("checkConnectorConsent — rules over a whole tree", () => {
     expect(checkConnectorConsent(root)).toEqual([]);
   });
 
-  test("an unreadable manifest fails SAFE: the connector is treated as declaring a write", () => {
+  test("a manifest that is broken or missing is a finding, with a write tool and without", () => {
     const root = tree({
-      "connectors/acme/src/server.ts": READ_ONLY_SERVER,
-      "connectors/acme/nimbus.extension.json": "{ this is not json",
-      "connectors/beta/src/server.ts": READ_ONLY_SERVER,
-      // No manifest at all is unreadable too.
+      "connectors/broken/src/server.ts": READ_ONLY_SERVER,
+      "connectors/broken/nimbus.extension.json": "{ this is not json",
+      "connectors/broken-writes/src/server.ts": REGISTERS_WRITE,
+      "connectors/broken-writes/nimbus.extension.json": "{ this is not json",
+      "connectors/missing/src/server.ts": READ_ONLY_SERVER,
+      "connectors/missing-writes/src/server.ts": REGISTERS_WRITE,
     });
     expect(checkConnectorConsent(root).map((v) => [v.rule, v.file])).toEqual([
-      ["mutation-declared", "connectors/acme/nimbus.extension.json"],
-      ["mutation-declared", "connectors/beta/nimbus.extension.json"],
+      ["manifest-readable", "connectors/broken/nimbus.extension.json"],
+      ["manifest-readable", "connectors/broken-writes/nimbus.extension.json"],
+      ["manifest-readable", "connectors/missing/nimbus.extension.json"],
+      ["manifest-readable", "connectors/missing-writes/nimbus.extension.json"],
     ]);
   });
 
@@ -146,13 +151,12 @@ describe("checkConnectorConsent — rules over a whole tree", () => {
   });
 
   test("a registered write tool needs write or delete in its connector's manifest", () => {
-    const registers = "  registerWriteTool(\n";
     const root = tree({
       "connectors/acme/src/server.ts": READ_ONLY_SERVER,
-      "connectors/acme/src/tools.ts": registers,
+      "connectors/acme/src/tools.ts": REGISTERS_WRITE,
       "connectors/acme/nimbus.extension.json": READ_ONLY_MANIFEST,
       "connectors/beta/src/server.ts": READ_ONLY_SERVER,
-      "connectors/beta/src/tools.ts": registers,
+      "connectors/beta/src/tools.ts": REGISTERS_WRITE,
       "connectors/beta/nimbus.extension.json": JSON.stringify({ hitlRequired: ["delete"] }),
     });
     expect(checkConnectorConsent(root).map((v) => [v.rule, v.file])).toEqual([
