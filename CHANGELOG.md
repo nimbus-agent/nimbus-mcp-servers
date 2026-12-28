@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.2](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.39.1...connectors-v0.39.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **monday:** show a value that is not text as JSON, not [object Object] ([#214](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/214)) ([b85bd59](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/b85bd59e8c4364f5c158f4279348deee8d56ee59))
+
 ## [0.39.1](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.39.0...connectors-v0.39.1) (2026-12-26)
 
 
