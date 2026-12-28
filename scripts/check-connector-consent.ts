@@ -288,9 +288,11 @@ export function checkConnectorConsent(
     if (registersWriteTool(source.src)) hardened.add(connectorOf(source.rel));
   }
 
-  out.push(...undeclaredWriteViolations(root, names, hardened));
-  out.push(...unlistedWriteViolations(root, names, hardened));
-  return out;
+  return [
+    ...out,
+    ...undeclaredWriteViolations(root, names, hardened),
+    ...unlistedWriteViolations(root, names, hardened),
+  ];
 }
 
 /**
