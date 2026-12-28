@@ -3,9 +3,9 @@
 import { z } from "zod";
 import { ghFetch } from "../../../../shared/github-rest.ts";
 import { mcpJsonResult as jsonResult, requireProcessEnv } from "../../../../shared/mcp-tool-kit.ts";
+import { jsonInit } from "../../../../shared/rest-tool-kit.ts";
 import { githubIssueNumberSchema, issuePath } from "./issues.ts";
 import type { GithubRegistrars } from "./registrars.ts";
-import { jsonInit } from "./rest-args.ts";
 
 export function registerIssueChangeTools(kit: GithubRegistrars): void {
   const { registerGithubWriteTool, registerWriteTool, repoScope } = kit;

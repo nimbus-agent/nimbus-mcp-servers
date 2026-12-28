@@ -12,8 +12,9 @@ import {
 import { readGithubFilesAt } from "../../../../shared/github-files.ts";
 import { ghFetch, ghRepoPath, resolveCommitSha } from "../../../../shared/github-rest.ts";
 import { mcpJsonResult as jsonResult, requireProcessEnv } from "../../../../shared/mcp-tool-kit.ts";
+import { jsonInit } from "../../../../shared/rest-tool-kit.ts";
 import type { GithubRegistrars } from "./registrars.ts";
-import { gitRefSchema, jsonInit, READ_LIMIT, repoSlugArgs } from "./rest-args.ts";
+import { gitRefSchema, READ_LIMIT, repoSlugArgs } from "./rest-args.ts";
 
 /** The commit a branch points at now. A bare name is NOT tried as a tag: the commit lands on a branch. */
 async function branchHead(

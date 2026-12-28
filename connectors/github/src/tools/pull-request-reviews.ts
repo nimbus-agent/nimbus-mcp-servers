@@ -4,8 +4,9 @@ import { z } from "zod";
 import { commitFilePathSchema } from "../../../../shared/commit-files.ts";
 import { ghFetch } from "../../../../shared/github-rest.ts";
 import { requireProcessEnv } from "../../../../shared/mcp-tool-kit.ts";
+import { jsonInit } from "../../../../shared/rest-tool-kit.ts";
 import type { GithubRegistrars } from "./registrars.ts";
-import { githubPrNumberSchema, jsonInit, prPath } from "./rest-args.ts";
+import { githubPrNumberSchema, prPath } from "./rest-args.ts";
 
 export function registerPullRequestReviewTools(kit: GithubRegistrars): void {
   const { registerGithubWriteTool } = kit;

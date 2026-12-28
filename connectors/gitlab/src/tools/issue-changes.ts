@@ -2,7 +2,8 @@
 
 import { z } from "zod";
 import { requireProcessEnv } from "../../../../shared/mcp-tool-kit.ts";
-import { gitlabIssueGetSchema, issuePath, jsonInit, labelSchema } from "./args.ts";
+import { jsonInit } from "../../../../shared/rest-tool-kit.ts";
+import { gitlabIssueGetSchema, issuePath, labelSchema } from "./args.ts";
 import type { GitlabRegistrars } from "./registrars.ts";
 import { glFetch } from "./rest.ts";
 

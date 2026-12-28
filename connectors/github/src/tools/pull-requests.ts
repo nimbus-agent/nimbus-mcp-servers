@@ -3,11 +3,11 @@
 import { z } from "zod";
 import { ghFetch, ghRepoPath } from "../../../../shared/github-rest.ts";
 import { mcpJsonResultIfOk, requireProcessEnv } from "../../../../shared/mcp-tool-kit.ts";
+import { jsonInit } from "../../../../shared/rest-tool-kit.ts";
 import type { GithubRegistrars } from "./registrars.ts";
 import {
   githubPrNumberSchema,
   githubStateListSchema,
-  jsonInit,
   prPath,
   repoSlugArgs,
   stateListPath,

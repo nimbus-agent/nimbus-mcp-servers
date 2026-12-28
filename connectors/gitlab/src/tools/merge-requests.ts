@@ -2,10 +2,10 @@
 
 import { z } from "zod";
 import { requireProcessEnv } from "../../../../shared/mcp-tool-kit.ts";
+import { jsonInit } from "../../../../shared/rest-tool-kit.ts";
 import {
   FULL_SHA,
   gitlabMrGetSchema,
-  jsonInit,
   noteBodySchema,
   projectListSchema,
   projectPathArg,

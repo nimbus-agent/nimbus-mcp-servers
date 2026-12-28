@@ -3,8 +3,6 @@
 import { z } from "zod";
 import { isSafeGitRef } from "../../../../shared/github-rest.ts";
 
-export { jsonInit } from "../../../../shared/rest-tool-kit.ts";
-
 /**
  * A project reference that reaches a URL path: a numeric id, or `/`-separated segments of
  * `[A-Za-z0-9._-]`, none of them `.` or `..` (a URL parser collapses those out of the path).

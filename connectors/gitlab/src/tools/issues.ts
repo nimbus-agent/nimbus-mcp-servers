@@ -1,11 +1,11 @@
 /** Issue tools: list, read, create and comment. */
 
 import { z } from "zod";
+import { jsonInit } from "../../../../shared/rest-tool-kit.ts";
 import {
   assigneeIdSchema,
   gitlabIssueGetSchema,
   issuePath,
-  jsonInit,
   labelSchema,
   noteBodySchema,
   projectListSchema,

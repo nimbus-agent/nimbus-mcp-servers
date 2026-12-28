@@ -10,6 +10,7 @@ import {
   notOverwritable,
 } from "../../../../shared/commit-files.ts";
 import { mcpJsonResult as jsonResult, requireProcessEnv } from "../../../../shared/mcp-tool-kit.ts";
+import { jsonInit } from "../../../../shared/rest-tool-kit.ts";
 import {
   assertRegularTargets,
   branchHead,
@@ -17,7 +18,7 @@ import {
   type GitlabGet,
   readGitlabFilesAt,
 } from "../gitlab-files.ts";
-import { gitlabRefSchema, jsonInit, projectPathArg, READ_LIMIT } from "./args.ts";
+import { gitlabRefSchema, projectPathArg, READ_LIMIT } from "./args.ts";
 import type { GitlabRegistrars } from "./registrars.ts";
 import { gitlabGet, glFetch } from "./rest.ts";
 

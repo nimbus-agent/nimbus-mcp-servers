@@ -7,6 +7,7 @@ import {
   mcpJsonResultIfOk,
   requireProcessEnv,
 } from "../../../../shared/mcp-tool-kit.ts";
+import { jsonInit } from "../../../../shared/rest-tool-kit.ts";
 import {
   ISSUE_SEARCH_DEFAULT_PER_PAGE,
   ISSUE_SEARCH_MAX_PER_PAGE,
@@ -16,7 +17,7 @@ import {
   projectIssueSearch,
 } from "../issue-search.ts";
 import type { GithubRegistrars } from "./registrars.ts";
-import { githubStateListSchema, jsonInit, repoSlugArgs, stateListPath } from "./rest-args.ts";
+import { githubStateListSchema, repoSlugArgs, stateListPath } from "./rest-args.ts";
 
 export const githubIssueNumberSchema = repoSlugArgs.extend({
   issueNumber: z.number().int().min(1),

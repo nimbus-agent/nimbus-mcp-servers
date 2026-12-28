@@ -9,8 +9,9 @@ import {
   resolveCommitSha,
 } from "../../../../shared/github-rest.ts";
 import { mcpJsonResult as jsonResult, requireProcessEnv } from "../../../../shared/mcp-tool-kit.ts";
+import { jsonInit } from "../../../../shared/rest-tool-kit.ts";
 import type { GithubRegistrars } from "./registrars.ts";
-import { gitRefSchema, jsonInit, repoSlugArgs } from "./rest-args.ts";
+import { gitRefSchema, repoSlugArgs } from "./rest-args.ts";
 
 export function registerRefTools(kit: GithubRegistrars): void {
   const { reg, registerWriteTool, repoScope } = kit;
