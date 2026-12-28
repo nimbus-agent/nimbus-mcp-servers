@@ -11,11 +11,14 @@ export function queuedFetch(replies: Array<Response | (() => Response)>): {
   calls: QueuedCall[];
 } {
   const calls: QueuedCall[] = [];
-  const fetch = async (url: string, init: RequestInit): Promise<Response> => {
+  const fetch = (url: string, init: RequestInit): Promise<Response> => {
     calls.push({ url, init });
     const next = replies.shift();
-    if (next === undefined) throw new Error(`unexpected request to ${url}`);
-    return typeof next === "function" ? next() : next;
+    // What throws in here rejects, as a request that fails does.
+    return new Promise((resolve) => {
+      if (next === undefined) throw new Error(`unexpected request to ${url}`);
+      resolve(typeof next === "function" ? next() : next);
+    });
   };
   return { fetch, calls };
 }
