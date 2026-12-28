@@ -163,8 +163,8 @@ export async function spawnViaBun(
       stdout: "pipe",
       stderr: "pipe",
     });
-    // The tool reads an empty input.
-    proc.stdin.end();
+    // The tool reads an empty input. If it is gone already, there is nothing left to close.
+    Promise.resolve(proc.stdin.end()).catch(() => {});
     const code = await proc.exited;
     const stdout = await new Response(proc.stdout).text();
     const stderr = await new Response(proc.stderr).text();
