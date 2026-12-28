@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "../../../shared/compare-code-units.ts";
 import {
   type CostGroup,
   type CostRow,
@@ -5,6 +6,7 @@ import {
   strictNumber,
   utcDay,
 } from "../../../shared/cost-kit.ts";
+import { asRecord } from "../../../shared/search-filter.ts";
 
 /**
  * One Vantage `GET /v2/costs` row as the cost kit's {@link CostRow}.
@@ -55,20 +57,8 @@ export function effectiveGroupBy(envGroupBy: string, reportToken: string): reado
   return reportToken === "" ? VANTAGE_DEFAULT_GROUP_BY : [];
 }
 
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
-
 function isMetricField(name: string): boolean {
   return CORE_FIELDS.has(name) || name.endsWith("_cost") || name.endsWith("_amount");
-}
-
-/** Code-unit order: deterministic on every machine, unlike a locale compare. */
-function compareNames(a: string, b: string): number {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
 }
 
 function requestedTagKeys(groupBy: readonly string[]): string[] {
@@ -154,7 +144,7 @@ function groupsOf(row: Record<string, unknown>, groupBy: readonly string[]): Cos
     values.set(name, value);
   }
   const ordered = groupBy.filter((name, i) => values.has(name) && groupBy.indexOf(name) === i);
-  const rest = [...values.keys()].filter((name) => !ordered.includes(name)).sort(compareNames);
+  const rest = [...values.keys()].filter((name) => !ordered.includes(name)).sort(compareCodeUnits);
   return [...ordered, ...rest].map((name) => ({ name, value: values.get(name) ?? null }));
 }
 

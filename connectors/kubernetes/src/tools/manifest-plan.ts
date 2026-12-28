@@ -3,14 +3,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { compareCodeUnits } from "../../../../shared/compare-code-units.ts";
 import { runCliCode } from "../../../../shared/run-cli-json.ts";
-import {
-  compareCodeUnits,
-  diffSha256,
-  planDiff,
-  RESOURCE_PREFIX,
-  unpackKubeJson,
-} from "../manifest-diff.ts";
+import { diffSha256, planDiff, RESOURCE_PREFIX, unpackKubeJson } from "../manifest-diff.ts";
 import { type ScannedObject, scanNamespacedManifest } from "../manifest-scan.ts";
 import { kubectlBase } from "./kubectl.ts";
 
@@ -72,15 +67,6 @@ export function assertApprovedHash(
 ) {
   if (!sameHex(p.planSha256, planHash(context, p.namespace, p.manifest))) {
     throw new Error(MISMATCH);
-  }
-}
-
-export function refusalOf(check: () => unknown): string | undefined {
-  try {
-    check();
-    return undefined;
-  } catch (e) {
-    return e instanceof Error ? e.message : String(e);
   }
 }
 

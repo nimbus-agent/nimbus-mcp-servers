@@ -3,9 +3,9 @@
 import { z } from "zod";
 import { parseCitationsJson } from "../../../../shared/kb-markdown.ts";
 import { mcpJsonResultFromTextIfOk } from "../../../../shared/mcp-tool-kit.ts";
-import { buildNotionKbPageBody } from "../kb-append.ts";
+import { buildNotionKbPageBody, richText } from "../kb-append.ts";
 import type { NotionRegistrars } from "./registrars.ts";
-import { notionFetch, richText } from "./rest.ts";
+import { notionFetch } from "./rest.ts";
 
 export function registerPageWriteTools(kit: NotionRegistrars): void {
   const { registerWriteTool } = kit;

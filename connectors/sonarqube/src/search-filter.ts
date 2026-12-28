@@ -1,3 +1,4 @@
+import { strings } from "../../../shared/json-reply.ts";
 import {
   asObjectish,
   makeQueryFilter,
@@ -7,16 +8,12 @@ import {
 
 export type SonarSearchMatchOptions = SearchMatchOptions;
 
-function stringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((t): t is string => typeof t === "string") : [];
-}
-
 function fieldsOf(item: unknown): readonly string[] | null {
   const row = asObjectish(item);
   if (row === undefined) {
     return null;
   }
-  const tags = stringArray(row["tags"]);
+  const tags = strings(row["tags"]);
   return [
     stringField(row, "message"),
     stringField(row, "rule"),

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { arrayOf, capped } from "../../../shared/capped-list.ts";
+import { capped } from "../../../shared/capped-list.ts";
 import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
 import {
   createJsonGetter,
@@ -8,6 +8,7 @@ import {
   envAuthHeaders,
   type JsonApiConfig,
 } from "../../../shared/env-json-api.ts";
+import { listOrEmpty } from "../../../shared/json-reply.ts";
 import {
   createRegisterSimpleTool,
   createZodToolRegistrar,
@@ -153,13 +154,17 @@ function boundRule(raw: unknown): unknown {
   const condition = asRecord(r["condition"]);
   return {
     ...r,
-    ...capped("buckets", arrayOf(r["buckets"]), MAX_BUCKETS),
+    ...capped("buckets", listOrEmpty(r["buckets"]), MAX_BUCKETS),
     ...(condition === undefined
       ? {}
       : {
           condition: {
             ...condition,
-            ...capped("matchers", arrayOf(condition["matchers"]).map(boundMatcher), MAX_MATCHERS),
+            ...capped(
+              "matchers",
+              listOrEmpty(condition["matchers"]).map(boundMatcher),
+              MAX_MATCHERS,
+            ),
           },
         }),
   };
@@ -191,9 +196,9 @@ async function readDefinition(p: DefinitionArgs): Promise<Record<string, unknown
   }
   return {
     ...facts,
-    ...capped("treatments", arrayOf(raw["treatments"]).map(boundTreatment), MAX_TREATMENTS),
-    ...capped("rules", arrayOf(raw["rules"]).map(boundRule), MAX_RULES),
-    ...capped("defaultRule", arrayOf(raw["defaultRule"]), MAX_BUCKETS),
+    ...capped("treatments", listOrEmpty(raw["treatments"]).map(boundTreatment), MAX_TREATMENTS),
+    ...capped("rules", listOrEmpty(raw["rules"]).map(boundRule), MAX_RULES),
+    ...capped("defaultRule", listOrEmpty(raw["defaultRule"]), MAX_BUCKETS),
   };
 }
 
@@ -293,7 +298,7 @@ export function registerSplitTools(
           limit: String(PAGE_SIZE),
         });
         const root = asRecord(await splitGet(`/splits/ws/${ws}?${search.toString()}`));
-        const objects = arrayOf(root?.["objects"]);
+        const objects = listOrEmpty(root?.["objects"]);
         rows.push(...objects);
         const total = root?.["totalCount"];
         const exhausted = typeof total === "number" && rows.length >= total;

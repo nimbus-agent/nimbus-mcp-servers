@@ -1,3 +1,4 @@
+import { textOrNull } from "../../../shared/json-reply.ts";
 import {
   asObjectish,
   makeQueryFilter,
@@ -7,16 +8,12 @@ import {
 
 export type MendeleySearchMatchOptions = SearchMatchOptions;
 
-function nonEmptyString(v: unknown): string | null {
-  return typeof v === "string" && v !== "" ? v : null;
-}
-
 function authorName(a: unknown): string | null {
   if (a === null || typeof a !== "object") {
     return null;
   }
   const row = a as Record<string, unknown>;
-  const parts = [nonEmptyString(row["first_name"]), nonEmptyString(row["last_name"])].filter(
+  const parts = [textOrNull(row["first_name"]), textOrNull(row["last_name"])].filter(
     (p): p is string => p !== null,
   );
   return parts.length > 0 ? parts.join(" ") : null;

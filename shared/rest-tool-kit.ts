@@ -6,10 +6,11 @@
  * them so the ~99 connectors keep their existing relative imports. Named
  * re-exports, deliberately not `export *` — see the note in `mcp-tool-kit.ts`.
  *
- * The two helpers defined BELOW are this repository's own and stay here:
+ * The helpers defined BELOW are this repository's own and stay here:
  * {@link makeRestWriteToolRegistrar} registers through the consent kit, which the
- * SDK does not have, and {@link toRestFetchResult} is the tail of the connector
- * fetches whose credential is not a Bearer token, which the SDK's fetch cannot send.
+ * SDK does not have, {@link toRestFetchResult} is the tail of the connector
+ * fetches whose credential is not a Bearer token, which the SDK's fetch cannot send,
+ * and {@link jsonInit} builds the request of a JSON write.
  */
 
 import {
@@ -20,6 +21,16 @@ import {
   type ZodObjectSchema,
 } from "@nimbus-dev/sdk/connector-kit";
 import type { WriteToolConfig, WriteToolRegistrar } from "./consent-kit.ts";
+
+/** A request that sends `body` as JSON. */
+export const jsonInit = (
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
+  body: unknown,
+): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
 
 export type {
   RestFetcherConfig,

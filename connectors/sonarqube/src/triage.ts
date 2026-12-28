@@ -4,6 +4,7 @@ import { envAuthHeaders, optionalBaseUrl } from "../../../shared/env-json-api.ts
 import { guardedFetch, secureBaseRefusal } from "../../../shared/guarded-fetch.ts";
 import { mcpJsonResult as jsonResult, type McpListResult } from "../../../shared/mcp-tool-kit.ts";
 import { cappedString } from "../../../shared/pre-state.ts";
+import { asRecord } from "../../../shared/search-filter.ts";
 
 const SONAR_DEFAULT_API = "https://sonarcloud.io";
 const MAX_COMMENT = 1000;
@@ -155,19 +156,13 @@ function parseObject(text: string): Record<string, unknown> {
   return root as Record<string, unknown>;
 }
 
-function objectOf(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
-
 function stringOrNull(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
 /** The six issue fields the tools return; `author` and `assignee` are never carried over. */
 function shapeIssue(raw: unknown): Record<string, unknown> {
-  const i = objectOf(raw);
+  const i = asRecord(raw);
   if (i === undefined || typeof i["key"] !== "string") throw malformed();
   return {
     key: i["key"],
@@ -220,8 +215,8 @@ export async function sonarShowHotspot(key: string, permission?: string): Promis
   const root = parseObject(
     await send(`/api/hotspots/show?${search.toString()}`, { method: "GET" }, permission),
   );
-  const rule = objectOf(root["rule"]);
-  const projectKey = objectOf(root["project"])?.["key"];
+  const rule = asRecord(root["rule"]);
+  const projectKey = asRecord(root["project"])?.["key"];
   if (
     typeof root["key"] !== "string" ||
     typeof root["status"] !== "string" ||
@@ -242,7 +237,7 @@ export async function sonarShowHotspot(key: string, permission?: string): Promis
       vulnerabilityProbability: stringOrNull(rule["vulnerabilityProbability"]),
     },
     projectKey,
-    path: stringOrNull(objectOf(root["component"])?.["path"]),
+    path: stringOrNull(asRecord(root["component"])?.["path"]),
     line: typeof root["line"] === "number" ? root["line"] : null,
     message: stringOrNull(root["message"]),
     creationDate: stringOrNull(root["creationDate"]),

@@ -4,8 +4,9 @@ import {
   createCliJsonRunner,
   gcloudProjectArgs,
   isRecord,
-  strField,
+  stringField,
 } from "../../../shared/cli-json-kit.ts";
+import { listOrEmpty } from "../../../shared/json-reply.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import { nimbusSpawn } from "../../../shared/nimbus-spawn.ts";
 import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
@@ -25,10 +26,6 @@ export const CLOUD_LOGGING_TOOL_NAMES = [
   "cloud_logging_get",
   "cloud_logging_search",
 ] as const;
-
-function asArray(parsed: unknown): unknown[] {
-  return Array.isArray(parsed) ? parsed : [];
-}
 
 /**
  * Run `gcloud logging <args> --format json` and parse stdout. gcloud signs in
@@ -51,9 +48,9 @@ function sinkMatches(entry: unknown, q: string): boolean {
   }
   const needle = q.toLowerCase();
   return (
-    strField(entry, "name").toLowerCase().includes(needle) ||
-    strField(entry, "filter").toLowerCase().includes(needle) ||
-    strField(entry, "destination").toLowerCase().includes(needle)
+    stringField(entry, "name").toLowerCase().includes(needle) ||
+    stringField(entry, "filter").toLowerCase().includes(needle) ||
+    stringField(entry, "destination").toLowerCase().includes(needle)
   );
 }
 
@@ -68,7 +65,7 @@ export function registerCloudLoggingTools(reg: ZodToolRegistrar): void {
     "List GCP Cloud Logging routing SINKS — METADATA ONLY (`gcloud logging sinks list`). Each entry carries `name`, `destination`, `filter`, `description`, `disabled`, `createTime`, and `updateTime`. Never reads log-entry contents / row data.",
     z.object({}),
     async () => {
-      return jsonResult(asArray(await gcloudLogging(["sinks", "list"])));
+      return jsonResult(listOrEmpty(await gcloudLogging(["sinks", "list"])));
     },
   );
 
@@ -92,7 +89,7 @@ export function registerCloudLoggingTools(reg: ZodToolRegistrar): void {
       query: z.string().min(1),
     }),
     async (p) => {
-      const sinks = asArray(await gcloudLogging(["sinks", "list"]));
+      const sinks = listOrEmpty(await gcloudLogging(["sinks", "list"]));
       const matches = sinks.filter((s) => sinkMatches(s, p.query));
       return jsonResult({ matches });
     },

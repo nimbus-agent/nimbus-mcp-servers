@@ -3,7 +3,7 @@
  * silently drop, and checks afterwards that the column holds what was sent.
  */
 
-import { arrayOf } from "../../../shared/capped-list.ts";
+import { listOrEmpty } from "../../../shared/json-reply.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
 import { mondayRead, mondayWrite, type Variables } from "./client.ts";
 import { CHANGE_SIMPLE_VALUE, CHANGE_VALUE, ITEM_BEFORE } from "./queries.ts";
@@ -43,12 +43,12 @@ function nameColumn(name: unknown): Column {
 
 async function readCurrent({ itemId, columnId }: Target): Promise<Current> {
   const data = await mondayRead(ITEM_BEFORE, { ids: [itemId], columnIds: [columnId] });
-  const item = asRecord(arrayOf(data["items"])[0]);
+  const item = asRecord(listOrEmpty(data["items"])[0]);
   const board = asRecord(item?.["board"]);
   if (item === undefined || board === undefined) {
     throw new Error(`monday.com: no item ${itemId} that this token can see`);
   }
-  const found = arrayOf(item["column_values"]).find((c) => asRecord(c)?.["id"] === columnId);
+  const found = listOrEmpty(item["column_values"]).find((c) => asRecord(c)?.["id"] === columnId);
   if (columnId !== "name" && found === undefined) {
     throw new Error(`monday.com: item ${itemId} has no column "${columnId}"`);
   }
@@ -128,7 +128,7 @@ export async function planUpdate(args: Target & { value: string }): Promise<Colu
 }
 
 function findLabel(column: Column, labelId: number): StatusLabel {
-  const labels = arrayOf(column["labels"]) as StatusLabel[];
+  const labels = listOrEmpty(column["labels"]) as StatusLabel[];
   const usable = labels.filter((l) => !l.deactivated);
   const found = usable.find((l) => l.label_id === labelId);
   if (found !== undefined) return found;
@@ -141,7 +141,7 @@ function findLabel(column: Column, labelId: number): StatusLabel {
 /** A rollup status column answers with counts per label instead of one label. */
 function holdsLabel(after: Column, labelId: number): boolean {
   if (after["label_id"] === labelId) return true;
-  const counts = arrayOf(after["battery_value"]);
+  const counts = listOrEmpty(after["battery_value"]);
   return counts.length === 1 && String(asRecord(counts[0])?.["key"]) === String(labelId);
 }
 
@@ -185,7 +185,8 @@ export async function planAssign(
     current,
     becomes: everyone.length === 0 ? "nobody" : everyone,
     send,
-    holds: (after) => assigneeKeys(arrayOf(after["persons_and_teams"])) === assigneeKeys(everyone),
+    holds: (after) =>
+      assigneeKeys(listOrEmpty(after["persons_and_teams"])) === assigneeKeys(everyone),
   };
 }
 
@@ -213,7 +214,7 @@ export function promptSummary(change: ColumnChange): Record<string, unknown> {
 export async function applyChange(change: ColumnChange): Promise<Record<string, unknown>> {
   const { target, current } = change;
   const item = await change.send();
-  const written = arrayOf(item["column_values"]).find(
+  const written = listOrEmpty(item["column_values"]).find(
     (c) => asRecord(c)?.["id"] === target.columnId,
   );
   const after =

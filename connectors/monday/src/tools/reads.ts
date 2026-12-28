@@ -1,8 +1,7 @@
 /** Boards, items and users. */
 
 import { z } from "zod";
-import { arrayOf } from "../../../../shared/capped-list.ts";
-import { pick } from "../../../../shared/json-reply.ts";
+import { listOrEmpty, pick } from "../../../../shared/json-reply.ts";
 import {
   type createZodToolRegistrar,
   mcpJsonResult as jsonResult,
@@ -30,7 +29,7 @@ const NEWEST_CHANGE_FIRST = { order_by: [{ column_id: "__last_updated__", direct
 
 /** The first of what an `ids:` query found, or a refusal naming what was asked for. */
 function only(found: unknown, what: string): unknown {
-  const first = arrayOf(found)[0];
+  const first = listOrEmpty(found)[0];
   if (first === undefined) throw new Error(`monday.com: no ${what} that this token can see`);
   return first;
 }
@@ -56,7 +55,7 @@ function registerBoardReads(reg: Registrar): void {
       const limit = p.limit ?? 25;
       const page = p.page ?? 1;
       const data = await mondayRead(BOARD_LIST, { limit, page });
-      const boards = arrayOf(data["boards"]);
+      const boards = listOrEmpty(data["boards"]);
       return jsonResult({
         boards: boards.filter((b) => !NOT_ITEM_BOARDS.has(asRecord(b)?.["type"])).map(shapeBoard),
         page,
@@ -88,7 +87,7 @@ function registerItemReads(reg: Registrar): void {
     async (p) => {
       const page = asRecord(await itemPage(p.boardId, p.limit ?? 50, p.cursor));
       return jsonResult({
-        items: arrayOf(page?.["items"]).map(shapeItemRow),
+        items: listOrEmpty(page?.["items"]).map(shapeItemRow),
         cursor: page?.["cursor"] ?? null,
       });
     },
@@ -119,7 +118,7 @@ function registerUserReads(reg: Registrar): void {
         ? await mondayRead(USERS_BY_EMAIL, { emails: [p.query], limit })
         : await mondayRead(USERS_BY_NAME, { name: p.query, limit });
       return jsonResult({
-        users: arrayOf(data["users"]).map((u) => pick(u, ["id", "name", "email"])),
+        users: listOrEmpty(data["users"]).map((u) => pick(u, ["id", "name", "email"])),
       });
     },
   );

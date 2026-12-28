@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createJsonGetter, envAuthHeaders, requiredBaseUrl } from "../../../shared/env-json-api.ts";
+import { listOrListAt } from "../../../shared/json-reply.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
@@ -10,14 +11,6 @@ const mbGet = createJsonGetter({
   label: "Metabase",
   headers: envAuthHeaders({ env: "METABASE_API_KEY", scheme: "", header: "x-api-key" }),
 });
-
-function dashboardsFrom(root: unknown): unknown[] {
-  if (Array.isArray(root)) {
-    return root;
-  }
-  const data = (root as { data?: unknown } | null)?.data;
-  return Array.isArray(data) ? data : [];
-}
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
 export const METABASE_TOOL_NAMES = ["metabase_get", "metabase_list", "metabase_search"] as const;
@@ -31,7 +24,7 @@ export function registerMetabaseTools(reg: ZodToolRegistrar): void {
     }),
     async (p) => {
       const root = await mbGet("/api/dashboard");
-      const dashboards = dashboardsFrom(root);
+      const dashboards = listOrListAt(root, "data");
       const cap = p.limit ?? 200;
       return jsonResult({ items: dashboards.slice(0, cap) });
     },
@@ -54,7 +47,7 @@ export function registerMetabaseTools(reg: ZodToolRegistrar): void {
     searchToolInputSchema(200),
     async (p) => {
       const root = await mbGet("/api/dashboard");
-      const matches = filterMetabaseDashboards(dashboardsFrom(root), {
+      const matches = filterMetabaseDashboards(listOrListAt(root, "data"), {
         query: p.query,
         limit: p.limit,
       });

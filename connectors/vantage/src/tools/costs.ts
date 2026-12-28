@@ -1,11 +1,11 @@
 /** The Vantage cost reads: cost rows by day and one cost report definition. */
 
 import { z } from "zod";
-import { costWindow, MAX_EPOCH_MS } from "../../../../shared/cost-kit.ts";
+import { cliDay, costWindow, MAX_EPOCH_MS } from "../../../../shared/cost-kit.ts";
 import { optionalEnv } from "../../../../shared/env-json-api.ts";
 import { mcpJsonResult as jsonResult } from "../../../../shared/mcp-tool-kit.ts";
 import { effectiveGroupBy, vantageCostRow } from "../cost-row.ts";
-import { mappedPageResult, pageFromCursor, utcDate } from "./pages.ts";
+import { mappedPageResult, pageFromCursor } from "./pages.ts";
 import type { ReadRegistrar } from "./registrars.ts";
 import type { VantageGet } from "./rest.ts";
 
@@ -46,9 +46,9 @@ export function registerCostList(reg: ReadRegistrar, get: VantageGet, now: () =>
         search.set("workspace_token", workspaceToken);
       }
       if (window.startMs !== null) {
-        search.set("start_date", utcDate(window.startMs));
+        search.set("start_date", cliDay(window.startMs));
       }
-      search.set("end_date", utcDate(window.endMs));
+      search.set("end_date", cliDay(window.endMs));
       search.set("date_bin", "day");
       if (groupings !== undefined) {
         search.set("groupings", groupings);

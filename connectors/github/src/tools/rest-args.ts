@@ -8,12 +8,12 @@ import {
   isSafeGitRef,
   setGhPaging,
 } from "../../../../shared/github-rest.ts";
+import { jsonInit } from "../../../../shared/rest-tool-kit.ts";
 
-export const jsonInit = (method: string, body: unknown): RequestInit => ({
-  method,
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(body),
-});
+export { jsonInit };
+
+export const prPath = (p: { owner: string; repo: string; pullNumber: number }): string =>
+  `${ghRepoPath(p.owner, p.repo)}/pulls/${String(p.pullNumber)}`;
 
 export const repoSlugArgs = z.object({
   owner: z.string().refine(isSafeGhSlug, "not a valid GitHub owner name"),

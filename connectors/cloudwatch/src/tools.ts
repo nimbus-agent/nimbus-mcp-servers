@@ -4,7 +4,7 @@ import {
   awsCliArg,
   createCliJsonRunner,
   isRecord,
-  strField,
+  stringField,
 } from "../../../shared/cli-json-kit.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import { nimbusSpawn } from "../../../shared/nimbus-spawn.ts";
@@ -53,7 +53,7 @@ function groupMatches(entry: unknown, q: string): boolean {
   if (!isRecord(entry)) {
     return false;
   }
-  return strField(entry, "logGroupName").toLowerCase().includes(q.toLowerCase());
+  return stringField(entry, "logGroupName").toLowerCase().includes(q.toLowerCase());
 }
 
 /**
@@ -92,7 +92,7 @@ export function registerCloudwatchTools(reg: ZodToolRegistrar): void {
         LIMIT,
       ]);
       const match = asArray(group, "logGroups").find(
-        (g) => isRecord(g) && strField(g, "logGroupName") === p.logGroupName,
+        (g) => isRecord(g) && stringField(g, "logGroupName") === p.logGroupName,
       );
       const streams = await logsCli([
         "describe-log-streams",

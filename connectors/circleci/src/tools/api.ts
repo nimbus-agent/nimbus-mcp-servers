@@ -1,6 +1,7 @@
 /** CircleCI API requests, and what a job reply is reduced to. */
 
 import { guardedFetch } from "../../../../shared/guarded-fetch.ts";
+import { str } from "../../../../shared/json-reply.ts";
 import { type RestFetchResult, toRestFetchResult } from "../../../../shared/rest-tool-kit.ts";
 
 export const CCI_API = "https://circleci.com/api/v2";
@@ -31,10 +32,6 @@ export async function circleciFetch(
     },
   });
   return toRestFetchResult(res);
-}
-
-function str(v: unknown): string | undefined {
-  return typeof v === "string" && v !== "" ? v : undefined;
 }
 
 function num(v: unknown): number | undefined {

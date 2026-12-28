@@ -7,6 +7,7 @@ import {
 } from "../../../shared/env-json-api.ts";
 import { guardedFetch } from "../../../shared/guarded-fetch.ts";
 import { at } from "../../../shared/json-reply.ts";
+import { jsonOrUndefined } from "../../../shared/send-change.ts";
 
 const LABEL = "Flexera";
 const TOKEN_ENV = "FLEXERA_REFRESH_TOKEN";
@@ -132,14 +133,6 @@ function hostsOf(region: string): Hosts {
   return hosts;
 }
 
-function parsed(text: string): unknown {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
 interface Session {
   readonly key: string;
   readonly token: Promise<string>;
@@ -176,7 +169,7 @@ export function flexeraClient({ fetch: injected, now }: FlexeraClientDeps): Flex
         },
         { fetch: within(LOGIN_TIMEOUT_MS), read: true },
       );
-      return { ok: res.ok, status: res.status, reply: parsed(await res.text()) };
+      return { ok: res.ok, status: res.status, reply: jsonOrUndefined(await res.text()) };
     } catch {
       throw new Error(`${LABEL} login failed (no usable reply); check ${TOKEN_ENV}`);
     }
@@ -277,7 +270,7 @@ export function flexeraClient({ fetch: injected, now }: FlexeraClientDeps): Flex
         { service, path },
         { method, version, body, isWrite: false },
       );
-      const data = parsed(text);
+      const data = jsonOrUndefined(text);
       if (data === undefined) throw new Error(`${LABEL}'s reply is not JSON`);
       return { status, data };
     },
@@ -286,7 +279,7 @@ export function flexeraClient({ fetch: injected, now }: FlexeraClientDeps): Flex
         { service, path },
         { method, version: "1.0", body, isWrite: true },
       );
-      return { status, data: parsed(text) };
+      return { status, data: jsonOrUndefined(text) };
     },
   };
 }

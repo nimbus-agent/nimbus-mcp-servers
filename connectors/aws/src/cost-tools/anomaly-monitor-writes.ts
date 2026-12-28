@@ -1,10 +1,11 @@
 /** The anomaly monitor writes: create, rename and delete. */
 import { z } from "zod";
 import { awsCliArg } from "../../../../shared/cli-json-kit.ts";
+import { refusalOf } from "../../../../shared/error-text.ts";
 import { mcpJsonResult as jsonResult } from "../../../../shared/mcp-tool-kit.ts";
 import { MONITOR_DIMENSIONS, monitorDocument } from "../cost-explorer.ts";
 import { anomalyName, monitorArn } from "./anomaly-args.ts";
-import { arnFrom, readMonitor, refusalOf } from "./anomaly-records.ts";
+import { arnFrom, readMonitor } from "./anomaly-records.ts";
 import { type AwsCostToolDeps, accountIdArg, COST_REGION, withScratchJson } from "./cli.ts";
 
 export function registerAnomalyMonitorWrites(deps: AwsCostToolDeps): void {

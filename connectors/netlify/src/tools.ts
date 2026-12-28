@@ -8,13 +8,14 @@ import {
   type JsonApiConfig,
 } from "../../../shared/env-json-api.ts";
 import { isSafeGitRef } from "../../../shared/github-rest.ts";
+import { asObj, str } from "../../../shared/json-reply.ts";
 import { matchesResult, searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
 import {
   createRegisterSimpleTool,
   createZodToolRegistrar,
   mcpJsonResult as jsonResult,
 } from "../../../shared/mcp-tool-kit.ts";
-import { asObj, pathIdArg, str } from "../../../shared/reply-fields.ts";
+import { pathIdArg } from "../../../shared/path-id-arg.ts";
 import { filterNetlifySites } from "./search-filter.ts";
 
 const BASE = "https://api.netlify.com";

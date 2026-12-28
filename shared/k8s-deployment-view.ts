@@ -9,6 +9,8 @@
  * did not return one. The restart time is the annotation `kubectl rollout restart` sets.
  */
 
+import { isRecord } from "./json-reply.ts";
+
 export type DeploymentView = {
   readonly name: string;
   readonly namespace: string;
@@ -21,10 +23,6 @@ export type DeploymentView = {
 };
 
 const RESTARTED_AT = "kubectl.kubernetes.io/restartedAt";
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 function num(v: unknown): number | undefined {
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;

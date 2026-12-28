@@ -5,6 +5,8 @@
  * attachment bytes; operates only on the structure tree imapflow returns.
  */
 
+import { textOrNull } from "./json-reply.ts";
+
 /**
  * imapflow's parsed BODYSTRUCTURE node. Multipart nodes carry `childNodes`; leaf
  * nodes carry `type` (mimetype), `size`, and `disposition`/`dispositionParameters`
@@ -27,17 +29,13 @@ export interface AttachmentMeta {
   readonly mimeType: string | null;
 }
 
-function asString(v: unknown): string | null {
-  return typeof v === "string" && v !== "" ? v : null;
-}
-
 function filenameOf(node: BodyStructureNode): string | null {
-  const fromDisp = asString(node.dispositionParameters?.["filename"]);
+  const fromDisp = textOrNull(node.dispositionParameters?.["filename"]);
   if (fromDisp !== null) {
     return fromDisp;
   }
   // Some servers put the name in the content-type `name` parameter instead.
-  return asString(node.parameters?.["name"]);
+  return textOrNull(node.parameters?.["name"]);
 }
 
 function isAttachment(node: BodyStructureNode): boolean {
@@ -72,7 +70,7 @@ export function extractAttachments(root: BodyStructureNode | null | undefined): 
       out.push({
         filename: filenameOf(node),
         sizeBytes: typeof node.size === "number" && Number.isFinite(node.size) ? node.size : null,
-        mimeType: asString(node.type),
+        mimeType: textOrNull(node.type),
       });
     }
   }

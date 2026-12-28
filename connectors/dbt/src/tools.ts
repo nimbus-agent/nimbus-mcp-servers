@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createJsonGetter, envAuthHeaders, optionalBaseUrl } from "../../../shared/env-json-api.ts";
+import { listOrListAt } from "../../../shared/json-reply.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
 import { filterDbtJobs } from "./search-filter.ts";
@@ -11,14 +12,6 @@ const dbtGet = createJsonGetter({
   label: "dbt Cloud",
   headers: envAuthHeaders({ env: "DBT_TOKEN", scheme: "Token" }),
 });
-
-function dataFrom(root: unknown): unknown[] {
-  if (Array.isArray(root)) {
-    return root;
-  }
-  const data = (root as { data?: unknown } | null)?.data;
-  return Array.isArray(data) ? data : [];
-}
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
 export const DBT_TOOL_NAMES = ["dbt_get", "dbt_list", "dbt_search"] as const;
@@ -73,7 +66,7 @@ export function registerDbtTools(reg: ZodToolRegistrar): void {
       const root = await dbtGet(
         `/accounts/${encodeURIComponent(String(p.accountId))}/jobs/?${search.toString()}`,
       );
-      const matches = filterDbtJobs(dataFrom(root), { query: p.query, limit: p.limit });
+      const matches = filterDbtJobs(listOrListAt(root, "data"), { query: p.query, limit: p.limit });
       return jsonResult({ matches });
     },
   );

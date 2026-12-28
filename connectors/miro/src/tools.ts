@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createJsonGetter, envAuthHeaders } from "../../../shared/env-json-api.ts";
+import { listAt } from "../../../shared/json-reply.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
@@ -12,11 +13,6 @@ const miroGet = createJsonGetter({
   label: "Miro",
   headers: envAuthHeaders({ env: "MIRO_TOKEN" }),
 });
-
-function boardsFrom(root: unknown): unknown[] {
-  const data = (root as { data?: unknown } | null)?.data;
-  return Array.isArray(data) ? data : [];
-}
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
 export const MIRO_TOOL_NAMES = ["miro_get", "miro_list", "miro_search"] as const;
@@ -55,7 +51,7 @@ export function registerMiroTools(reg: ZodToolRegistrar): void {
     searchToolInputSchema(50),
     async (p) => {
       const root = await miroGet("/v2/boards?limit=50");
-      const matches = filterMiroBoards(boardsFrom(root), {
+      const matches = filterMiroBoards(listAt(root, "data"), {
         query: p.query,
         limit: p.limit,
       });

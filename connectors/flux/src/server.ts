@@ -3,6 +3,7 @@ import { z } from "zod";
 import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
 import { createJsonGetter, envAuthHeaders, requiredEnv } from "../../../shared/env-json-api.ts";
 import { guardedFetch } from "../../../shared/guarded-fetch.ts";
+import { listOrListAt } from "../../../shared/json-reply.ts";
 import { fetchWithTimeout, mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import {
   runReadOnlyMcpConnector,
@@ -38,14 +39,6 @@ const agGet = createJsonGetter({
   headers: authHeader,
   fetch: fetchWithTimeout,
 });
-
-function itemsFrom(root: unknown): unknown[] {
-  if (Array.isArray(root)) {
-    return root;
-  }
-  const items = (root as { items?: unknown } | null)?.items;
-  return Array.isArray(items) ? items : [];
-}
 
 function listPath(entry: FluxKindEntry, namespace?: string): string {
   const prefix = `/apis/${entry.group}/${entry.version}`;
@@ -120,7 +113,7 @@ export function registerFluxTools(reg: ZodToolRegistrar, server: unknown): void 
     async (p) => {
       const entry = kindEntry(p.kind ?? "kustomization");
       const root = await agGet(listPath(entry, p.namespace));
-      const items = itemsFrom(root);
+      const items = listOrListAt(root, "items");
       const cap = p.limit ?? 200;
       return jsonResult({ items: items.slice(0, cap) });
     },
@@ -152,7 +145,7 @@ export function registerFluxTools(reg: ZodToolRegistrar, server: unknown): void 
     async (p) => {
       const entry = kindEntry(p.kind ?? "kustomization");
       const root = await agGet(listPath(entry));
-      const matches = filterFluxResources(itemsFrom(root), {
+      const matches = filterFluxResources(listOrListAt(root, "items"), {
         query: p.query,
         limit: p.limit,
       });

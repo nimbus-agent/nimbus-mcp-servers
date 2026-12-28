@@ -10,10 +10,12 @@ import {
   type CostListPage,
   type CostRow,
   currencyOrNull,
+  finiteNumber,
   strictNumber,
   textOrNull,
   utcDay,
 } from "../../../shared/cost-kit.ts";
+import { asObj } from "../../../shared/json-reply.ts";
 
 /** The `--metrics` values one cost read may ask for. */
 export const CE_METRICS = [
@@ -203,19 +205,12 @@ export interface CeSubscription {
   readonly thresholdExpression: unknown;
 }
 
-const record = (v: unknown): Record<string, unknown> => (isRecord(v) ? v : {});
-
-/** A JSON number (Cost Explorer's anomaly fields are numbers, not strings), else null. */
-function num(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-
 export function ceAnomaly(raw: unknown): CeAnomaly | null {
-  const r = record(raw);
+  const r = asObj(raw);
   const id = textOrNull(r["AnomalyId"]);
   if (id === null) return null;
-  const score = record(r["AnomalyScore"]);
-  const impact = record(r["Impact"]);
+  const score = asObj(r["AnomalyScore"]);
+  const impact = asObj(r["Impact"]);
   return {
     id,
     startDate: textOrNull(r["AnomalyStartDate"]),
@@ -223,29 +218,29 @@ export function ceAnomaly(raw: unknown): CeAnomaly | null {
     monitorArn: textOrNull(r["MonitorArn"]),
     dimensionValue: textOrNull(r["DimensionValue"]),
     feedback: textOrNull(r["Feedback"]),
-    score: { max: num(score["MaxScore"]), current: num(score["CurrentScore"]) },
+    score: { max: finiteNumber(score["MaxScore"]), current: finiteNumber(score["CurrentScore"]) },
     impact: {
-      total: num(impact["TotalImpact"]),
-      actual: num(impact["TotalActualSpend"]),
-      expected: num(impact["TotalExpectedSpend"]),
-      percentage: num(impact["TotalImpactPercentage"]),
-      max: num(impact["MaxImpact"]),
+      total: finiteNumber(impact["TotalImpact"]),
+      actual: finiteNumber(impact["TotalActualSpend"]),
+      expected: finiteNumber(impact["TotalExpectedSpend"]),
+      percentage: finiteNumber(impact["TotalImpactPercentage"]),
+      max: finiteNumber(impact["MaxImpact"]),
     },
     rootCauses: (Array.isArray(r["RootCauses"]) ? r["RootCauses"] : []).map((c) => {
-      const cause = record(c);
+      const cause = asObj(c);
       return {
         service: textOrNull(cause["Service"]),
         region: textOrNull(cause["Region"]),
         linkedAccount: textOrNull(cause["LinkedAccount"]),
         usageType: textOrNull(cause["UsageType"]),
-        contribution: num(record(cause["Impact"])["Contribution"]),
+        contribution: finiteNumber(asObj(cause["Impact"])["Contribution"]),
       };
     }),
   };
 }
 
 export function ceMonitor(raw: unknown): CeMonitor | null {
-  const r = record(raw);
+  const r = asObj(raw);
   const arn = textOrNull(r["MonitorArn"]);
   if (arn === null) return null;
   return {
@@ -260,11 +255,11 @@ export function ceMonitor(raw: unknown): CeMonitor | null {
 }
 
 export function ceSubscription(raw: unknown): CeSubscription | null {
-  const r = record(raw);
+  const r = asObj(raw);
   const arn = textOrNull(r["SubscriptionArn"]);
   if (arn === null) return null;
   const subscribers = (Array.isArray(r["Subscribers"]) ? r["Subscribers"] : []).flatMap((s) => {
-    const sub = record(s);
+    const sub = asObj(s);
     const address = textOrNull(sub["Address"]);
     return address === null
       ? []
@@ -318,7 +313,7 @@ export interface CeCostAllocationTag {
 }
 
 export function ceCostAllocationTag(raw: unknown): CeCostAllocationTag | null {
-  const r = record(raw);
+  const r = asObj(raw);
   const key = textOrNull(r["TagKey"]);
   if (key === null) return null;
   return {

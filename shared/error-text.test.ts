@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { scrubErrorText } from "./error-text.ts";
+import { messageOf, refusalOf, scrubErrorText } from "./error-text.ts";
 
 const HOME = "C:\\Users\\avery";
 const TMP = "C:\\Users\\avery\\AppData\\Local\\Temp";
@@ -297,5 +297,23 @@ describe("scrubErrorText rewritten shapes match the originals", () => {
         `got ${text} here`.replace(OLD_PREFIXES, "[redacted]").replace(/\s+$/, ""),
       );
     }
+  });
+});
+
+describe("messageOf", () => {
+  test("reads an Error's message, and anything else thrown as text", () => {
+    expect(messageOf(new TypeError("no such host"))).toBe("no such host");
+    expect(messageOf("plain text")).toBe("plain text");
+    expect(messageOf(undefined)).toBe("undefined");
+  });
+});
+
+describe("refusalOf", () => {
+  test("is the message of a check that throws, and undefined for one that does not", () => {
+    const refuse = (): never => {
+      throw new Error("the budget has no owner");
+    };
+    expect(refusalOf(refuse)).toBe("the budget has no owner");
+    expect(refusalOf(() => "fine")).toBeUndefined();
   });
 });

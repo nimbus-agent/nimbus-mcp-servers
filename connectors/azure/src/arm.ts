@@ -19,12 +19,12 @@
 import {
   type BearerToken,
   bearerTokenCache,
-  jsonRecord,
   oauthErrorCode,
   parseJsonBody,
   strictQuery,
   withDeadline,
 } from "../../../shared/cloud-rest.ts";
+import { asObj } from "../../../shared/json-reply.ts";
 import { runCliJsonThrowing } from "../../../shared/run-cli-json.ts";
 
 export const ARM_BASE = "https://management.azure.com";
@@ -146,7 +146,7 @@ async function servicePrincipalToken(
   }
   let reply: Record<string, unknown>;
   try {
-    reply = jsonRecord(JSON.parse(await res.text()));
+    reply = asObj(JSON.parse(await res.text()));
   } catch {
     reply = {};
   }
@@ -171,7 +171,7 @@ async function azCliToken(
     timeoutMs,
     `az account get-access-token did not answer within ${String(Math.round(timeoutMs / 1000))} s`,
   );
-  const reply = jsonRecord(raw);
+  const reply = asObj(raw);
   const value = reply["accessToken"];
   if (typeof value !== "string" || value === "") {
     throw new Error(

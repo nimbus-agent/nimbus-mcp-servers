@@ -10,6 +10,7 @@
  */
 
 import { strictNumber } from "../../../shared/cost-kit.ts";
+import { strings } from "../../../shared/json-reply.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
 import { scrubSecrets } from "./budget.ts";
 
@@ -58,10 +59,6 @@ function isSet(value: unknown): boolean {
   return typeof value === "string" && value !== "";
 }
 
-function stringCount(value: unknown): number {
-  return Array.isArray(value) ? value.filter((v) => typeof v === "string").length : 0;
-}
-
 /** One configured alert, or null when it has no `type`. */
 export function kubecostAlert(raw: unknown): KubecostAlert | null {
   const a = asRecord(raw);
@@ -79,7 +76,7 @@ export function kubecostAlert(raw: unknown): KubecostAlert | null {
     baselineWindow: text(a["baselineWindow"]),
     relativeThreshold: strictNumber(a["relativeThreshold"]),
     costMetric: text(a["costMetric"]),
-    emailCount: stringCount(a["ownerContact"]),
+    emailCount: strings(a["ownerContact"]).length,
     slackWebhookSet: isSet(a["slackWebhookUrl"]),
     msTeamsWebhookSet: isSet(a["msTeamsWebhookUrl"]),
   };
@@ -128,7 +125,7 @@ export function kubecostAlertConfig(root: unknown): KubecostAlertConfig {
   }
   return {
     alerts,
-    globalEmailCount: stringCount(config["globalAlertEmails"]),
+    globalEmailCount: strings(config["globalAlertEmails"]).length,
     globalSlackWebhookSet: isSet(config["globalSlackWebhookUrl"]),
     globalMsTeamsWebhookSet: isSet(config["globalMsTeamsWebhookUrl"]),
     skipped,

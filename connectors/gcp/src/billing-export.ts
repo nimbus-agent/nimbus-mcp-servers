@@ -15,6 +15,7 @@ import {
   currencyOrNull,
   strictNumber,
 } from "../../../shared/cost-kit.ts";
+import { asObj } from "../../../shared/json-reply.ts";
 import { bqJobId, bqLocation, labelKey, projectId } from "./gcp-paths.ts";
 
 export type ExportGroup =
@@ -60,22 +61,16 @@ const COLUMN: Readonly<Record<(typeof EXPORT_GROUPS)[number], string>> = {
   cost_type: "cost_type",
 };
 
-function record(v: unknown): Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : {};
-}
-
 /** The table's partition scheme from `tables.get`, as the gateway's `gcp-billing-query.ts` reads it. */
 export function partitionOf(meta: unknown): Partition {
-  const tp = record(record(meta)["timePartitioning"]);
+  const tp = asObj(asObj(meta)["timePartitioning"]);
   if (Object.keys(tp).length === 0) return { kind: "none" };
   const field = tp["field"];
   if (field === undefined) return { kind: "ingestion" };
   if (typeof field !== "string" || !/^[A-Za-z_]\w{0,299}$/.test(field)) return { kind: "none" };
-  const fields = record(record(meta)["schema"])["fields"];
+  const fields = asObj(asObj(meta)["schema"])["fields"];
   const col = Array.isArray(fields)
-    ? fields.map(record).find((f) => f["name"] === field)
+    ? fields.map(asObj).find((f) => f["name"] === field)
     : undefined;
   const type = col?.["type"];
   return type === "TIMESTAMP" || type === "DATE"
@@ -147,9 +142,9 @@ const groupName = (g: ExportGroup): string =>
 
 /** A query reply (`jobs.query` or `getQueryResults`) as one page of rows; paging is the caller's. */
 export function exportRows(reply: unknown, groupBy: readonly ExportGroup[]): CostListPage<CostRow> {
-  const r = record(reply);
-  const fields = record(r["schema"])["fields"];
-  const names = Array.isArray(fields) ? fields.map((f) => record(f)["name"]) : [];
+  const r = asObj(reply);
+  const fields = asObj(r["schema"])["fields"];
+  const names = Array.isArray(fields) ? fields.map((f) => asObj(f)["name"]) : [];
   const at = (name: string): number => {
     const i = names.indexOf(name);
     if (i < 0) throw new Error(`the query reply has no ${name} column`);
@@ -163,8 +158,8 @@ export function exportRows(reply: unknown, groupBy: readonly ExportGroup[]): Cos
   let skipped = 0;
   const rows = Array.isArray(r["rows"]) ? r["rows"] : [];
   for (const row of rows) {
-    const cells = record(row)["f"];
-    const cell = (i: number): unknown => (Array.isArray(cells) ? record(cells[i])["v"] : undefined);
+    const cells = asObj(row)["f"];
+    const cell = (i: number): unknown => (Array.isArray(cells) ? asObj(cells[i])["v"] : undefined);
     const day = cell(iDay);
     const amount = strictNumber(cell(iAmount));
     if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day) || amount === null) {

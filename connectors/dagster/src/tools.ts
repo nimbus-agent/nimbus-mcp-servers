@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { requiredBaseUrl, requiredEnv } from "../../../shared/env-json-api.ts";
 import { postGraphql } from "../../../shared/graphql-json.ts";
+import { textAt } from "../../../shared/json-reply.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
@@ -50,11 +51,6 @@ interface FlatJob {
   tags: Array<{ key: string; value: string }>;
 }
 
-function str(row: Record<string, unknown>, key: string): string | null {
-  const v = row[key];
-  return typeof v === "string" && v !== "" ? v : null;
-}
-
 function tagPairs(raw: unknown): Array<{ key: string; value: string }> {
   if (!Array.isArray(raw)) {
     return [];
@@ -65,11 +61,11 @@ function tagPairs(raw: unknown): Array<{ key: string; value: string }> {
     if (tr === undefined) {
       continue;
     }
-    const key = str(tr, "key");
+    const key = textAt(tr, "key");
     if (key === null) {
       continue;
     }
-    out.push({ key, value: str(tr, "value") ?? "" });
+    out.push({ key, value: textAt(tr, "value") ?? "" });
   }
   return out;
 }
@@ -86,8 +82,8 @@ function pipelinesOf(node: unknown): {
   const locationRow = asRecord(repo["location"]);
   const pipelines = repo["pipelines"];
   return {
-    repository: str(repo, "name") ?? "",
-    location: locationRow === undefined ? null : str(locationRow, "name"),
+    repository: textAt(repo, "name") ?? "",
+    location: locationRow === undefined ? null : textAt(locationRow, "name"),
     rows: Array.isArray(pipelines) ? pipelines : [],
   };
 }
@@ -97,7 +93,7 @@ function pipelineToJob(p: unknown, repository: string, location: string | null):
   if (pr === undefined) {
     return null;
   }
-  const name = str(pr, "name");
+  const name = textAt(pr, "name");
   if (name === null) {
     return null;
   }
@@ -105,8 +101,8 @@ function pipelineToJob(p: unknown, repository: string, location: string | null):
     name,
     repository,
     location,
-    id: str(pr, "id"),
-    description: str(pr, "description"),
+    id: textAt(pr, "id"),
+    description: textAt(pr, "description"),
     isJob: pr["isJob"] === true,
     tags: tagPairs(pr["tags"]),
   };
@@ -116,7 +112,7 @@ function flattenJobs(data: unknown): FlatJob[] {
   const root = asRecord(data) ?? {};
   const repos = asRecord(root["repositoriesOrError"]) ?? {};
   if (repos["__typename"] === "PythonError") {
-    const message = str(repos, "message") ?? "unknown error";
+    const message = textAt(repos, "message") ?? "unknown error";
     throw new Error(`Dagster repositoriesOrError PythonError: ${message}`);
   }
   const nodes = repos["nodes"];

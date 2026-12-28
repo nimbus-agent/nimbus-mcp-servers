@@ -12,13 +12,16 @@
  * Nothing is guessed: a row whose cost is not a number is skipped and counted, a missing currency is
  * null, and a reply with no cost or date column is an error rather than an empty page.
  */
+
 import {
   type CostGroup,
   type CostListPage,
   type CostRow,
   currencyOrNull,
   strictNumber,
+  textOrNull,
 } from "../../../shared/cost-kit.ts";
+import { asObj } from "../../../shared/json-reply.ts";
 import { skipTokenOf } from "./arm.ts";
 import { armDay } from "./arm-paths.ts";
 
@@ -55,16 +58,10 @@ export function queryBody(args: QueryArgs): unknown {
   };
 }
 
-function record(v: unknown): Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : {};
-}
-
 function columnNames(columns: unknown): string[] {
   if (!Array.isArray(columns)) return [];
   return columns.map((c) => {
-    const n = record(c)["name"];
+    const n = asObj(c)["name"];
     return typeof n === "string" ? n : "";
   });
 }
@@ -81,19 +78,21 @@ function indexOf(columns: readonly string[], ...names: string[]): number {
 type GroupReader = (row: readonly unknown[]) => CostGroup;
 
 function groupReader(columns: readonly string[], g: QueryGrouping): GroupReader {
-  const cell = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
   if (g.type === "Dimension") {
     const i = columns.indexOf(g.name);
-    return (row) => ({ name: g.name, value: i < 0 ? null : cell(row[i]) });
+    return (row) => ({ name: g.name, value: i < 0 ? null : textOrNull(row[i]) });
   }
   const name = `tag:${g.name}`;
   const byKey = columns.indexOf(g.name);
-  if (byKey >= 0) return (row) => ({ name, value: cell(row[byKey]) });
+  if (byKey >= 0) return (row) => ({ name, value: textOrNull(row[byKey]) });
   const tag = columns.indexOf("Tag");
   return (row) => {
-    const v = tag < 0 ? null : cell(row[tag]);
+    const v = tag < 0 ? null : textOrNull(row[tag]);
     const prefix = `${g.name}:`;
-    return { name, value: v?.startsWith(prefix) === true ? cell(v.slice(prefix.length)) : null };
+    return {
+      name,
+      value: v?.startsWith(prefix) === true ? textOrNull(v.slice(prefix.length)) : null,
+    };
   };
 }
 
@@ -103,7 +102,7 @@ export function queryRows(
   groupBy: readonly QueryGrouping[],
 ): CostListPage<CostRow> {
   if (reply === null) return { items: [], nextCursor: null, skipped: 0 };
-  const props = record(record(reply)["properties"]);
+  const props = asObj(asObj(reply)["properties"]);
   const columns = columnNames(props["columns"]);
   const cost = indexOf(columns, "Cost", "PreTaxCost", "CostUSD");
   if (cost < 0) throw new Error("Azure's query reply has no Cost column");

@@ -1,5 +1,6 @@
 import { envAuthHeaders } from "../../../shared/env-json-api.ts";
 import { guardedFetch } from "../../../shared/guarded-fetch.ts";
+import { stringOrNull } from "../../../shared/json-reply.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
 import { jsonOrUndefined, sendChange } from "../../../shared/send-change.ts";
 import { oktaOrgOrigin } from "./org-url.ts";
@@ -35,10 +36,6 @@ function send(method: "GET" | "POST", path: string): Promise<Response> {
   return guardedFetch(LABEL, url, { method, headers: oktaHeaders() });
 }
 
-function textOrNull(value: unknown): string | null {
-  return typeof value === "string" ? value : null;
-}
-
 /** One user, by id. A reply about any other user is refused. */
 export async function readUser(userId: string): Promise<OktaUser> {
   const res = await send("GET", `/api/v1/users/${encodeURIComponent(userId)}`);
@@ -48,9 +45,9 @@ export async function readUser(userId: string): Promise<OktaUser> {
   if (user?.["id"] !== userId) throw new Error(`${LABEL}: the reply is not about this user`);
   return {
     id: userId,
-    login: textOrNull(asRecord(user["profile"])?.["login"]),
-    status: textOrNull(user["status"]),
-    lastLogin: textOrNull(user["lastLogin"]),
+    login: stringOrNull(asRecord(user["profile"])?.["login"]),
+    status: stringOrNull(user["status"]),
+    lastLogin: stringOrNull(user["lastLogin"]),
   };
 }
 

@@ -5,6 +5,7 @@ import {
   textOrNull,
   utcDay,
 } from "../../../shared/cost-kit.ts";
+import { listOrEmpty } from "../../../shared/json-reply.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
 
 /** One budget period: `YYYY-MM-DD` UTC days, an open end as null, the amount as a number. */
@@ -34,13 +35,9 @@ export type VantageBudget = Budget & {
   readonly cadence: VantageCadence | null;
 };
 
-function arrayOf(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [];
-}
-
 /** The periods with a readable start day; an absent or unreadable end is open (null). */
 function readPeriods(value: unknown): VantagePeriod[] {
-  return arrayOf(value).flatMap((raw) => {
+  return listOrEmpty(value).flatMap((raw) => {
     const p = asRecord(raw);
     const startDate = utcDay(p?.["start_at"]);
     if (p === undefined || startDate === null) return [];
@@ -91,7 +88,7 @@ function actualSpendIn(performance: unknown, period: VantagePeriod | null): numb
   if (period === null) return null;
   let bestDay: string | null = null;
   let best: number | null = null;
-  for (const raw of arrayOf(performance)) {
+  for (const raw of listOrEmpty(performance)) {
     const entry = asRecord(raw);
     const day = utcDay(entry?.["date"]);
     if (entry === undefined || day === null) continue;

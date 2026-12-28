@@ -21,7 +21,3 @@ export async function notionFetch(
     "Notion",
   );
 }
-
-export function richText(content: string): ReadonlyArray<Record<string, unknown>> {
-  return [{ type: "text", text: { content: content.slice(0, 2000) } }];
-}

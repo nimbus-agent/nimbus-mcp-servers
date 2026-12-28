@@ -3,10 +3,11 @@
 import { randomBytes } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { strings } from "../../../../shared/json-reply.ts";
 import { mcpJsonResult as jsonResult } from "../../../../shared/mcp-tool-kit.ts";
 import { scratchDirBase, withScratchDir } from "../../../../shared/private-scratch.ts";
 import { runCliCode } from "../../../../shared/run-cli-json.ts";
-import { awsEnv, awsOk, parseObject, str, stringList } from "./aws-cli.ts";
+import { awsEnv, awsOk, parseObject, str } from "./aws-cli.ts";
 import { CHANGESET_REPLY_MAX_BYTES, collectChanges } from "./change-set-changes.ts";
 import { cleanupChangeSet, describeStack } from "./change-set-stack.ts";
 import { capabilitiesProblem, changeSetNameOf, templateProblem } from "./cloudformation-inputs.ts";
@@ -206,7 +207,7 @@ export async function changeSetExecute(p: {
   if (str(d["StackName"]) !== p.stackName) {
     throw new Error("change set belongs to a different stack");
   }
-  if (!setEqual(stringList(d["Capabilities"]), p.capabilities ?? [])) {
+  if (!setEqual(strings(d["Capabilities"]), p.capabilities ?? [])) {
     throw new Error("change set capabilities do not match the approved capabilities");
   }
   await awsOk(["cloudformation", "execute-change-set", "--change-set-name", p.changeSetId]);

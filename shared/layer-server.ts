@@ -22,7 +22,7 @@ import {
 } from "@nimbus-dev/sdk/mcp-server";
 import { z } from "zod";
 import { showHiddenChars } from "./control-chars.ts";
-import { scrubErrorText } from "./error-text.ts";
+import { messageOf, scrubErrorText } from "./error-text.ts";
 import {
   limitFor,
   MAX_RESULT_BYTES_ENV,
@@ -104,11 +104,6 @@ type Registered = {
 
 function isShape(value: unknown): value is Record<string, z.core.$ZodType> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** The message of whatever was thrown, which need not be an `Error`. */
-function messageOf(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
 }
 
 /** A result whose text carries no hidden character from a service to the model that reads it. */

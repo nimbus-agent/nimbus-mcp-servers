@@ -13,6 +13,8 @@
  * Design: docs/superpowers/specs/2026-12-20-cost-connectors-design.md.
  */
 
+export { textOrNull } from "./json-reply.ts";
+
 const DAY_MS = 86_400_000;
 
 /** 9999-12-31T23:59:59.999Z: the largest epoch-millisecond value a tool argument may carry. */
@@ -124,17 +126,12 @@ export function utcDay(value: unknown): string | null {
   return Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : null;
 }
 
-/** A non-empty string, else null. */
-export function textOrNull(value: unknown): string | null {
-  return typeof value === "string" && value !== "" ? value : null;
-}
-
 /** Three letters as written, else null. */
 export function currencyOrNull(value: unknown): string | null {
   return typeof value === "string" && /^[A-Za-z]{3}$/.test(value) ? value : null;
 }
 
-/** `YYYY-MM-DD` of an instant, UTC: a window's first day as a vendor CLI takes it. */
+/** `YYYY-MM-DD` of an instant, UTC, such as a window's first day as a vendor takes it. */
 export function cliDay(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }

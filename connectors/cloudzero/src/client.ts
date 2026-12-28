@@ -10,6 +10,8 @@ import {
 } from "../../../shared/env-json-api.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
 
+export { withQuery } from "../../../shared/join-api-path.ts";
+
 /**
  * CloudZero API v2. The base is fixed: no variable or argument can send the key to another host.
  *
@@ -201,10 +203,4 @@ export function requiredList(root: unknown, key: string, endpoint: string): read
   const value = required(root, key, endpoint);
   if (!Array.isArray(value)) throw new Error(`CloudZero's reply to ${endpoint} has no ${key} list`);
   return value;
-}
-
-/** `path` with `params` appended, each value encoded exactly once. */
-export function withQuery(path: string, params: URLSearchParams): string {
-  const query = params.toString();
-  return query === "" ? path : `${path}?${query}`;
 }

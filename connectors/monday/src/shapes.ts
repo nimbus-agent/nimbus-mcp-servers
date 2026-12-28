@@ -1,8 +1,8 @@
 /** monday's replies as the tools return them: its own field names, long text cut. */
 
 import { capText } from "../../../shared/cap-text.ts";
-import { arrayOf, capped } from "../../../shared/capped-list.ts";
-import { pick } from "../../../shared/json-reply.ts";
+import { capped } from "../../../shared/capped-list.ts";
+import { listOrEmpty, pick } from "../../../shared/json-reply.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
 import { jsonOrUndefined } from "../../../shared/send-change.ts";
 
@@ -30,7 +30,7 @@ export function textOf(value: unknown): string {
 
 /** The labels of a status column. `label_id` is what a write takes, not the display position. */
 export function statusLabels(settings: unknown): StatusLabel[] {
-  return arrayOf(asRecord(parsed(settings))?.["labels"]).flatMap((raw) => {
+  return listOrEmpty(asRecord(parsed(settings))?.["labels"]).flatMap((raw) => {
     const label = asRecord(raw);
     const id = label?.["id"];
     if (typeof id !== "number") return [];
@@ -110,10 +110,10 @@ export function shapeBoardDetail(raw: unknown): Record<string, unknown> {
   const board = asRecord(raw) ?? {};
   return {
     ...shapeBoard(board),
-    groups: arrayOf(board["groups"])
+    groups: listOrEmpty(board["groups"])
       .filter(live)
       .map((g) => pick(g, ["id", "title"])),
-    columns: arrayOf(board["columns"]).filter(live).map(shapeColumn),
+    columns: listOrEmpty(board["columns"]).filter(live).map(shapeColumn),
   };
 }
 
@@ -141,7 +141,7 @@ function shapeComment(raw: unknown): Record<string, unknown> {
 
 export function shapeItem(raw: unknown): Record<string, unknown> {
   const item = asRecord(raw) ?? {};
-  const subitems = arrayOf(item["subitems"]).map((s) => ({
+  const subitems = listOrEmpty(item["subitems"]).map((s) => ({
     id: asRecord(s)?.["id"],
     board_id: asRecord(asRecord(s)?.["board"])?.["id"],
   }));
@@ -149,7 +149,7 @@ export function shapeItem(raw: unknown): Record<string, unknown> {
     ...shapeItemRow(item),
     creator: item["creator"] ?? null,
     ...capped("subitems", subitems, MAX_SUBITEMS),
-    columns: arrayOf(item["column_values"]).map(shapeColumnValue),
-    comments: arrayOf(item["updates"]).map(shapeComment),
+    columns: listOrEmpty(item["column_values"]).map(shapeColumnValue),
+    comments: listOrEmpty(item["updates"]).map(shapeComment),
   };
 }

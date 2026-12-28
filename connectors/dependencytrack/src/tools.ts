@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createJsonGetter, envAuthHeaders, requiredBaseUrl } from "../../../shared/env-json-api.ts";
+import { listOrEmpty } from "../../../shared/json-reply.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
@@ -10,10 +11,6 @@ const dtGet = createJsonGetter({
   label: "Dependency-Track",
   headers: envAuthHeaders({ env: "DEPENDENCYTRACK_API_KEY", scheme: "", header: "X-Api-Key" }),
 });
-
-function projectsFrom(root: unknown): unknown[] {
-  return Array.isArray(root) ? root : [];
-}
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
 export const DEPENDENCYTRACK_TOOL_NAMES = [
@@ -34,7 +31,7 @@ export function registerDependencytrackTools(reg: ZodToolRegistrar): void {
       const root = await dtGet(
         `/api/v1/project?pageSize=100&pageNumber=${encodeURIComponent(String(page))}&excludeInactive=false`,
       );
-      return jsonResult({ items: projectsFrom(root) });
+      return jsonResult({ items: listOrEmpty(root) });
     },
   );
 
@@ -55,7 +52,7 @@ export function registerDependencytrackTools(reg: ZodToolRegistrar): void {
     searchToolInputSchema(100),
     async (p) => {
       const root = await dtGet("/api/v1/project?pageSize=100&pageNumber=1&excludeInactive=false");
-      const matches = filterDependencyTrackProjects(projectsFrom(root), {
+      const matches = filterDependencyTrackProjects(listOrEmpty(root), {
         query: p.query,
         limit: p.limit,
       });

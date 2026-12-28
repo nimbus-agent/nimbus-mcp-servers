@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createJsonGetter, envAuthHeaders } from "../../../shared/env-json-api.ts";
+import { listAt } from "../../../shared/json-reply.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
@@ -12,11 +13,6 @@ const canvaGet = createJsonGetter({
   label: "Canva",
   headers: envAuthHeaders({ env: "CANVA_TOKEN" }),
 });
-
-function designsFrom(root: unknown): unknown[] {
-  const items = (root as { items?: unknown } | null)?.items;
-  return Array.isArray(items) ? items : [];
-}
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
 export const CANVA_TOOL_NAMES = ["canva_get", "canva_list", "canva_search"] as const;
@@ -56,7 +52,7 @@ export function registerCanvaTools(reg: ZodToolRegistrar): void {
     searchToolInputSchema(100),
     async (p) => {
       const root = await canvaGet("/rest/v1/designs");
-      const matches = filterCanvaDesigns(designsFrom(root), {
+      const matches = filterCanvaDesigns(listAt(root, "items"), {
         query: p.query,
         limit: p.limit,
       });

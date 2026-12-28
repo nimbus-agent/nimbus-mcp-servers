@@ -3,6 +3,8 @@
  * rollout-weight arithmetic. Kept apart from the tool registration so both are testable alone.
  */
 
+import { isRecord } from "../../../shared/json-reply.ts";
+
 /** LaunchDarkly rollout weights are thousandths of a percent: 0..100000, and a flag sums to 100000. */
 export const FULL_ROLLOUT = 100_000;
 
@@ -102,10 +104,6 @@ export function rolloutEchoed(
     if ((requested[id] ?? 0) !== (echoed[id] ?? 0)) return false;
   }
   return true;
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
 }
 
 function numberOrUndefined(v: unknown): number | undefined {

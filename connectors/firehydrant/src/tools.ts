@@ -1,7 +1,6 @@
 import { z } from "zod";
-import { arrayOf } from "../../../shared/capped-list.ts";
 import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
-import { pick } from "../../../shared/json-reply.ts";
+import { listOrEmpty, pick } from "../../../shared/json-reply.ts";
 import {
   createRegisterSimpleTool,
   createZodToolRegistrar,
@@ -99,7 +98,7 @@ export function registerFirehydrantTools(
       const reply = await listIncidents(query);
       if (!Array.isArray(reply["data"])) throw new Error("FireHydrant: malformed response");
       return jsonResult({
-        incidents: arrayOf(reply["data"]).map(shapeIncident),
+        incidents: listOrEmpty(reply["data"]).map(shapeIncident),
         pagination: pick(reply["pagination"], ["count", "page", "items", "pages", "next"]),
       });
     },

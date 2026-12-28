@@ -2,6 +2,7 @@ import { z } from "zod";
 import { createJsonGetter, requiredBaseUrl } from "../../../shared/env-json-api.ts";
 import { guardedFetch } from "../../../shared/guarded-fetch.ts";
 import { parseJsonRead } from "../../../shared/json-read.ts";
+import { listOrEmpty } from "../../../shared/json-reply.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
@@ -44,10 +45,6 @@ async function prefectListDeployments(offset: number, limit: number): Promise<un
   return parseJsonRead("Prefect", text);
 }
 
-function deploymentsFrom(root: unknown): unknown[] {
-  return Array.isArray(root) ? root : [];
-}
-
 /** Tool names exposed by this connector — for contract/introspection tests. */
 export const PREFECT_TOOL_NAMES = ["prefect_get", "prefect_list", "prefect_search"] as const;
 
@@ -61,7 +58,7 @@ export function registerPrefectTools(reg: ZodToolRegistrar): void {
     async (p) => {
       const offset = p.offset ?? 0;
       const root = await prefectListDeployments(offset, 100);
-      return jsonResult({ items: deploymentsFrom(root) });
+      return jsonResult({ items: listOrEmpty(root) });
     },
   );
 
@@ -82,7 +79,7 @@ export function registerPrefectTools(reg: ZodToolRegistrar): void {
     searchToolInputSchema(100),
     async (p) => {
       const root = await prefectListDeployments(0, 100);
-      const matches = filterPrefectDeployments(deploymentsFrom(root), {
+      const matches = filterPrefectDeployments(listOrEmpty(root), {
         query: p.query,
         limit: p.limit,
       });

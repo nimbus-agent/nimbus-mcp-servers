@@ -13,6 +13,7 @@
  */
 
 import { decodeBase64Text, notOverwritable } from "../../../shared/commit-files.ts";
+import { isRecord } from "../../../shared/json-reply.ts";
 import type { RestFetchResult } from "../../../shared/rest-tool-kit.ts";
 
 /** A GET against the GitLab API: a path relative to the API base, already carrying the token. */
@@ -47,10 +48,6 @@ export function encodeFilePath(path: string): string {
 
 function fail(res: { status: number; text: string }): never {
   throw new Error(`GitLab ${String(res.status)}: ${res.text.slice(0, 300)}`);
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 /** The commit a BRANCH points at now. */

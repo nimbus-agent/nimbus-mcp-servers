@@ -1,6 +1,7 @@
 /** The anomaly alert subscription writes: create, change and delete. */
 import { z } from "zod";
 import { awsCliArg, isRecord } from "../../../../shared/cli-json-kit.ts";
+import { refusalOf } from "../../../../shared/error-text.ts";
 import { mcpJsonResult as jsonResult } from "../../../../shared/mcp-tool-kit.ts";
 import {
   subscriberProblem,
@@ -9,7 +10,7 @@ import {
   thresholdExpression,
 } from "../cost-explorer.ts";
 import { anomalyName, monitorArn, subscriptionArn } from "./anomaly-args.ts";
-import { arnFrom, readSubscription, refusalOf } from "./anomaly-records.ts";
+import { arnFrom, readSubscription } from "./anomaly-records.ts";
 import { type AwsCostToolDeps, COST_REGION, email, withScratchJson } from "./cli.ts";
 
 /** An SNS topic ARN, as an IMMEDIATE anomaly alert is sent to. */

@@ -62,7 +62,8 @@ guarded one, whose `startConnector()` builds a fresh server on every call.
 Before hand-rolling plumbing, check the kits — `env-json-api.ts` (env-token JSON GET),
 `collection-tool-kit.ts` (the list/get/search triple), `cli-json-kit.ts` (spawn a CLI, parse JSON,
 and guard every argv value with `cliArg`, or `awsCliArg` / `azCliArg` for the two CLIs that read a
-value from a file), `imapflow-adapter.ts` (IMAP/SMTP). The full set is listed in
+value from a file), `imapflow-adapter.ts` (IMAP/SMTP), `json-reply.ts` (is this an object, the list
+under a key, a text or nothing). The full set is listed in
 [`docs/architecture.md`](./docs/architecture.md#how-a-connector-is-built).
 
 ## Commands

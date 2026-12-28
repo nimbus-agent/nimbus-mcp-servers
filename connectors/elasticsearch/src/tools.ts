@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { isRecord, strField } from "../../../shared/cli-json-kit.ts";
+import { isRecord, stringField } from "../../../shared/cli-json-kit.ts";
 import { createJsonGetter, envAuthHeaders, requiredBaseUrl } from "../../../shared/env-json-api.ts";
+import { listOrEmpty } from "../../../shared/json-reply.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
 
@@ -26,15 +27,11 @@ const esGet = createJsonGetter({
   headers: envAuthHeaders({ env: "ELASTICSEARCH_API_KEY", scheme: "ApiKey" }),
 });
 
-function indexEntries(parsed: unknown): unknown[] {
-  return Array.isArray(parsed) ? parsed : [];
-}
-
 function indexMatches(entry: unknown, q: string): boolean {
   if (!isRecord(entry)) {
     return false;
   }
-  return strField(entry, "index").toLowerCase().includes(q.toLowerCase());
+  return stringField(entry, "index").toLowerCase().includes(q.toLowerCase());
 }
 
 /**
@@ -48,7 +45,7 @@ export function registerElasticsearchTools(reg: ZodToolRegistrar): void {
     "List Elasticsearch indices — METADATA ONLY (`GET /_cat/indices?format=json&bytes=b`). Each entry carries the index name, `health` (green/yellow/red), `status` (open/close), `docs.count` (a single document COUNT integer — metadata, NOT documents), `store.size` (bytes), primary-shard count `pri`, replica count `rep`, and `uuid`. Never returns document/hit source.",
     z.object({}),
     async () => {
-      return jsonResult({ items: indexEntries(await esGet("/_cat/indices?format=json&bytes=b")) });
+      return jsonResult({ items: listOrEmpty(await esGet("/_cat/indices?format=json&bytes=b")) });
     },
   );
 
@@ -71,7 +68,7 @@ export function registerElasticsearchTools(reg: ZodToolRegistrar): void {
       limit: z.number().int().min(1).max(500).optional(),
     }),
     async (p) => {
-      const all = indexEntries(await esGet("/_cat/indices?format=json&bytes=b"));
+      const all = listOrEmpty(await esGet("/_cat/indices?format=json&bytes=b"));
       const filtered = all.filter((e) => indexMatches(e, p.query));
       const matches = p.limit === undefined ? filtered : filtered.slice(0, p.limit);
       return jsonResult({ matches });

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { asArray, gcloudEnv, isRecord, strField } from "../../../shared/cli-json-kit.ts";
+import { asArray, gcloudEnv, isRecord, stringField } from "../../../shared/cli-json-kit.ts";
 import { guardedFetch } from "../../../shared/guarded-fetch.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import { nimbusSpawn } from "../../../shared/nimbus-spawn.ts";
@@ -56,9 +56,9 @@ function tableMatches(entry: unknown, q: string): boolean {
     return false;
   }
   const ref = entry["tableReference"];
-  const datasetId = isRecord(ref) ? strField(ref, "datasetId") : "";
-  const tableId = isRecord(ref) ? strField(ref, "tableId") : "";
-  const friendly = strField(entry, "friendlyName");
+  const datasetId = isRecord(ref) ? stringField(ref, "datasetId") : "";
+  const tableId = isRecord(ref) ? stringField(ref, "tableId") : "";
+  const friendly = stringField(entry, "friendlyName");
   const hay = `${datasetId}.${tableId} ${friendly}`.toLowerCase();
   return hay.includes(q.toLowerCase());
 }
@@ -68,7 +68,7 @@ function datasetMatches(entry: unknown, q: string): boolean {
     return false;
   }
   const ref = entry["datasetReference"];
-  const datasetId = isRecord(ref) ? strField(ref, "datasetId") : "";
+  const datasetId = isRecord(ref) ? stringField(ref, "datasetId") : "";
   return datasetId.toLowerCase().includes(q.toLowerCase());
 }
 

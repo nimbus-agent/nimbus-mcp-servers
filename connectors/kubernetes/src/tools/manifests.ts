@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { cliArg } from "../../../../shared/cli-json-kit.ts";
+import { refusalOf } from "../../../../shared/error-text.ts";
 import { mcpJsonResult as jsonResult } from "../../../../shared/mcp-tool-kit.ts";
 import { withScratchDir } from "../../../../shared/private-scratch.ts";
 import { runCliCode } from "../../../../shared/run-cli-json.ts";
@@ -19,7 +20,6 @@ import {
   objectLines,
   PLAN_REPLY_MAX_BYTES,
   planHash,
-  refusalOf,
   sameHex,
   writeManifestFile,
 } from "./manifest-plan.ts";

@@ -9,7 +9,7 @@
  *     (argv flag smuggling) or carrying control characters;
  *   - a `runX` wrapper: spawn, trim, throw `"<label> <verb> failed: <stderr>"`
  *     on a non-zero exit, otherwise `JSON.parse` the stdout;
- *   - `isRecord` / `strField` / `asArray`, the untyped-payload readers used to
+ *   - `isRecord` / `stringField` / `asArray`, the untyped-payload readers used to
  *     walk the parsed result.
  *
  * The argument guard is the reason this is worth sharing rather than tolerating:
@@ -29,7 +29,9 @@
 
 import { z } from "zod";
 import { optionalEnv } from "./env-json-api.ts";
+import { isRecord } from "./json-reply.ts";
 import { awsCliArgProblem, azCliArgProblem, cliArgProblem } from "./safe-cli-arg.ts";
+import { stringField } from "./search-filter.ts";
 
 /** Body-snippet length in the thrown error. The value every connector used. */
 export const DEFAULT_STDERR_SNIPPET = 400;
@@ -123,19 +125,10 @@ export function createCliJsonRunner(
 // Untyped-payload readers
 //
 // External CLI output is `unknown` at the boundary (Non-Negotiable #5), and
-// these three are how every one of these connectors narrows it.
+// these are how every one of these connectors narrows it.
 // ---------------------------------------------------------------------------
 
-/** A non-null, non-array object. */
-export function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
-
-/** `r[key]` when it is a string, else `""` — never `undefined`, never a throw. */
-export function strField(r: Record<string, unknown>, key: string): string {
-  const v = r[key];
-  return typeof v === "string" ? v : "";
-}
+export { isRecord, stringField };
 
 /** `parsed[key]` when `parsed` is a record and the value is an array, else `[]`. */
 export function asArray(parsed: unknown, key: string): unknown[] {
@@ -148,7 +141,7 @@ export function asArray(parsed: unknown, key: string): unknown[] {
 
 /** Case-insensitive substring match on one string field of an untyped entry. */
 export function fieldMatches(entry: unknown, key: string, query: string): boolean {
-  return isRecord(entry) && strField(entry, key).toLowerCase().includes(query.toLowerCase());
+  return isRecord(entry) && stringField(entry, key).toLowerCase().includes(query.toLowerCase());
 }
 
 // ---------------------------------------------------------------------------

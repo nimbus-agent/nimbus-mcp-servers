@@ -5,7 +5,7 @@ import {
   assigneeIdSchema,
   gitlabIssueGetSchema,
   issuePath,
-  jsonBody,
+  jsonInit,
   labelSchema,
   noteBodySchema,
   projectListSchema,
@@ -50,7 +50,7 @@ export function registerIssueCreationTools(kit: GitlabRegistrars): void {
     }),
     (parsed) => `/projects/${encodeURIComponent(parsed.projectPath)}/issues`,
     (parsed) =>
-      jsonBody("POST", {
+      jsonInit("POST", {
         title: parsed.title,
         description: parsed.description,
         labels: parsed.labels?.join(","),
@@ -64,6 +64,6 @@ export function registerIssueCreationTools(kit: GitlabRegistrars): void {
     "Add a comment (note) to an issue; it posts as the authenticated user and changes nothing else.",
     gitlabIssueGetSchema.extend({ body: noteBodySchema }),
     (parsed) => `${issuePath(parsed)}/notes`,
-    (parsed) => jsonBody("POST", { body: parsed.body }),
+    (parsed) => jsonInit("POST", { body: parsed.body }),
   );
 }

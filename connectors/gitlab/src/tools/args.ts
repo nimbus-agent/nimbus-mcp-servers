@@ -3,6 +3,8 @@
 import { z } from "zod";
 import { isSafeGitRef } from "../../../../shared/github-rest.ts";
 
+export { jsonInit } from "../../../../shared/rest-tool-kit.ts";
+
 /**
  * A project reference that reaches a URL path: a numeric id, or `/`-separated segments of
  * `[A-Za-z0-9._-]`, none of them `.` or `..` (a URL parser collapses those out of the path).
@@ -41,12 +43,6 @@ export const noteBodySchema = z.string().min(1).max(65_000);
 
 export const issuePath = (p: { projectPath: string; issueIid: number }): string =>
   `/projects/${encodeURIComponent(p.projectPath)}/issues/${String(p.issueIid)}`;
-
-export const jsonBody = (method: "POST" | "PUT", body: unknown): RequestInit => ({
-  method,
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(body),
-});
 
 /**
  * A branch or ref name placed in a URL and sent to GitLab: the same rule as GitHub's

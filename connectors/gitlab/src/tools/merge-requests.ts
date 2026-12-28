@@ -5,7 +5,7 @@ import { requireProcessEnv } from "../../../../shared/mcp-tool-kit.ts";
 import {
   FULL_SHA,
   gitlabMrGetSchema,
-  jsonBody,
+  jsonInit,
   noteBodySchema,
   projectListSchema,
   projectPathArg,
@@ -84,7 +84,7 @@ export function registerMergeRequestNoteTools(kit: GitlabRegistrars): void {
     gitlabMrGetSchema.extend({ body: noteBodySchema }),
     (parsed) =>
       `/projects/${encodeURIComponent(parsed.projectPath)}/merge_requests/${String(parsed.mergeRequestIid)}/notes`,
-    (parsed) => jsonBody("POST", { body: parsed.body }),
+    (parsed) => jsonInit("POST", { body: parsed.body }),
   );
 }
 
@@ -116,7 +116,7 @@ export function registerMergeRequestAuthoringTools(kit: GitlabRegistrars): void 
     }),
     (parsed) => `/projects/${encodeURIComponent(parsed.projectPath)}/merge_requests`,
     (parsed) =>
-      jsonBody("POST", {
+      jsonInit("POST", {
         source_branch: parsed.sourceBranch,
         target_branch: parsed.targetBranch,
         title: parsed.title,
@@ -162,7 +162,7 @@ export function registerMergeRequestAuthoringTools(kit: GitlabRegistrars): void 
       ) {
         throw new Error("gitlab_mr_update needs at least one of title, description, targetBranch");
       }
-      return jsonBody("PUT", {
+      return jsonInit("PUT", {
         ...(parsed.title === undefined ? {} : { title: parsed.title }),
         ...(parsed.description === undefined ? {} : { description: parsed.description }),
         ...(parsed.targetBranch === undefined ? {} : { target_branch: parsed.targetBranch }),

@@ -7,6 +7,7 @@ import {
   type JsonApiConfig,
   requiredBaseUrl,
 } from "../../../shared/env-json-api.ts";
+import { listOrListAt, stringOrNull } from "../../../shared/json-reply.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
 import { fetchWithTimeout, mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import {
@@ -34,19 +35,6 @@ const api: JsonApiConfig = {
 const agGet = createJsonGetter(api);
 const agPost = createJsonPoster(api);
 
-function applicationsFrom(root: unknown): unknown[] {
-  if (Array.isArray(root)) {
-    return root;
-  }
-  const items = (root as { items?: unknown } | null)?.items;
-  return Array.isArray(items) ? items : [];
-}
-
-/** Text of `value` when it is a string, else `null`. */
-function textOrNull(value: unknown): string | null {
-  return typeof value === "string" ? value : null;
-}
-
 /**
  * What a sync or rollback is about to replace, from one GET of the application (the same call
  * and auth as `argocd_get`). `agGet` throws `ArgoCD <status>: <bounded text>` on a failed read,
@@ -58,9 +46,9 @@ async function applicationPreState(name: string): Promise<Record<string, string 
   } | null;
   return {
     app: name,
-    revision: textOrNull(root?.status?.sync?.revision),
-    syncStatus: textOrNull(root?.status?.sync?.status),
-    health: textOrNull(root?.status?.health?.status),
+    revision: stringOrNull(root?.status?.sync?.revision),
+    syncStatus: stringOrNull(root?.status?.sync?.status),
+    health: stringOrNull(root?.status?.health?.status),
   };
 }
 
@@ -91,7 +79,7 @@ export function registerArgocdTools(reg: ZodToolRegistrar, server: unknown): voi
       const qs = search.toString();
       const queryPart = qs === "" ? "" : `?${qs}`;
       const root = await agGet(`/applications${queryPart}`);
-      const apps = applicationsFrom(root);
+      const apps = listOrListAt(root, "items");
       const cap = p.limit ?? 200;
       return jsonResult({ items: apps.slice(0, cap) });
     },
@@ -114,7 +102,7 @@ export function registerArgocdTools(reg: ZodToolRegistrar, server: unknown): voi
     searchToolInputSchema(200),
     async (p) => {
       const root = await agGet("/applications");
-      const matches = filterArgocdApplications(applicationsFrom(root), {
+      const matches = filterArgocdApplications(listOrListAt(root, "items"), {
         query: p.query,
         limit: p.limit,
       });

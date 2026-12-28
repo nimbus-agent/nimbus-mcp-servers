@@ -4,7 +4,7 @@ import {
   awsCliArg,
   createCliJsonRunner,
   isRecord,
-  strField,
+  stringField,
 } from "../../../shared/cli-json-kit.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import { nimbusSpawn } from "../../../shared/nimbus-spawn.ts";
@@ -49,14 +49,14 @@ function catalogMatches(entry: unknown, q: string): boolean {
   if (!isRecord(entry)) {
     return false;
   }
-  return strField(entry, "CatalogName").toLowerCase().includes(q.toLowerCase());
+  return stringField(entry, "CatalogName").toLowerCase().includes(q.toLowerCase());
 }
 
 function nameMatches(entry: unknown, q: string): boolean {
   if (!isRecord(entry)) {
     return false;
   }
-  return strField(entry, "Name").toLowerCase().includes(q.toLowerCase());
+  return stringField(entry, "Name").toLowerCase().includes(q.toLowerCase());
 }
 
 // Databases and tables are both matched on their `Name` field.

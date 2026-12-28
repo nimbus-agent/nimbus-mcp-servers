@@ -2,16 +2,6 @@
 import { isRecord } from "../../../../shared/cli-json-kit.ts";
 import { type AwsCostToolDeps, COST_REGION } from "./cli.ts";
 
-/** The message of a document builder's refusal, for `refuseBefore`. */
-export function refusalOf(build: () => unknown): string | undefined {
-  try {
-    build();
-    return undefined;
-  } catch (e) {
-    return e instanceof Error ? e.message : String(e);
-  }
-}
-
 /** One record of a `--<kind>-arn-list` read, raw, or "<what> not found". */
 async function oneByArn(
   run: AwsCostToolDeps["run"],

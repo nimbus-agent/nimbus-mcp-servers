@@ -4,6 +4,8 @@
  * and lenient readers for a reply. The Azure ARM and Google API transports both use it.
  */
 
+import { asObj } from "./json-reply.ts";
+
 /** A token is replaced this long before it expires. */
 const REFRESH_MARGIN_MS = 60_000;
 const OAUTH_CODE_RE = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -68,13 +70,6 @@ export async function withDeadline<T>(
   }
 }
 
-/** `v` as a plain object; anything else (an array and null included) as an empty one. */
-export function jsonRecord(v: unknown): Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : {};
-}
-
 /** A reply body as JSON; null for an empty or non-JSON body. */
 export function parseJsonBody(body: string): unknown {
   if (body.trim() === "") return null;
@@ -91,7 +86,7 @@ export function parseJsonBody(body: string): unknown {
  */
 export async function oauthErrorCode(res: Response): Promise<string> {
   try {
-    const code = jsonRecord(JSON.parse(await res.text()))["error"];
+    const code = asObj(JSON.parse(await res.text()))["error"];
     return typeof code === "string" && OAUTH_CODE_RE.test(code) ? ` ${code}` : "";
   } catch {
     return "";

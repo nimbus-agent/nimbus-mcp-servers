@@ -16,3 +16,9 @@ export function joinApiPath(baseUrl: string, path: string): string {
   const suffix = path.startsWith("/") ? path : `/${path}`;
   return `${baseUrl}${suffix}`;
 }
+
+/** `path` with `params` appended, each value encoded exactly once. */
+export function withQuery(path: string, params: URLSearchParams): string {
+  const query = params.toString();
+  return query === "" ? path : `${path}?${query}`;
+}

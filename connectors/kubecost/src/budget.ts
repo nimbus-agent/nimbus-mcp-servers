@@ -8,6 +8,7 @@
  */
 
 import { type Budget, strictNumber, textOrNull, utcDay } from "../../../shared/cost-kit.ts";
+import { str, strings } from "../../../shared/json-reply.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
 
 /** One budget action, with its recipients counted, never listed. */
@@ -51,10 +52,6 @@ export function scrubSecrets(text: string): string {
   return text.replace(URL_RUN, "<url>").replace(ADDRESS_RUN, hideAddress);
 }
 
-function stringCount(value: unknown): number {
-  return Array.isArray(value) ? value.filter((v) => typeof v === "string").length : 0;
-}
-
 function budgetValues(raw: unknown): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   const source = asRecord(raw);
@@ -72,22 +69,18 @@ function budgetAction(raw: unknown): KubecostBudgetAction | undefined {
   if (a === undefined) return undefined;
   return {
     percentage: strictNumber(a["percentage"]),
-    emailCount: stringCount(a["emails"]),
-    slackWebhookCount: stringCount(a["slackWebhooks"]),
-    msTeamsWebhookCount: stringCount(a["msTeamsWebhooks"]),
+    emailCount: strings(a["emails"]).length,
+    slackWebhookCount: strings(a["slackWebhooks"]).length,
+    msTeamsWebhookCount: strings(a["msTeamsWebhooks"]).length,
     lastFired: textOrNull(a["lastFired"]),
   };
-}
-
-function nonEmpty(value: unknown): string | undefined {
-  return typeof value === "string" && value !== "" ? value : undefined;
 }
 
 /** A budget in the kit's shape, or null when it has no `id` or no `name`. */
 export function kubecostBudget(raw: unknown): KubecostBudget | null {
   const b = asRecord(raw);
-  const id = nonEmpty(b?.["id"]);
-  const name = nonEmpty(b?.["name"]);
+  const id = str(b?.["id"]);
+  const name = str(b?.["name"]);
   if (b === undefined || id === undefined || name === undefined) return null;
   const window = asRecord(b["window"]);
   const actions = Array.isArray(b["actions"]) ? b["actions"] : [];

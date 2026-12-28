@@ -15,6 +15,7 @@
 
 import { decodeBase64Text } from "./commit-files.ts";
 import { ghFetch, ghRepoPath } from "./github-rest.ts";
+import { isRecord } from "./json-reply.ts";
 
 type TreeEntry = { path: string; mode: string; type: string; sha: string; size?: number };
 
@@ -47,10 +48,6 @@ async function getJson(token: string, path: string): Promise<unknown> {
   const res = await ghFetch(token, path);
   if (!res.ok) fail(res);
   return res.json;
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 /** `tree.sha` of a commit. */

@@ -8,7 +8,7 @@ export interface NotionKbAppendInput {
   titlePropertyName?: string;
 }
 
-function richText(content: string): Record<string, unknown>[] {
+export function richText(content: string): Record<string, unknown>[] {
   return [{ type: "text", text: { content: content.slice(0, 2000) } }];
 }
 

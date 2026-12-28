@@ -2,6 +2,7 @@ import { z } from "zod";
 import { createAccessTokenCache } from "../../../shared/access-token-cache.ts";
 import { requiredEnv } from "../../../shared/env-json-api.ts";
 import { guardedFetch } from "../../../shared/guarded-fetch.ts";
+import { listAt } from "../../../shared/json-reply.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
 import {
   encodeBasicAuthHeader,
@@ -58,11 +59,6 @@ async function rampGet(path: string): Promise<unknown> {
   return JSON.parse(text) as unknown;
 }
 
-function transactionsFrom(root: unknown): unknown[] {
-  const data = (root as { data?: unknown } | null)?.data;
-  return Array.isArray(data) ? data : [];
-}
-
 /** Tool names exposed by this connector — for contract/introspection tests. */
 export const RAMP_TOOL_NAMES = ["ramp_get", "ramp_list", "ramp_search"] as const;
 
@@ -75,7 +71,7 @@ export function registerRampTools(reg: ZodToolRegistrar): void {
     }),
     async (p) => {
       const root = await rampGet(`/developer/v1/transactions?page_size=${String(p.limit ?? 100)}`);
-      return jsonResult(transactionsFrom(root));
+      return jsonResult(listAt(root, "data"));
     },
   );
 
@@ -96,7 +92,7 @@ export function registerRampTools(reg: ZodToolRegistrar): void {
     searchToolInputSchema(100),
     async (p) => {
       const root = await rampGet("/developer/v1/transactions?page_size=100");
-      const matches = filterRampTransactions(transactionsFrom(root), {
+      const matches = filterRampTransactions(listAt(root, "data"), {
         query: p.query,
         limit: p.limit,
       });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { joinApiPath } from "./join-api-path.ts";
+import { joinApiPath, withQuery } from "./join-api-path.ts";
 
 const BASE = "https://api.example.com/v2";
 
@@ -43,5 +43,16 @@ describe("joinApiPath", () => {
 
   test("an empty path yields the base plus a separator", () => {
     expect(joinApiPath(BASE, "")).toBe("https://api.example.com/v2/");
+  });
+});
+
+describe("withQuery", () => {
+  test("appends the parameters, each value encoded once", () => {
+    const params = new URLSearchParams({ q: "a b&c", limit: "10" });
+    expect(withQuery("/v2/search", params)).toBe("/v2/search?q=a+b%26c&limit=10");
+  });
+
+  test("leaves the path alone when there are none", () => {
+    expect(withQuery("/v2/search", new URLSearchParams())).toBe("/v2/search");
   });
 });

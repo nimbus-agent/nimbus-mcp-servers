@@ -1,8 +1,8 @@
 /** The last step of a standalone write: pre-state, mutation, record. */
 
 import type { McpListResult } from "@nimbus-dev/sdk/connector-kit";
-
-import { type ConsentContext, messageOf, recordFailure } from "./record.ts";
+import { messageOf } from "../error-text.ts";
+import { type ConsentContext, recordFailure } from "./record.ts";
 import type { WriteToolConfig } from "./write-config.ts";
 
 /**

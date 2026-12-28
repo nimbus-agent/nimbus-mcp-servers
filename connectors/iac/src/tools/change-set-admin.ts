@@ -1,8 +1,9 @@
 /** Listing, reading and discarding change sets. */
 
+import { strings } from "../../../../shared/json-reply.ts";
 import { mcpJsonResult as jsonResult } from "../../../../shared/mcp-tool-kit.ts";
 import { runCliCode } from "../../../../shared/run-cli-json.ts";
-import { awsEnv, awsOk, parseObject, str, stringList } from "./aws-cli.ts";
+import { awsEnv, awsOk, parseObject, str } from "./aws-cli.ts";
 import { CHANGESET_REPLY_MAX_BYTES, collectChanges } from "./change-set-changes.ts";
 import { cleanupChangeSet } from "./change-set-stack.ts";
 import { changeSetNameOf } from "./cloudformation-inputs.ts";
@@ -167,7 +168,7 @@ export async function changeSetGet(p: {
     executionStatus: str(d["ExecutionStatus"]) ?? null,
     statusReason: reasonOf(d["StatusReason"]),
     creationTime: str(d["CreationTime"]) ?? null,
-    capabilities: stringList(d["Capabilities"]),
+    capabilities: strings(d["Capabilities"]),
     parameterKeys,
     changes,
   };

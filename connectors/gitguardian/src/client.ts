@@ -9,6 +9,7 @@
 
 import { envAuthHeaders, optionalBaseUrl } from "../../../shared/env-json-api.ts";
 import { guardedFetch, isSecureBase } from "../../../shared/guarded-fetch.ts";
+import { isRecord } from "../../../shared/json-reply.ts";
 
 const LABEL = "GitGuardian";
 const URL_VAR = "GITGUARDIAN_API_URL";
@@ -17,10 +18,6 @@ const DEFAULT_BASE = "https://api.gitguardian.com/v1";
 const authHeaders = envAuthHeaders({ env: "GITGUARDIAN_API_KEY", scheme: "Token" });
 
 type Plain = Record<string, unknown>;
-
-function isPlainObject(v: unknown): v is Plain {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 /**
  * The configured base, validated. A `?` or `#` anywhere in the raw text is refused (a bare
@@ -188,7 +185,7 @@ export async function getList(
 ): Promise<{ rows: Plain[]; nextCursor: string | null }> {
   const { text, link, base } = await get(path, query);
   const body = parseJson(text);
-  if (!Array.isArray(body) || !body.every(isPlainObject)) throw malformed();
+  if (!Array.isArray(body) || !body.every(isRecord)) throw malformed();
   return { rows: body, nextCursor: parseNextCursor(link, base) };
 }
 
@@ -200,7 +197,7 @@ export async function getObject(
 ): Promise<Plain> {
   const { text } = await get(path, query, meanings);
   const body = parseJson(text);
-  if (!isPlainObject(body)) throw malformed();
+  if (!isRecord(body)) throw malformed();
   return body;
 }
 
@@ -237,6 +234,6 @@ export async function postObject(
   if (!res.ok) failure(res, WRITE_MEANINGS);
   const applied = opts.applied === true;
   const parsed = parseJson(await res.text(), applied);
-  if (!isPlainObject(parsed)) throw malformed(applied);
+  if (!isRecord(parsed)) throw malformed(applied);
   return parsed;
 }

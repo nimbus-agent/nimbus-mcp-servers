@@ -8,6 +8,7 @@ import {
   githubPrNumberSchema,
   githubStateListSchema,
   jsonInit,
+  prPath,
   repoSlugArgs,
   stateListPath,
 } from "./rest-args.ts";
@@ -117,9 +118,6 @@ export function registerPullRequestAuthoringTools(kit: GithubRegistrars): void {
     body: z.string().max(65_000).optional(),
     base: z.string().min(1).max(255).optional(),
   });
-
-  const prPath = (parsed: { owner: string; repo: string; pullNumber: number }): string =>
-    `${ghRepoPath(parsed.owner, parsed.repo)}/pulls/${String(parsed.pullNumber)}`;
 
   registerGithubWriteTool(
     "github_pr_update",

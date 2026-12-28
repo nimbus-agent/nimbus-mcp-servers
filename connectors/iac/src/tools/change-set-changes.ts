@@ -1,6 +1,7 @@
 /** Reading every resource change of a change set, within the reply's bounds. */
 
-import { parseObject, str, stringList } from "./aws-cli.ts";
+import { strings } from "../../../../shared/json-reply.ts";
+import { parseObject, str } from "./aws-cli.ts";
 
 /** Most resource changes one change-set reply carries. */
 const CHANGES_MAX = 500;
@@ -30,7 +31,7 @@ function changeRowOf(raw: unknown): ChangeRow | undefined {
     logicalId: str(c["LogicalResourceId"]) ?? "",
     resourceType: str(c["ResourceType"]) ?? "",
     replacement: str(c["Replacement"]) ?? "unknown",
-    scope: stringList(c["Scope"]),
+    scope: strings(c["Scope"]),
   };
   const physical = str(c["PhysicalResourceId"]);
   if (physical !== undefined) row.physicalId = physical;

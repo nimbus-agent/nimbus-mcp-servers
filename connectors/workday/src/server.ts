@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { requiredBaseUrl } from "../../../shared/env-json-api.ts";
 import { guardedFetch } from "../../../shared/guarded-fetch.ts";
+import { listAt } from "../../../shared/json-reply.ts";
 import { searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
 import { mcpJsonResult as jsonResult, requireProcessEnv } from "../../../shared/mcp-tool-kit.ts";
 import {
@@ -39,11 +40,6 @@ async function wdGet(path: string): Promise<unknown> {
   return JSON.parse(text) as unknown;
 }
 
-function workersFrom(root: unknown): unknown[] {
-  const d = (root as { data?: unknown } | null)?.data;
-  return Array.isArray(d) ? d : [];
-}
-
 export function registerWorkdayTools(reg: ZodToolRegistrar): void {
   reg(
     "workday_list",
@@ -66,7 +62,7 @@ export function registerWorkdayTools(reg: ZodToolRegistrar): void {
     async (p) => {
       const root = await wdGet(`/workers?limit=100`);
       return jsonResult({
-        matches: filterWorkdayWorkers(workersFrom(root), { query: p.query, limit: p.limit }),
+        matches: filterWorkdayWorkers(listAt(root, "data"), { query: p.query, limit: p.limit }),
       });
     },
   );

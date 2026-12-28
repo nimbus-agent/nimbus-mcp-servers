@@ -23,12 +23,12 @@ import { gcloudEnv } from "../../../shared/cli-json-kit.ts";
 import {
   type BearerToken,
   bearerTokenCache,
-  jsonRecord,
   oauthErrorCode,
   parseJsonBody,
   strictQuery,
   withDeadline,
 } from "../../../shared/cloud-rest.ts";
+import { asObj } from "../../../shared/json-reply.ts";
 import { runCliJsonThrowing } from "../../../shared/run-cli-json.ts";
 
 export type GoogleService = "billingbudgets" | "recommender" | "bigquery";
@@ -199,7 +199,7 @@ async function exchange(
   }
   let reply: Record<string, unknown>;
   try {
-    reply = jsonRecord(JSON.parse(await res.text()));
+    reply = asObj(JSON.parse(await res.text()));
   } catch {
     reply = {};
   }
@@ -230,7 +230,7 @@ async function keyFileToken(
   if (raw.length > KEY_FILE_MAX) throw new Error(`${KEY_FILE} is larger than 64 KiB`);
   let key: Record<string, unknown>;
   try {
-    key = jsonRecord(JSON.parse(raw));
+    key = asObj(JSON.parse(raw));
   } catch {
     throw new Error(`${KEY_FILE} is not JSON`);
   }
@@ -289,7 +289,7 @@ async function gcloudCliToken(
     timeoutMs,
     `gcloud config config-helper did not answer within ${String(Math.round(timeoutMs / 1000))} s`,
   );
-  const credential = jsonRecord(jsonRecord(raw)["credential"]);
+  const credential = asObj(asObj(raw)["credential"]);
   const value = credential["access_token"];
   if (typeof value !== "string" || value === "") {
     throw new Error(
@@ -328,8 +328,8 @@ function checkedUrl(service: GoogleService, path: string): URL {
 
 function errorFacts(body: string): { reason: string | null } {
   try {
-    const e = jsonRecord(jsonRecord(JSON.parse(body))["error"]);
-    const first = Array.isArray(e["errors"]) ? jsonRecord(e["errors"][0])["reason"] : undefined;
+    const e = asObj(asObj(JSON.parse(body))["error"]);
+    const first = Array.isArray(e["errors"]) ? asObj(e["errors"][0])["reason"] : undefined;
     if (typeof first === "string" && first !== "") return { reason: first };
     return { reason: typeof e["status"] === "string" ? e["status"] : null };
   } catch {

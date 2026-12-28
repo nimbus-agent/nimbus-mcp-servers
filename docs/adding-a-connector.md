@@ -97,6 +97,9 @@ Before writing the plumbing, check whether a kit already owns it:
 | exposes the plain `list` / `get` / `search` triple over one collection | `shared/collection-tool-kit.ts` — `registerCollectionTools` |
 | spawns a cloud CLI and parses its JSON | `shared/cli-json-kit.ts` — `createCliJsonRunner`, and an argument schema for every value that reaches argv |
 | speaks IMAP/SMTP | `shared/imapflow-adapter.ts` — `createImapFlowClient`, `createNodemailerMailer` |
+| reads fields out of a vendor's reply | `shared/json-reply.ts` — is this an object, the list under a key, a text or nothing |
+| puts an id from a tool's argument into a URL path | `shared/path-id-arg.ts` — `pathIdArg`, the schema for it |
+| sorts names or ids | `shared/compare-code-units.ts` — `compareCodeUnits`, the same order on every machine |
 
 A connector that drives a CLI spawns it only through `shared/nimbus-spawn.ts` — `nimbusSpawn`,
 `run-cli-json.ts` or `createCliJsonRunner` — and gives every caller-supplied value that reaches

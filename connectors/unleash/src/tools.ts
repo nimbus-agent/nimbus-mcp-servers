@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { arrayOf, capped } from "../../../shared/capped-list.ts";
+import { capped } from "../../../shared/capped-list.ts";
 import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
 import {
   createJsonGetter,
@@ -9,6 +9,7 @@ import {
   type JsonApiConfig,
   requiredEnv,
 } from "../../../shared/env-json-api.ts";
+import { listOrEmpty } from "../../../shared/json-reply.ts";
 import {
   createRegisterSimpleTool,
   createZodToolRegistrar,
@@ -167,8 +168,8 @@ async function readFeatureState(p: FeatureEnvArgs): Promise<Record<string, unkno
     featureName: raw["featureName"] ?? p.featureName,
     environment: raw["environment"] ?? raw["name"] ?? p.environment,
     enabled: raw["enabled"],
-    ...capped("strategies", arrayOf(raw["strategies"]).map(boundStrategy), MAX_STRATEGIES),
-    ...capped("variants", arrayOf(raw["variants"]), MAX_VARIANTS),
+    ...capped("strategies", listOrEmpty(raw["strategies"]).map(boundStrategy), MAX_STRATEGIES),
+    ...capped("variants", listOrEmpty(raw["variants"]), MAX_VARIANTS),
     ...(raw["lastSeenAt"] === undefined ? {} : { lastSeenAt: raw["lastSeenAt"] }),
   };
 }
@@ -200,7 +201,7 @@ export function registerUnleashTools(
         return jsonResult(await unGet("/projects"));
       }
       const root = asRecord(await unGet(`/projects/${encodeURIComponent(p.projectId)}/features`));
-      const features = arrayOf(root?.["features"]);
+      const features = listOrEmpty(root?.["features"]);
       const limit = p.limit ?? DEFAULT_LIST_LIMIT;
       return jsonResult({
         projectId: p.projectId,
@@ -235,7 +236,7 @@ export function registerUnleashTools(
       if (p.projectId !== undefined) search.set("project", `IS:${p.projectId}`);
       const root = asRecord(await unGet(`/search/features?${search.toString()}`));
       return jsonResult({
-        matches: arrayOf(root?.["features"]),
+        matches: listOrEmpty(root?.["features"]),
         ...(root?.["total"] === undefined ? {} : { total: root["total"] }),
       });
     },

@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "../../../shared/compare-code-units.ts";
 import { finiteNumber, textOrNull } from "../../../shared/cost-kit.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
 import { entryTags, monthNumber, monthText } from "./budget.ts";
@@ -41,21 +42,15 @@ interface BodyEntry {
   readonly tag_filters?: readonly { readonly tag_key: string; readonly tag_value: string }[];
 }
 
-/** Not `localeCompare`, which can call two different keys equal and leave them in either order. */
-function byCodeUnit(a: string, b: string): number {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
-}
-
 /** A tag set's keys, whatever their order. */
 function keysOf(tags: Readonly<Record<string, string>>): string {
-  return JSON.stringify(Object.keys(tags).sort(byCodeUnit));
+  return JSON.stringify(Object.keys(tags).sort(compareCodeUnits));
 }
 
 /** What makes an entry the same one: its month and its tags, whatever their order. */
 function identity(month: string, tags: Readonly<Record<string, string>>): string {
   const sorted = Object.keys(tags)
-    .sort(byCodeUnit)
+    .sort(compareCodeUnits)
     .map((key) => [key, tags[key]]);
   return JSON.stringify([month, sorted]);
 }
@@ -82,7 +77,10 @@ export function entriesRefusal(
 ): string | undefined {
   const seen = new Set<string>();
   for (const { month, tags = {} } of entries) {
-    if (groupBy !== undefined && keysOf(tags) !== JSON.stringify([...groupBy].sort(byCodeUnit))) {
+    if (
+      groupBy !== undefined &&
+      keysOf(tags) !== JSON.stringify([...groupBy].sort(compareCodeUnits))
+    ) {
       const keys = groupBy.length === 0 ? "none" : groupBy.join(", ");
       return `each entry's tags must have exactly the groupBy keys: ${keys}`;
     }

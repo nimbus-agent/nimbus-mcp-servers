@@ -3,15 +3,10 @@
 import type { McpListResult, ZodObjectSchema } from "@nimbus-dev/sdk/connector-kit";
 
 import { getConnectorMode } from "../connector-mode.ts";
+import { messageOf } from "../error-text.ts";
 import { isPrepareToolId } from "../prepare-tool-ids.ts";
 import { scopeAllows } from "../write-scope.ts";
-import {
-  createConsentContext,
-  messageOf,
-  type RegistrarConfig,
-  recordFailure,
-  refused,
-} from "./record.ts";
+import { createConsentContext, type RegistrarConfig, recordFailure, refused } from "./record.ts";
 import {
   type ConsentServer,
   isLayerServer,

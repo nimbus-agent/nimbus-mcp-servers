@@ -4,6 +4,7 @@ import { isAbsolute } from "node:path";
 import type { McpListResult } from "@nimbus-dev/sdk/connector-kit";
 
 import { type AuditOutcome, appendAuditEntry } from "../audit-chain.ts";
+import { messageOf } from "../error-text.ts";
 import { parseWriteScope, type ScopeTerm } from "../write-scope.ts";
 import { type ConsentServer, isLayerServer } from "./server.ts";
 
@@ -13,11 +14,6 @@ export function refused(why: string): McpListResult & { isError: true } {
     content: [{ type: "text", text: JSON.stringify({ ok: false, error: why }) }],
     isError: true,
   };
-}
-
-/** The message of whatever was thrown, which need not be an `Error`. */
-export function messageOf(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
 }
 
 /** What both registrars share: the parsed write scope and the audit/log record. */

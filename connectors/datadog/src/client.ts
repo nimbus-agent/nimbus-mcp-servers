@@ -10,6 +10,7 @@ import { at } from "../../../shared/json-reply.ts";
 import { fetchWithTimeout } from "../../../shared/mcp-tool-kit.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
 
+export { withQuery } from "../../../shared/join-api-path.ts";
 export { at, mapList, strings } from "../../../shared/json-reply.ts";
 
 const LABEL = "Datadog";
@@ -125,12 +126,6 @@ export function requiredList(
     throw new TypeError(`Datadog's reply to ${endpoint} has no ${path.join(".")} list`);
   }
   return value;
-}
-
-/** `path` with `params` appended, each value encoded exactly once. */
-export function withQuery(path: string, params: URLSearchParams): string {
-  const query = params.toString();
-  return query === "" ? path : `${path}?${query}`;
 }
 
 /** An epoch-millisecond number as an ISO timestamp, or null when it is not a real instant. */

@@ -4,7 +4,7 @@ import {
   awsCliArg,
   createCliJsonRunner,
   isRecord,
-  strField,
+  stringField,
 } from "../../../shared/cli-json-kit.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import { nimbusSpawn } from "../../../shared/nimbus-spawn.ts";
@@ -52,7 +52,7 @@ function modelMatches(entry: unknown, q: string): boolean {
   if (!isRecord(entry)) {
     return false;
   }
-  return strField(entry, "ModelName").toLowerCase().includes(q.toLowerCase());
+  return stringField(entry, "ModelName").toLowerCase().includes(q.toLowerCase());
 }
 
 /**

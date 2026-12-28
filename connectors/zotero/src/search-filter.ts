@@ -1,3 +1,4 @@
+import { textOrNull } from "../../../shared/json-reply.ts";
 import {
   asObjectish,
   makeQueryFilter,
@@ -7,20 +8,16 @@ import {
 
 export type ZoteroSearchMatchOptions = SearchMatchOptions;
 
-function nonEmptyString(v: unknown): string | null {
-  return typeof v === "string" && v !== "" ? v : null;
-}
-
 function creatorName(c: unknown): string | null {
   if (c === null || typeof c !== "object") {
     return null;
   }
   const row = c as Record<string, unknown>;
-  const name = nonEmptyString(row["name"]);
+  const name = textOrNull(row["name"]);
   if (name !== null) {
     return name;
   }
-  const parts = [nonEmptyString(row["firstName"]), nonEmptyString(row["lastName"])].filter(
+  const parts = [textOrNull(row["firstName"]), textOrNull(row["lastName"])].filter(
     (p): p is string => p !== null,
   );
   return parts.length > 0 ? parts.join(" ") : null;

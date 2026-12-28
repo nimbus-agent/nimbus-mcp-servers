@@ -2,16 +2,13 @@
  * Field readers for the two Readwise mappers, ported unchanged from the gateway's
  * `unknown-record.ts` and `_lib/field-helpers.ts` (Nimbus origin/main 61e034a5). Each rule is
  * load-bearing for parity with rows the gateway already indexed, so none of them is "simplified":
- * `shared/search-filter.ts` has an `asRecord` of the same rule but a `stringField` that returns ""
- * rather than `undefined`, which would change what a missing field maps to.
+ * `shared/search-filter.ts` has a `stringField` too, but it returns "" rather than `undefined`,
+ * which would change what a missing field maps to.
  */
 
-export function asRecord(v: unknown): Record<string, unknown> | undefined {
-  if (v === null || typeof v !== "object" || Array.isArray(v)) {
-    return undefined;
-  }
-  return v as Record<string, unknown>;
-}
+import { asRecord } from "../../../shared/search-filter.ts";
+
+export { asRecord };
 
 export function stringField(r: Record<string, unknown>, key: string): string | undefined {
   const v = r[key];

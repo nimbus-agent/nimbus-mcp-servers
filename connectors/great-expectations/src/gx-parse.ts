@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import { isRecord } from "../../../shared/cli-json-kit.ts";
 import { requiredEnv } from "../../../shared/env-json-api.ts";
+import { textAt } from "../../../shared/json-reply.ts";
 import { assertWithinDir, byExtension, walkFiles } from "../../../shared/walk-files.ts";
 
 /**
@@ -56,11 +57,6 @@ export interface GxExpectationMeta {
   readonly sourceFile: string;
 }
 
-function strField(r: Record<string, unknown>, key: string): string | null {
-  const v = r[key];
-  return typeof v === "string" && v !== "" ? v : null;
-}
-
 function numField(r: Record<string, unknown>, key: string): number | null {
   const v = r[key];
   return typeof v === "number" && Number.isFinite(v) ? v : null;
@@ -89,7 +85,7 @@ function deriveRunId(meta: Record<string, unknown>): string | null {
     return runId;
   }
   if (isRecord(runId)) {
-    return strField(runId, "run_name") ?? strField(runId, "run_time");
+    return textAt(runId, "run_name") ?? textAt(runId, "run_time");
   }
   return null;
 }
@@ -97,32 +93,32 @@ function deriveRunId(meta: Record<string, unknown>): string | null {
 function deriveRunTime(meta: Record<string, unknown>): string | null {
   const runId = meta["run_id"];
   if (isRecord(runId)) {
-    const rt = strField(runId, "run_time");
+    const rt = textAt(runId, "run_time");
     if (rt !== null) {
       return rt;
     }
   }
-  return strField(meta, "run_time") ?? strField(meta, "validation_time");
+  return textAt(meta, "run_time") ?? textAt(meta, "validation_time");
 }
 
 function deriveBatchId(meta: Record<string, unknown>): string {
-  const direct = strField(meta, "batch_id") ?? strField(meta, "active_batch_definition_id") ?? null;
+  const direct = textAt(meta, "batch_id") ?? textAt(meta, "active_batch_definition_id") ?? null;
   if (direct !== null) {
     return direct;
   }
   const def = meta["active_batch_definition"];
   if (isRecord(def)) {
     const name =
-      strField(def, "batch_identifiers") ??
-      strField(def, "data_asset_name") ??
-      strField(def, "datasource_name");
+      textAt(def, "batch_identifiers") ??
+      textAt(def, "data_asset_name") ??
+      textAt(def, "datasource_name");
     if (name !== null) {
       return name;
     }
   }
   const spec = meta["batch_spec"];
   if (isRecord(spec)) {
-    const p = strField(spec, "path") ?? strField(spec, "table_name");
+    const p = textAt(spec, "path") ?? textAt(spec, "table_name");
     if (p !== null) {
       return p;
     }
@@ -154,7 +150,7 @@ export function parseValidationResult(parsed: unknown, sourceFile: string): GxEx
     return [];
   }
   const meta = isRecord(root["meta"]) ? root["meta"] : {};
-  const suiteName = strField(meta, "expectation_suite_name") ?? "_";
+  const suiteName = textAt(meta, "expectation_suite_name") ?? "_";
   const batchId = deriveBatchId(meta);
   const runId = deriveRunId(meta);
   const runTime = deriveRunTime(meta);
@@ -169,9 +165,9 @@ export function parseValidationResult(parsed: unknown, sourceFile: string): GxEx
       continue;
     }
     const config = isRecord(entry["expectation_config"]) ? entry["expectation_config"] : {};
-    const expectationType = strField(config, "expectation_type") ?? "unknown";
+    const expectationType = textAt(config, "expectation_type") ?? "unknown";
     const kwargs = isRecord(config["kwargs"]) ? config["kwargs"] : {};
-    const column = strField(kwargs, "column");
+    const column = textAt(kwargs, "column");
     const success = entry["success"] === true;
 
     const result = isRecord(entry["result"]) ? entry["result"] : {};

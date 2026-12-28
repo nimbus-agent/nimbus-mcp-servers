@@ -1,7 +1,8 @@
 /** Requests to monday.com's GraphQL API, and what each failure says about a change. */
 
-import { arrayOf } from "../../../shared/capped-list.ts";
+import { messageOf } from "../../../shared/error-text.ts";
 import { guardedFetch } from "../../../shared/guarded-fetch.ts";
+import { listOrEmpty } from "../../../shared/json-reply.ts";
 import { fetchWithTimeout, requireProcessEnv } from "../../../shared/mcp-tool-kit.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
 import { jsonOrUndefined } from "../../../shared/send-change.ts";
@@ -32,10 +33,6 @@ class MondayError extends Error {
 /** monday's replies are its own text, so the token is cut from whatever comes back. */
 function withoutToken(text: string, token: string): string {
   return text.split(token).join("[redacted]");
-}
-
-function messageOf(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 /** `redirect: "manual"` comes from guardedFetch, so the token never follows one. */
@@ -112,7 +109,7 @@ async function dataOf(res: Response, token: string): Promise<Data> {
     throw new MondayError(`${LABEL}: the reply was cut off (${messageOf(err)})`, true);
   }
   const body = asRecord(jsonOrUndefined(text));
-  const errors = arrayOf(body?.["errors"]);
+  const errors = listOrEmpty(body?.["errors"]);
   if (res.ok && errors.length === 0) {
     const data = asRecord(body?.["data"]);
     if (data === undefined) throw new MondayError(`${LABEL}: malformed response`, true);

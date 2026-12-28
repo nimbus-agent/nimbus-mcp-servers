@@ -9,11 +9,11 @@ import {
   type McpInputRequired,
   type McpToolContext,
 } from "@nimbus-dev/sdk/mcp-server";
-
+import { messageOf } from "../error-text.ts";
 import { scopeAllows } from "../write-scope.ts";
 import type { AnsweredPrompt, OpenPrompts } from "./open-prompts.ts";
 import { clientCanPrompt, consentQuestion, isConsent } from "./question.ts";
-import { type ConsentContext, messageOf, refused } from "./record.ts";
+import { type ConsentContext, refused } from "./record.ts";
 import { runApprovedWrite } from "./run-write.ts";
 import type { SessionBudget } from "./session-budget.ts";
 import type { Target, TargetTurns } from "./target-turns.ts";

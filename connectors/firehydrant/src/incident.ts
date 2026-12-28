@@ -1,6 +1,6 @@
 import { capText } from "../../../shared/cap-text.ts";
-import { arrayOf, capped } from "../../../shared/capped-list.ts";
-import { pick, strings } from "../../../shared/json-reply.ts";
+import { capped } from "../../../shared/capped-list.ts";
+import { listOrEmpty, pick, strings } from "../../../shared/json-reply.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
 
 const MAX_LISTED = 50;
@@ -25,7 +25,7 @@ const SCALARS = [
 const TEXTS = ["summary", "customer_impact_summary", "description"] as const;
 
 function namesOf(value: unknown): string[] {
-  return strings(arrayOf(value).map((v) => asRecord(v)?.["name"]));
+  return strings(listOrEmpty(value).map((v) => asRecord(v)?.["name"]));
 }
 
 /**
@@ -35,13 +35,13 @@ function namesOf(value: unknown): string[] {
  */
 export function shapeIncident(raw: unknown): Record<string, unknown> {
   const incident = asRecord(raw) ?? {};
-  const phases = arrayOf(incident["lifecycle_phases"]).map((p) => ({
+  const phases = listOrEmpty(incident["lifecycle_phases"]).map((p) => ({
     ...pick(p, ["name", "type", "position"]),
-    milestones: arrayOf(asRecord(p)?.["milestones"]).map((m) =>
+    milestones: listOrEmpty(asRecord(p)?.["milestones"]).map((m) =>
       pick(m, ["name", "slug", "occurred_at"]),
     ),
   }));
-  const tickets = arrayOf(incident["incident_tickets"]).map((t) =>
+  const tickets = listOrEmpty(incident["incident_tickets"]).map((t) =>
     pick(t, ["summary", "state", "type"]),
   );
   return {
@@ -75,7 +75,7 @@ function phaseOf(raw: unknown): ClosingPhase | undefined {
  * lifecycle does not have the phase, since then nothing can be said.
  */
 export function hasReached(raw: unknown, phase: ClosingPhase): boolean | undefined {
-  const phases = arrayOf(asRecord(raw)?.["lifecycle_phases"]);
+  const phases = listOrEmpty(asRecord(raw)?.["lifecycle_phases"]);
   const found = phases.filter((p) => phaseOf(p) === phase);
   if (found.length === 0) return undefined;
   const counted = phases.filter((p) => {
@@ -83,7 +83,7 @@ export function hasReached(raw: unknown, phase: ClosingPhase): boolean | undefin
     return kind === phase || (phase === "post_incident" && kind === "closed");
   });
   return counted.some((p) =>
-    arrayOf(asRecord(p)?.["milestones"]).some((m) => {
+    listOrEmpty(asRecord(p)?.["milestones"]).some((m) => {
       const at = asRecord(m)?.["occurred_at"];
       return typeof at === "string" && at !== "";
     }),

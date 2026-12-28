@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createJsonGetter, envAuthHeaders } from "../../../shared/env-json-api.ts";
+import { listAt } from "../../../shared/json-reply.ts";
 import { matchesResult, searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
@@ -23,11 +24,7 @@ async function allCollections(): Promise<unknown[]> {
     raindropGet(`/rest/v1/collections`),
     raindropGet(`/rest/v1/collections/childrens`),
   ]);
-  const itemsOf = (envelope: unknown): unknown[] => {
-    const items = (envelope as { items?: unknown } | null)?.items;
-    return Array.isArray(items) ? items : [];
-  };
-  return [...itemsOf(root), ...itemsOf(children)];
+  return [...listAt(root, "items"), ...listAt(children, "items")];
 }
 
 /** Tool names exposed by this connector — for contract/introspection tests. */

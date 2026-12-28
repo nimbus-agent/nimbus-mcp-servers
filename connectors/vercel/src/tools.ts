@@ -6,13 +6,14 @@ import {
   envAuthHeaders,
   type JsonApiConfig,
 } from "../../../shared/env-json-api.ts";
+import { asObj, type Obj, str } from "../../../shared/json-reply.ts";
 import { matchesResult, searchToolInputSchema } from "../../../shared/mcp-search-tool.ts";
 import {
   createRegisterSimpleTool,
   createZodToolRegistrar,
   mcpJsonResult as jsonResult,
 } from "../../../shared/mcp-tool-kit.ts";
-import { asObj, type Obj, pathIdArg, str } from "../../../shared/reply-fields.ts";
+import { pathIdArg } from "../../../shared/path-id-arg.ts";
 import { filterVercelDeployments } from "./search-filter.ts";
 
 const BASE = "https://api.vercel.com";

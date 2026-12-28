@@ -25,6 +25,7 @@
  */
 
 import { z } from "zod";
+import { compareCodeUnits } from "./compare-code-units.ts";
 import {
   type CostListPage,
   type CostRow,
@@ -43,6 +44,7 @@ import {
 } from "./env-json-api.ts";
 import { mcpJsonResult as jsonResult } from "./mcp-tool-kit.ts";
 import type { ZodToolRegistrar } from "./run-read-only-mcp-connector.ts";
+import { asRecord } from "./search-filter.ts";
 import { stripTrailingSlashes } from "./strip-trailing-slashes.ts";
 
 const DAY_MS = 86_400_000;
@@ -130,12 +132,6 @@ export function allocationBaseUrl(urlEnv: string, withToken = false): string {
   return stripTrailingSlashes(raw);
 }
 
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
-
 function keptProperties(raw: unknown): Record<string, string> {
   const source = asRecord(raw);
   const out: Record<string, string> = {};
@@ -221,19 +217,13 @@ export function allocationRows(
     }
   }
   // A stable order, so that a page boundary falls on the same row when the window is read again.
-  rows.sort((a, b) => compareText(a.row.date, b.row.date) || compareText(a.key, b.key));
+  rows.sort((a, b) => compareCodeUnits(a.row.date, b.row.date) || compareCodeUnits(a.key, b.key));
   const end = offset + limit;
   return {
     items: rows.slice(offset, end).map((r) => r.row),
     nextCursor: end < rows.length ? cursorOf(end, span) : null,
     skipped,
   };
-}
-
-/** Code-unit order: the same on every machine, unlike a locale compare. */
-function compareText(a: string, b: string): number {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
 }
 
 /** The window of one listing as the service takes it: Unix seconds, start (UTC midnight) then end. */

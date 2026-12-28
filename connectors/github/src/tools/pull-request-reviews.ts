@@ -2,16 +2,13 @@
 
 import { z } from "zod";
 import { commitFilePathSchema } from "../../../../shared/commit-files.ts";
-import { ghFetch, ghRepoPath } from "../../../../shared/github-rest.ts";
+import { ghFetch } from "../../../../shared/github-rest.ts";
 import { requireProcessEnv } from "../../../../shared/mcp-tool-kit.ts";
 import type { GithubRegistrars } from "./registrars.ts";
-import { githubPrNumberSchema, jsonInit } from "./rest-args.ts";
+import { githubPrNumberSchema, jsonInit, prPath } from "./rest-args.ts";
 
 export function registerPullRequestReviewTools(kit: GithubRegistrars): void {
   const { registerGithubWriteTool } = kit;
-
-  const reviewPrPath = (p: { owner: string; repo: string; pullNumber: number }): string =>
-    `${ghRepoPath(p.owner, p.repo)}/pulls/${String(p.pullNumber)}`;
 
   /** One inline comment of a review, on the diff's lines. `startLine` makes it a multi-line range. */
   const reviewCommentSchema = z.object({
@@ -57,7 +54,7 @@ export function registerPullRequestReviewTools(kit: GithubRegistrars): void {
       recoverable: false,
       capturePreState: async (parsed) => {
         const token = requireProcessEnv("GITHUB_PAT");
-        const res = await ghFetch(token, reviewPrPath(parsed));
+        const res = await ghFetch(token, prPath(parsed));
         const pr = res.json as { state?: unknown; head?: { sha?: unknown } } | null;
         if (!res.ok || pr === null) return { resolved: false, status: res.status };
         return { state: pr.state, headSha: pr.head?.sha };
@@ -66,7 +63,7 @@ export function registerPullRequestReviewTools(kit: GithubRegistrars): void {
     },
     "Submit a review on a pull request: a body, an event, and optional inline comments on the diff (path, line, optional side LEFT or RIGHT, and startLine for a multi-line range). event is COMMENT or REQUEST_CHANGES; REQUEST_CHANGES blocks merging under a branch protection that requires reviews until it is dismissed. It never approves: APPROVE is refused. commitId (a full 40-hex sha, sent as commit_id) pins the review to that commit; without it the review lands on the pull request's current head commit. A submitted review cannot be deleted.",
     githubPrReviewCreateSchema,
-    (parsed) => `${reviewPrPath(parsed)}/reviews`,
+    (parsed) => `${prPath(parsed)}/reviews`,
     (parsed) => {
       const problem = reviewProblem(parsed);
       if (problem !== undefined) throw new Error(problem);

@@ -17,7 +17,7 @@ import {
   type GitlabGet,
   readGitlabFilesAt,
 } from "../gitlab-files.ts";
-import { gitlabRefSchema, jsonBody, projectPathArg, READ_LIMIT } from "./args.ts";
+import { gitlabRefSchema, jsonInit, projectPathArg, READ_LIMIT } from "./args.ts";
 import type { GitlabRegistrars } from "./registrars.ts";
 import { gitlabGet, glFetch } from "./rest.ts";
 
@@ -150,7 +150,7 @@ export function registerCommitTools(kit: GitlabRegistrars): void {
       const res = await glFetch(
         token,
         `/projects/${project}/repository/commits`,
-        jsonBody("POST", { branch: parsed.branch, commit_message: parsed.message, actions }),
+        jsonInit("POST", { branch: parsed.branch, commit_message: parsed.message, actions }),
       );
       if (!res.ok) {
         throw new Error(`GitLab ${String(res.status)}: ${res.text.slice(0, 300)}`);

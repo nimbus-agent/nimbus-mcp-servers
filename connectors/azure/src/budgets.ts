@@ -7,6 +7,7 @@
  * guessed: an amount that is not a number is null, the unit is the spend's as written, and it is a
  * currency only for a Cost budget and only when it is three letters.
  */
+
 import {
   type Budget,
   type CostListPage,
@@ -14,6 +15,7 @@ import {
   strictNumber,
   textOrNull,
 } from "../../../shared/cost-kit.ts";
+import { asObj } from "../../../shared/json-reply.ts";
 import { skipTokenOf } from "./arm.ts";
 import { armDay } from "./arm-paths.ts";
 
@@ -29,23 +31,17 @@ export const WRITABLE_BUDGET_PROPERTIES = [
   "notifications",
 ] as const;
 
-function record(v: unknown): Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : {};
-}
-
 /** One budget, or null when it has no name. */
 export function toBudget(raw: unknown): Budget | null {
-  const r = record(raw);
+  const r = asObj(raw);
   const name = textOrNull(r["name"]);
   if (name === null) return null;
-  const p = record(r["properties"]);
-  const current = record(p["currentSpend"]);
-  const forecast = record(p["forecastSpend"]);
+  const p = asObj(r["properties"]);
+  const current = asObj(p["currentSpend"]);
+  const forecast = asObj(p["forecastSpend"]);
   const unit = textOrNull(current["unit"]) ?? textOrNull(forecast["unit"]);
   const type = textOrNull(p["category"]);
-  const period = record(p["timePeriod"]);
+  const period = asObj(p["timePeriod"]);
   return {
     name,
     type,
@@ -62,7 +58,7 @@ export function toBudget(raw: unknown): Budget | null {
 
 /** One page of a scope's budgets. A null reply is an empty page. */
 export function budgetPage(reply: unknown): CostListPage<Budget> {
-  const r = record(reply);
+  const r = asObj(reply);
   const value = Array.isArray(r["value"]) ? r["value"] : [];
   const items: Budget[] = [];
   let skipped = 0;
@@ -76,12 +72,12 @@ export function budgetPage(reply: unknown): CostListPage<Budget> {
 
 /** The budget's concurrency token, as ARM wrote it. */
 export function etagOf(raw: unknown): string | null {
-  return textOrNull(record(raw)["eTag"]);
+  return textOrNull(asObj(raw)["eTag"]);
 }
 
 /** The writable properties of a budget reply, for a read-merge-write update. */
 export function writableProperties(raw: unknown): Record<string, unknown> {
-  const p = record(record(raw)["properties"]);
+  const p = asObj(asObj(raw)["properties"]);
   const out: Record<string, unknown> = {};
   for (const k of WRITABLE_BUDGET_PROPERTIES) {
     if (p[k] !== undefined) out[k] = p[k];
@@ -199,7 +195,10 @@ export function updatedBudgetBody(current: unknown, c: BudgetChange): unknown {
   if (c.amount !== undefined) properties["amount"] = c.amount;
   if (c.timeGrain !== undefined) properties["timeGrain"] = c.timeGrain;
   if (c.endDate !== undefined) {
-    properties["timePeriod"] = { ...record(properties["timePeriod"]), endDate: armTime(c.endDate) };
+    properties["timePeriod"] = {
+      ...asObj(properties["timePeriod"]),
+      endDate: armTime(c.endDate),
+    };
   }
   if (c.alerts !== undefined) properties["notifications"] = notificationsMap(c.alerts);
   const etag = etagOf(current);

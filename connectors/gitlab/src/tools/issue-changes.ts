@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { requireProcessEnv } from "../../../../shared/mcp-tool-kit.ts";
-import { gitlabIssueGetSchema, issuePath, jsonBody, labelSchema } from "./args.ts";
+import { gitlabIssueGetSchema, issuePath, jsonInit, labelSchema } from "./args.ts";
 import type { GitlabRegistrars } from "./registrars.ts";
 import { glFetch } from "./rest.ts";
 
@@ -15,7 +15,7 @@ export function registerIssueLabelTools(kit: GitlabRegistrars): void {
     "Add labels to an issue; it only adds, and cannot remove or replace any existing label.",
     gitlabIssueGetSchema.extend({ labels: z.array(labelSchema).min(1).max(50) }),
     issuePath,
-    (parsed) => jsonBody("PUT", { add_labels: parsed.labels.join(",") }),
+    (parsed) => jsonInit("PUT", { add_labels: parsed.labels.join(",") }),
   );
 
   registerGitlabWriteTool(
@@ -24,7 +24,7 @@ export function registerIssueLabelTools(kit: GitlabRegistrars): void {
     "Remove labels from an issue; it removes only the labels named, adds none, and never deletes a label from the project. A label not on the issue is ignored by GitLab.",
     gitlabIssueGetSchema.extend({ labels: z.array(labelSchema).min(1).max(50) }),
     issuePath,
-    (parsed) => jsonBody("PUT", { remove_labels: parsed.labels.join(",") }),
+    (parsed) => jsonInit("PUT", { remove_labels: parsed.labels.join(",") }),
   );
 }
 
@@ -37,7 +37,7 @@ export function registerIssueEditTools(kit: GitlabRegistrars): void {
     "Close or reopen an issue (stateEvent close or reopen); it changes only the state and can be reversed.",
     gitlabIssueGetSchema.extend({ stateEvent: z.enum(["close", "reopen"]) }),
     issuePath,
-    (parsed) => jsonBody("PUT", { state_event: parsed.stateEvent }),
+    (parsed) => jsonInit("PUT", { state_event: parsed.stateEvent }),
   );
 
   // A plain object, not a `.refine()`d one: the registrar passes `.shape` as the MCP inputSchema and a
@@ -90,7 +90,7 @@ export function registerIssueEditTools(kit: GitlabRegistrars): void {
     (parsed) => {
       const problem = issueUpdateProblem(parsed);
       if (problem !== undefined) throw new Error(problem);
-      return jsonBody("PUT", {
+      return jsonInit("PUT", {
         ...(parsed.title === undefined ? {} : { title: parsed.title }),
         ...(parsed.description === undefined ? {} : { description: parsed.description }),
       });

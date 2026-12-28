@@ -1,6 +1,7 @@
 /** What a saved plan would do, in the few lines a person needs before approving it. */
 
 import { readFile } from "node:fs/promises";
+import { listOrEmpty } from "../../../../shared/json-reply.ts";
 import { runCliCode } from "../../../../shared/run-cli-json.ts";
 import { resolvePlanFile, sha256Of } from "./terraform-plan-files.ts";
 import { PLAN_JSON_MAX_BYTES, terraformEnv } from "./terraform-run.ts";
@@ -14,10 +15,6 @@ function fieldsOf(v: unknown): Fields {
   return typeof v === "object" && v !== null ? (v as Fields) : {};
 }
 
-function listOf(v: unknown): unknown[] {
-  return Array.isArray(v) ? v : [];
-}
-
 /** A replacement is a delete and a create, in either order; anything unknown is named as it is. */
 function kindOf(actions: readonly unknown[]): string {
   if (actions.includes("delete") && actions.includes("create")) return "replace";
@@ -29,16 +26,16 @@ export function summarizePlan(planJson: string): Fields {
   const doc = fieldsOf(JSON.parse(planJson));
   const counts: Record<string, number> = { create: 0, update: 0, replace: 0, delete: 0 };
   const destroyed: string[] = [];
-  for (const entry of listOf(doc["resource_changes"])) {
+  for (const entry of listOrEmpty(doc["resource_changes"])) {
     const fields = fieldsOf(entry);
-    const kind = kindOf(listOf(fieldsOf(fields["change"])["actions"]));
+    const kind = kindOf(listOrEmpty(fieldsOf(fields["change"])["actions"]));
     if (kind === "no-op" || kind === "read") continue;
     counts[kind] = (counts[kind] ?? 0) + 1;
     if (kind === "delete" || kind === "replace") destroyed.push(String(fields["address"]));
   }
   const more = destroyed.length - MAX_NAMED;
-  const actions = listOf(doc["action_invocations"]).length;
-  const drift = listOf(doc["resource_drift"]).length;
+  const actions = listOrEmpty(doc["action_invocations"]).length;
+  const drift = listOrEmpty(doc["resource_drift"]).length;
   return {
     changes: counts,
     destroys: [...destroyed.slice(0, MAX_NAMED), ...(more > 0 ? [`and ${String(more)} more`] : [])],

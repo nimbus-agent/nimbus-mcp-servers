@@ -4,8 +4,9 @@ import {
   createCliJsonRunner,
   gcloudProjectArgs,
   isRecord,
-  strField,
+  stringField,
 } from "../../../shared/cli-json-kit.ts";
+import { listOrEmpty } from "../../../shared/json-reply.ts";
 import { mcpJsonResult as jsonResult } from "../../../shared/mcp-tool-kit.ts";
 import { nimbusSpawn } from "../../../shared/nimbus-spawn.ts";
 import type { ZodToolRegistrar } from "../../../shared/run-read-only-mcp-connector.ts";
@@ -34,10 +35,6 @@ export const VERTEX_AI_TOOL_NAMES = [
 ] as const;
 
 const DEFAULT_REGION = "us-central1";
-
-function asArray(parsed: unknown): unknown[] {
-  return Array.isArray(parsed) ? parsed : [];
-}
 
 /**
  * Resolve the Vertex AI region: an explicit tool argument wins, else the
@@ -82,8 +79,8 @@ function modelMatches(entry: unknown, q: string): boolean {
   }
   const needle = q.toLowerCase();
   return (
-    strField(entry, "displayName").toLowerCase().includes(needle) ||
-    strField(entry, "name").toLowerCase().includes(needle)
+    stringField(entry, "displayName").toLowerCase().includes(needle) ||
+    stringField(entry, "name").toLowerCase().includes(needle)
   );
 }
 
@@ -101,7 +98,7 @@ export function registerVertexAiTools(reg: ZodToolRegistrar): void {
     }),
     async (p) => {
       const region = resolveRegion(p.region);
-      return jsonResult(asArray(await gcloudAi(["models", "list"], region)));
+      return jsonResult(listOrEmpty(await gcloudAi(["models", "list"], region)));
     },
   );
 
@@ -127,7 +124,7 @@ export function registerVertexAiTools(reg: ZodToolRegistrar): void {
     }),
     async (p) => {
       const region = resolveRegion(p.region);
-      const models = asArray(await gcloudAi(["models", "list"], region));
+      const models = listOrEmpty(await gcloudAi(["models", "list"], region));
       const matches = models.filter((m) => modelMatches(m, p.query));
       return jsonResult({ matches });
     },

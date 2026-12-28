@@ -1,10 +1,10 @@
 import { type ConsentServer, createWriteToolRegistrar } from "../../../shared/consent-kit.ts";
+import { cliDay } from "../../../shared/cost-kit.ts";
 import { createRegisterSimpleTool, createZodToolRegistrar } from "../../../shared/mcp-tool-kit.ts";
 import { registerAnomalyAlertReads } from "./tools/anomaly-alerts.ts";
 import { registerBudgetWrites } from "./tools/budget-writes.ts";
 import { registerBudgetReads } from "./tools/budgets.ts";
 import { registerCostList, registerCostReportGet } from "./tools/costs.ts";
-import { utcDate } from "./tools/pages.ts";
 import {
   registerRecommendationList,
   registerRecommendationSearch,
@@ -54,7 +54,7 @@ export function registerVantageToolsWith(server: VantageServer, deps: VantageDep
   });
   const { get, send } = createVantageApi(deps);
   /** Today's UTC day, which a budget's current period is judged against. */
-  const today = (): string => utcDate(deps.now());
+  const today = (): string => cliDay(deps.now());
 
   registerCostList(reg, get, deps.now);
   registerRecommendationList(reg, get);

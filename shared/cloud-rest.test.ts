@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import {
   type BearerToken,
   bearerTokenCache,
-  jsonRecord,
   oauthErrorCode,
   parseJsonBody,
   strictQuery,
@@ -64,11 +63,6 @@ describe("withDeadline", () => {
 });
 
 describe("the reply readers", () => {
-  test("jsonRecord keeps only a plain object", () => {
-    expect(jsonRecord({ a: 1 })).toEqual({ a: 1 });
-    for (const v of [null, undefined, [1], "x", 3]) expect(jsonRecord(v)).toEqual({});
-  });
-
   test("parseJsonBody is null for a blank or non-JSON body", () => {
     expect(parseJsonBody('{"a":"é"}')).toEqual({ a: "é" });
     expect(parseJsonBody("  ")).toBeNull();

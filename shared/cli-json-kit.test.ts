@@ -9,9 +9,8 @@ import {
   fieldMatches,
   gcloudEnv,
   gcloudProjectArgs,
-  isRecord,
   type SpawnFn,
-  strField,
+  stringField,
 } from "./cli-json-kit.ts";
 
 /** A spawn that records what it was asked to run and answers with a canned result. */
@@ -182,21 +181,11 @@ describe("createCliJsonRunner", () => {
   });
 });
 
-describe("isRecord", () => {
-  it("accepts a plain object only", () => {
-    expect(isRecord({ a: 1 })).toBe(true);
-    expect(isRecord(null)).toBe(false);
-    expect(isRecord([1, 2])).toBe(false);
-    expect(isRecord("s")).toBe(false);
-    expect(isRecord(undefined)).toBe(false);
-  });
-});
-
-describe("strField", () => {
+describe("stringField", () => {
   it("returns the string value, or empty for anything else", () => {
-    expect(strField({ name: "x" }, "name")).toBe("x");
-    expect(strField({ name: 7 }, "name")).toBe("");
-    expect(strField({}, "name")).toBe("");
+    expect(stringField({ name: "x" }, "name")).toBe("x");
+    expect(stringField({ name: 7 }, "name")).toBe("");
+    expect(stringField({}, "name")).toBe("");
   });
 });
 

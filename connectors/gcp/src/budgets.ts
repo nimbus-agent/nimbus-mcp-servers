@@ -6,20 +6,16 @@
  * export (`gcp_cost_list`) is where spend is read. An amount is a `google.type.Money`: a whole
  * `units` string and `nanos` of the same sign. Anything else is unknown, never coerced.
  */
+
 import {
   type Budget,
   type CostListPage,
   currencyOrNull,
   textOrNull,
 } from "../../../shared/cost-kit.ts";
+import { asObj } from "../../../shared/json-reply.ts";
 
 export type GcpBudget = Budget & { readonly displayName: string | null };
-
-function record(v: unknown): Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : {};
-}
 
 const NANOS_PER_UNIT = 1_000_000_000;
 
@@ -40,7 +36,7 @@ export function moneyAmount(m: unknown): number | null {
 
 /** A `google.type.Date` as `YYYY-MM-DD`, or null. */
 function googleDay(d: unknown): string | null {
-  const r = record(d);
+  const r = asObj(d);
   const [y, m, day] = [r["year"], r["month"], r["day"]];
   if (typeof y !== "number" || typeof m !== "number" || typeof day !== "number") return null;
   const t = Date.UTC(y, m - 1, day);
@@ -53,12 +49,12 @@ function googleDay(d: unknown): string | null {
 }
 
 export function toBudget(raw: unknown): GcpBudget | null {
-  const r = record(raw);
+  const r = asObj(raw);
   const name = textOrNull(r["name"]);
   if (name === null) return null;
-  const filter = record(r["budgetFilter"]);
-  const custom = record(filter["customPeriod"]);
-  const specified = record(record(r["amount"])["specifiedAmount"]);
+  const filter = asObj(r["budgetFilter"]);
+  const custom = asObj(filter["customPeriod"]);
+  const specified = asObj(asObj(r["amount"])["specifiedAmount"]);
   const isSpecified = Object.keys(specified).length > 0;
   const currency = isSpecified ? currencyOrNull(specified["currencyCode"]) : null;
   return {
@@ -78,7 +74,7 @@ export function toBudget(raw: unknown): GcpBudget | null {
 
 /** One page of a billing account's budgets. A null reply is an empty page. */
 export function budgetPage(reply: unknown): CostListPage<GcpBudget> {
-  const r = record(reply);
+  const r = asObj(reply);
   const list = Array.isArray(r["budgets"]) ? r["budgets"] : [];
   const items: GcpBudget[] = [];
   let skipped = 0;
@@ -92,7 +88,7 @@ export function budgetPage(reply: unknown): CostListPage<GcpBudget> {
 
 /** The budget's concurrency token, as the API wrote it. */
 export function etagOf(raw: unknown): string | null {
-  return textOrNull(record(raw)["etag"]);
+  return textOrNull(asObj(raw)["etag"]);
 }
 
 export const SPEND_BASES = ["CURRENT_SPEND", "FORECASTED_SPEND"] as const;
@@ -247,7 +243,7 @@ export function budgetPatch(
   }
   if (c.amount !== undefined) {
     const held = currencyOrNull(
-      record(record(record(current)["amount"])["specifiedAmount"])["currencyCode"],
+      asObj(asObj(asObj(current)["amount"])["specifiedAmount"])["currencyCode"],
     );
     const currency = c.currency ?? held;
     if (currency === null) {

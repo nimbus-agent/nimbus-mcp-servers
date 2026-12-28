@@ -25,6 +25,21 @@ import { homedir, tmpdir } from "node:os";
 
 export const REDACTED = "[redacted]";
 
+/** The message of whatever was thrown, which need not be an `Error`. */
+export function messageOf(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/** The message of what `check` throws, such as a document builder's refusal for `refuseBefore`. */
+export function refusalOf(check: () => unknown): string | undefined {
+  try {
+    check();
+    return undefined;
+  } catch (e) {
+    return messageOf(e);
+  }
+}
+
 /** Shorter than this, a value is not a credential and redacting it would shred ordinary text. */
 const MIN_SECRET_LENGTH = 8;
 

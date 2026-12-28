@@ -39,7 +39,3 @@ export function parseObject(text: string, what: string): Record<string, unknown>
 export function str(v: unknown): string | undefined {
   return typeof v === "string" ? v : undefined;
 }
-
-export function stringList(v: unknown): string[] {
-  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-}

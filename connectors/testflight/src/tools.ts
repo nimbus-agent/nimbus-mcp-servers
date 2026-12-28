@@ -7,6 +7,7 @@ import {
   createJsonSender,
   type JsonApiConfig,
 } from "../../../shared/env-json-api.ts";
+import { asObj, type Obj, str } from "../../../shared/json-reply.ts";
 import { matchesResult } from "../../../shared/mcp-search-tool.ts";
 import {
   createRegisterSimpleTool,
@@ -63,16 +64,6 @@ export const TESTFLIGHT_TOOL_NAMES = [
 const idArg = z
   .string()
   .regex(/^(?!\.{1,2}$)[A-Za-z0-9._-]{1,64}$/, "letters, digits, '.', '_' and '-' only");
-
-type Obj = Record<string, unknown>;
-
-function asObj(v: unknown): Obj {
-  return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {};
-}
-
-function str(v: unknown): string | undefined {
-  return typeof v === "string" && v !== "" ? v : undefined;
-}
 
 /**
  * The beta groups a build is in, projected to what an approver needs. `publicLinkEnabled` is kept
