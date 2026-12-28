@@ -1,5 +1,7 @@
 /** Sending one change and saying, when it fails, whether it can have been carried out. */
 
+export const CHANGE_MAY_HAVE_BEEN_APPLIED = "may have been applied, read it back before retrying";
+
 /** A reply's status and text, with the service's own reason taken from it by the caller. */
 export type RefusalText = (status: number, text: string) => string;
 
@@ -16,7 +18,7 @@ export async function sendChange(
   send: () => Promise<Response>,
   refusal: RefusalText,
 ): Promise<string> {
-  const unsure = `the ${change} may have been applied, read it back before retrying`;
+  const unsure = `the ${change} ${CHANGE_MAY_HAVE_BEEN_APPLIED}`;
   let status: number;
   let text: string;
   try {
