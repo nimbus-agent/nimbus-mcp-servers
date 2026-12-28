@@ -5,7 +5,7 @@ import { basename, join, relative, resolve, sep } from "node:path";
 import { assertRealpathWithinVault, assertWithinVault, realPath } from "./vault-paths.ts";
 import { DEFAULT_IGNORED_DIR_NAMES, VAULT_MARKER } from "./vaults.ts";
 
-export function listNotesInVault(vaultRoot: string): readonly string[] {
+function listNotesInVault(vaultRoot: string): readonly string[] {
   const out: string[] = [];
   walkNotes(vaultRoot, vaultRoot, out);
   return out;
@@ -47,10 +47,13 @@ export const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 
 const H1_RE = /^#\s+(\S.*)$/m;
 
-export function readNote(
-  vaultRoot: string,
-  relPath: string,
-): { title: string; body: string; raw: string } {
+interface NoteText {
+  readonly title: string;
+  readonly body: string;
+  readonly raw: string;
+}
+
+function readNote(vaultRoot: string, relPath: string): NoteText {
   const abs = assertWithinVault(vaultRoot, relPath);
   assertRealpathWithinVault(vaultRoot, abs, relPath);
   const raw = readFileSync(abs, "utf8");
@@ -62,6 +65,22 @@ export function readNote(
       ? h1[1].trim()
       : basename(relPath).replace(/\.md$/i, "");
   return { title, body, raw };
+}
+
+/** Every note of the vault, read. One that was removed since the folder was listed is left out. */
+export function* readNotesInVault(
+  vaultRoot: string,
+): Generator<NoteText & { readonly relPath: string }> {
+  for (const relPath of listNotesInVault(vaultRoot)) {
+    let note: NoteText;
+    try {
+      note = readNote(vaultRoot, relPath);
+    } catch (err) {
+      if (isNotFound(err)) continue;
+      throw err;
+    }
+    yield { relPath, ...note };
+  }
 }
 
 /**
@@ -92,8 +111,17 @@ function isServedNotePath(rel: string): boolean {
     .some((part) => isSettingsFolderName(part) || DEFAULT_IGNORED_DIR_NAMES.has(part));
 }
 
-/** The codes of "there is no such note": nothing there, a folder there, or a file on the way. */
-const NOT_FOUND_CODES: ReadonlySet<string> = new Set(["ENOENT", "EISDIR", "ENOTDIR"]);
+/**
+ * The codes of "there is no such note": nothing there, a folder there, a file on the way, or a name
+ * no file can have (too long, or with a null byte, which the runtime refuses as an argument).
+ */
+const NOT_FOUND_CODES: ReadonlySet<string> = new Set([
+  "ENOENT",
+  "EISDIR",
+  "ENOTDIR",
+  "ENAMETOOLONG",
+  "ERR_INVALID_ARG_VALUE",
+]);
 
 function isNotFound(err: unknown): boolean {
   const code = (err as { code?: unknown } | null)?.code;

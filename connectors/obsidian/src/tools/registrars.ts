@@ -2,11 +2,13 @@
 
 import type { ConsentServer } from "../../../../shared/consent-kit.ts";
 import { createWriteToolRegistrar } from "../../../../shared/consent-kit.ts";
+import { messageOf } from "../../../../shared/error-text.ts";
 import {
   createRegisterSimpleTool,
   createZodToolRegistrar,
+  type McpListResult,
 } from "../../../../shared/mcp-tool-kit.ts";
-import { discoverVaultsAndProblems, loadVaultPaths } from "./vaults.ts";
+import { discoverVaultsAndProblems, loadVaultPaths, withoutVaultRoots } from "./vaults.ts";
 
 export function createObsidianRegistrars(
   server: ConsentServer & { tool: (...args: never) => unknown },
@@ -29,7 +31,21 @@ export function createObsidianRegistrars(
   const DISCOVERY = discoverVaultsAndProblems(loadVaultPaths());
   const VAULTS = DISCOVERY.vaults;
 
-  return { VAULTS, DISCOVERY, reg, registerWriteTool };
+  /**
+   * A tool body as the handler the registrars take. Every obsidian tool works the vault with
+   * synchronous file calls, so its body is synchronous; what it throws rejects the call, and says
+   * nothing of where a vault is on this computer.
+   */
+  function vaultTool<T>(body: (parsed: T) => McpListResult): (parsed: T) => Promise<McpListResult> {
+    return (parsed) =>
+      Promise.resolve()
+        .then(() => body(parsed))
+        .catch((e: unknown) => {
+          throw new Error(withoutVaultRoots(messageOf(e), VAULTS));
+        });
+  }
+
+  return { VAULTS, DISCOVERY, reg, registerWriteTool, vaultTool };
 }
 
 export type ObsidianRegistrars = ReturnType<typeof createObsidianRegistrars>;

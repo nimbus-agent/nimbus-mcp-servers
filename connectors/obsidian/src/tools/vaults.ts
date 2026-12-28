@@ -2,7 +2,7 @@
 
 import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { requireProcessEnv } from "../../../../shared/mcp-tool-kit.ts";
 import { stripTrailingSlashes } from "./vault-paths.ts";
 
@@ -39,10 +39,6 @@ export function loadVaultPaths(): readonly string[] {
 }
 
 export type VaultEntry = { id: string; root: string; name: string };
-
-export function discoverVaults(roots: readonly string[]): readonly VaultEntry[] {
-  return discoverVaultsAndProblems(roots).vaults;
-}
 
 export interface VaultDiscovery {
   readonly vaults: readonly VaultEntry[];
@@ -124,6 +120,21 @@ function walkForVaults(dir: string, out: VaultEntry[]): void {
 }
 
 export const VAULT_NOT_FOUND = "Vault not found in OBSIDIAN_VAULT_PATHS_JSON discovery";
+
+/**
+ * `message` with each vault's folder written as the vault's name. What the runtime says of a file
+ * holds its full path, as it is or as a JSON string, and a vault root is not repeated to a caller.
+ */
+export function withoutVaultRoots(message: string, vaults: readonly VaultEntry[]): string {
+  let out = message;
+  for (const v of vaults) {
+    const root = resolve(v.root);
+    for (const written of [root, JSON.stringify(root).slice(1, -1)]) {
+      out = out.replaceAll(written, () => v.name);
+    }
+  }
+  return out;
+}
 
 /** The configured vaults as the `vault` / `vault_id` arguments name them: by id, never by path. */
 export function configuredVaultIds(vaults: readonly VaultEntry[]): string {

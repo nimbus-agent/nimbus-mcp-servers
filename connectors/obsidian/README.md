@@ -43,6 +43,9 @@ out of the vault is refused (`Path escapes vault`). A dangling link is refused t
 the later open are two separate system calls, so a link swapped in between is not seen; the
 gateway's sandbox, which grants only the vaults, is the boundary.
 
+When the file system refuses a call, the error names the note inside its vault (`MyVault/a.md`),
+never the folder the vault is in.
+
 Tools exposed:
 
 | Tool | Purpose |

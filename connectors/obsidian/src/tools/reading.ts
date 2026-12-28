@@ -2,15 +2,8 @@
 
 import { z } from "zod";
 import { mcpJsonResult as jsonResult } from "../../../../shared/mcp-tool-kit.ts";
-import {
-  FRONTMATTER_RE,
-  listNotesInVault,
-  noteIdFor,
-  readNote,
-  readRequestedNote,
-} from "./notes.ts";
+import { FRONTMATTER_RE, noteIdFor, readNotesInVault, readRequestedNote } from "./notes.ts";
 import type { ObsidianRegistrars } from "./registrars.ts";
-import { syncToolHandler } from "./vault-paths.ts";
 import {
   configuredVaultIds,
   requireSomeVault,
@@ -48,18 +41,17 @@ function listedNotes(
 ): ListedNote[] {
   const out: ListedNote[] = [];
   for (const v of vaults) {
-    for (const rel of listNotesInVault(v.root)) {
-      if (out.length >= limit) return out;
-      const { title, raw } = readNote(v.root, rel);
+    for (const { relPath: path, title, raw } of readNotesInVault(v.root)) {
       if (tag !== undefined && !frontmatterHas(raw, tag)) continue;
-      out.push({ id: noteIdFor(v.id, rel), vault_id: v.id, vault_name: v.name, path: rel, title });
+      out.push({ id: noteIdFor(v.id, path), vault_id: v.id, vault_name: v.name, path, title });
+      if (out.length >= limit) return out;
     }
   }
   return out;
 }
 
 export function registerNoteTools(kit: ObsidianRegistrars): void {
-  const { VAULTS, DISCOVERY, reg } = kit;
+  const { VAULTS, DISCOVERY, reg, vaultTool } = kit;
 
   const obsidianListSchema = z.object({
     vault: z.string().min(1).optional(),
@@ -73,7 +65,7 @@ export function registerNoteTools(kit: ObsidianRegistrars): void {
     // its description. What changed since is in the README: `tag` with or without its leading `#`.
     "List Obsidian notes (optionally filtered by vault id, vault path, or frontmatter tag).",
     obsidianListSchema,
-    syncToolHandler((parsed) => {
+    vaultTool((parsed) => {
       requireSomeVault(DISCOVERY);
       const limit = parsed.limit ?? 200;
       const filterVault =
@@ -97,7 +89,7 @@ export function registerNoteTools(kit: ObsidianRegistrars): void {
     // refusal a caller gets for any other file.
     "Read a single Obsidian note by id, or by (vault, path) pair.",
     obsidianGetSchema,
-    syncToolHandler((parsed) => {
+    vaultTool((parsed) => {
       let v: VaultEntry | undefined;
       let rel = "";
       if (parsed.id !== undefined) {
@@ -138,7 +130,7 @@ export function registerNoteTools(kit: ObsidianRegistrars): void {
     "obsidian_search",
     "Substring-match against note title and body across all configured vaults.",
     obsidianSearchSchema,
-    syncToolHandler((parsed) => {
+    vaultTool((parsed) => {
       requireSomeVault(DISCOVERY);
       const limit = parsed.limit ?? 50;
       const needle = parsed.query.toLowerCase();
@@ -152,21 +144,20 @@ export function registerNoteTools(kit: ObsidianRegistrars): void {
         snippet: string;
       }> = [];
       outer: for (const v of targets) {
-        for (const rel of listNotesInVault(v.root)) {
-          if (out.length >= limit) break outer;
-          const note = readNote(v.root, rel);
+        for (const note of readNotesInVault(v.root)) {
           const titleHit = note.title.toLowerCase().includes(needle);
           const bodyHitIdx = note.body.toLowerCase().indexOf(needle);
           if (!titleHit && bodyHitIdx < 0) continue;
           const start = Math.max(0, bodyHitIdx - 60);
           const snippet = bodyHitIdx >= 0 ? note.body.slice(start, start + 240) : "";
           out.push({
-            id: noteIdFor(v.id, rel),
+            id: noteIdFor(v.id, note.relPath),
             vault_id: v.id,
-            path: rel,
+            path: note.relPath,
             title: note.title,
             snippet,
           });
+          if (out.length >= limit) break outer;
         }
       }
       return jsonResult(out);

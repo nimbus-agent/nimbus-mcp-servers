@@ -10,12 +10,7 @@ import {
   resolveDailyNoteRelativePath,
 } from "./daily-note-files.ts";
 import type { ObsidianRegistrars } from "./registrars.ts";
-import {
-  assertRealpathWithinVault,
-  assertWithinVault,
-  pathEntryExists,
-  syncToolHandler,
-} from "./vault-paths.ts";
+import { assertRealpathWithinVault, assertWithinVault, pathEntryExists } from "./vault-paths.ts";
 import { requireVault, type VaultEntry } from "./vaults.ts";
 
 /**
@@ -34,7 +29,7 @@ const dateIsoSchema = z
   .optional();
 
 export function registerDailyNoteTools(kit: ObsidianRegistrars): void {
-  const { VAULTS, reg, registerWriteTool } = kit;
+  const { VAULTS, reg, registerWriteTool, vaultTool } = kit;
 
   /**
    * The vault and the daily note a daily-note tool names: ONE resolution, shared by the append and
@@ -71,7 +66,7 @@ export function registerDailyNoteTools(kit: ObsidianRegistrars): void {
     },
     "Append text to today's Obsidian daily note. Creates the file if it does not exist. Always appends — never overwrites. Adds a leading newline when the existing file does not end in one. Requires HITL `obsidian.note.append`.",
     appendDailyNoteSchema,
-    syncToolHandler((parsed) => {
+    vaultTool((parsed) => {
       const { v, rel, abs } = resolveDailyNote(parsed);
       mkdirSync(dirname(abs), { recursive: true });
       // Again, now the folders exist: what was created must still be inside the vault.
@@ -120,7 +115,7 @@ export function registerDailyNoteTools(kit: ObsidianRegistrars): void {
     "obsidian_daily_note_get",
     `Read the end of the Obsidian daily note that obsidian_append_to_daily_note would write for the same vault_id and date_iso (today in UTC when omitted). Returns { vault_id, vault_name, path, exists, size_bytes, tail }: tail is at most the last ${String(DAILY_NOTE_TAIL_BYTES)} bytes, starting on a character boundary; a missing note is exists: false, size_bytes: 0, tail "". Read-only.`,
     dailyNoteGetSchema,
-    syncToolHandler((parsed) => {
+    vaultTool((parsed) => {
       const { v, rel, abs } = resolveDailyNote(parsed);
       let exists = false;
       let size = 0;

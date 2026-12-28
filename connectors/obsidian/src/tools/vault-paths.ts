@@ -2,7 +2,6 @@
 
 import { lstatSync, realpathSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
-import type { McpListResult } from "../../../../shared/mcp-tool-kit.ts";
 
 export function stripTrailingSlashes(s: string): string {
   let end = s.length;
@@ -77,18 +76,4 @@ export function assertRealpathWithinVault(vaultRoot: string, abs: string, relPat
   if (real !== realRoot && !real.startsWith(prefix)) {
     throw new Error(`Path escapes vault: ${relPath}`);
   }
-}
-
-/**
- * Adapt a synchronous tool body — every obsidian tool works the vault with synchronous file I/O —
- * to the registrars' Promise-returning handler contract.
- *
- * Run inside `Promise.resolve().then`, ON PURPOSE: a body that throws (a malformed id, an unknown vault, an
- * unreadable note) must REJECT, as every other tool call does. `Promise.resolve(body(parsed))`
- * would throw at the call site instead.
- */
-export function syncToolHandler<T>(
-  body: (parsed: T) => McpListResult,
-): (parsed: T) => Promise<McpListResult> {
-  return (parsed) => Promise.resolve().then(() => body(parsed));
 }
