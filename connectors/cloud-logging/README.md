@@ -21,7 +21,7 @@ secret. Configure the GCP connector (service-account JSON key path + project
 id), which Cloud Logging reads via the gcloud CLI:
 
 ```bash
-nimbus connector auth gcp
+nimbus connector auth gcp --gcp-credentials-json <path> --gcp-project-id <id>
 nimbus ask "Which Cloud Logging sinks route to BigQuery?"
 ```
 
