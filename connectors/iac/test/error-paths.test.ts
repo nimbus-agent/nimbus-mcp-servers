@@ -1,5 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, truncateSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  truncateSync,
+  writeFileSync,
+} from "node:fs";
+import * as fsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -337,5 +346,53 @@ describe("iac standalone pre-state of a subject that does not exist", () => {
       changeSetId: arnOf(goodName),
     });
     expect(await preStateOf()).toEqual({ exists: false, stackStatus: null, lastUpdatedTime: null });
+  });
+});
+
+describe("iac terraform when a file operation fails", () => {
+  let tools: CapturedTools;
+  beforeEach(() => {
+    setConnectorMode("gateway");
+    tools = captureTools(registerIacTools);
+  });
+
+  it("keeps a new plan when the file system refuses to change its mode", async () => {
+    script((cmd) => {
+      const out = cmd.find((a) => a.startsWith("-out="));
+      if (out !== undefined) writeFileSync(out.slice("-out=".length), "PLAN");
+      return { exitCode: 2 };
+    });
+    // Some network and FAT mounts answer chmod with EPERM.
+    const chmod = spyOn(fsPromises, "chmod").mockRejectedValue(
+      Object.assign(new Error("EPERM: chmod"), { code: "EPERM" }),
+    );
+    try {
+      const made = (await tools.callJson("iac_terraform_plan", { workingDirectory: "w" })) as {
+        planFile: string;
+        planSha256: string;
+      };
+      expect(made.planSha256).toBe(sha("PLAN"));
+      expect(existsSync(made.planFile)).toBe(true);
+    } finally {
+      chmod.mockRestore();
+    }
+  });
+
+  it("reports an apply as applied when the used plan cannot be removed", async () => {
+    const { file, hash } = savedPlan();
+    script(() => {
+      // A folder in the plan's place makes the removal fail on every system.
+      rmSync(file);
+      mkdirSync(file);
+      return { stdout: "" };
+    });
+    expect(
+      await tools.callJson("iac_terraform_apply", {
+        workingDirectory: "w",
+        planFile: file,
+        planSha256: hash,
+      }),
+    ).toEqual({ ok: true, status: "applied" });
+    expect(existsSync(file)).toBe(true);
   });
 });

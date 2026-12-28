@@ -30,7 +30,13 @@ import {
   searchable,
 } from "./connector-tool-contract/credentials.ts";
 import { CLI_BACKED, CLI_HTTPS, KEYLESS, NOT_HTTP } from "./connector-tool-contract/exceptions.ts";
-import { argsFor, capture, ROOT, surfaces } from "./connector-tool-contract/surfaces.ts";
+import {
+  argsFor,
+  capture,
+  ROOT,
+  surfaces,
+  withRegistrationEnv,
+} from "./connector-tool-contract/surfaces.ts";
 import { byToolName, stubFetch, stubSpawn, withEnv } from "./connector-tool-harness.ts";
 import { connectorVariables } from "./test-environment.ts";
 import type { ParsableSchema } from "./tool-arg-fixture.ts";
@@ -364,4 +370,20 @@ describe("connector tool surfaces", () => {
       });
     });
   }
+});
+
+describe("the environment a connector registers under", () => {
+  it("gives back the value a variable already had, also when registering throws", async () => {
+    await withEnv({ GOOGLE_OAUTH_SCOPES: "the-developers-own" }, async () => {
+      const seen = withRegistrationEnv("gmail", () => process.env["GOOGLE_OAUTH_SCOPES"]);
+      expect(seen).toBe("https://www.googleapis.com/auth/gmail.modify");
+      expect(process.env["GOOGLE_OAUTH_SCOPES"]).toBe("the-developers-own");
+      expect(() =>
+        withRegistrationEnv("gmail", () => {
+          throw new Error("registration failed");
+        }),
+      ).toThrow("registration failed");
+      expect(process.env["GOOGLE_OAUTH_SCOPES"]).toBe("the-developers-own");
+    });
+  });
 });

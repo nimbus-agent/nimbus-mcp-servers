@@ -206,6 +206,13 @@ describe("cloudzero_recommendation_get", () => {
     expect(answer).toMatchObject({ id: "rec-12345", effort: "low" });
   });
 
+  it("refuses a reply that holds a recommendation with no id", async () => {
+    serve(JSON.stringify({ recommendation: { title: "no id" } }));
+    await expect(
+      call("cloudzero_recommendation_get", { recommendationId: "rec-9" }),
+    ).rejects.toThrow("CloudZero's recommendation rec-9 has no id");
+  });
+
   it("names the recommendation on a 404 or a 422", async () => {
     for (const status of [404, 422]) {
       serve({ status, body: JSON.stringify({ detail: [{ msg: "x" }] }) });

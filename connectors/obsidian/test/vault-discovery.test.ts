@@ -1,9 +1,10 @@
 // Finding the vaults under the configured folders, and walking their notes.
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import * as fs from "node:fs";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { CapturedTools } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import {
@@ -189,5 +190,58 @@ describe("obsidian vault discovery of a root that is not there", () => {
     const configured = configureVaults(join(tmpdir(), "obsidian-never-created"), real);
     const out = (await configured.callJson("obsidian_list", {})) as { path: string }[];
     expect(out.map((n) => n.path)).toEqual(["a.md"]);
+  });
+});
+
+describe("something that disappears while a folder is being read", () => {
+  /**
+   * Runs `body` with `lstat` answering "not there" for the first of `names` it is asked about, so
+   * an entry is always left to come after it. A folder's entries come in no promised order.
+   */
+  async function firstVanishes<T>(
+    names: readonly string[],
+    body: () => Promise<T>,
+  ): Promise<{ gone: string | undefined; out: T }> {
+    const original = fs.lstatSync;
+    let gone: string | undefined;
+    const spy = spyOn(fs, "lstatSync").mockImplementation(((path: string) => {
+      gone ??= names.find((name) => basename(path) === name);
+      if (gone !== undefined && basename(path) === gone) {
+        throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
+      }
+      return original(path);
+    }) as typeof fs.lstatSync);
+    try {
+      const out = await body();
+      return { gone, out };
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  it("leaves a note that was removed out of the list, and still lists the ones after it", async () => {
+    const notes = ["one.md", "two.md"];
+    const configured = configureVaults(vault({ "one.md": "# One\n", "two.md": "# Two\n" }));
+    const { gone, out } = await firstVanishes(notes, () =>
+      configured.callJson("obsidian_list", {}),
+    );
+    const listed = (out as { path: string }[]).map((n) => n.path);
+    expect(listed).toEqual(notes.filter((name) => name !== gone));
+    expect(listed).toHaveLength(1);
+  });
+
+  it("still discovers the other vaults when a folder is removed during discovery", async () => {
+    const root = mkdtempSync(join(tmpdir(), "obsidian-root-"));
+    tempDirs.push(root);
+    const names = ["first", "second"];
+    for (const name of names) {
+      mkdirSync(join(root, name, ".obsidian"), { recursive: true });
+      writeFileSync(join(root, name, "plan.md"), "# Plan\n", "utf8");
+    }
+    const { gone, out: configured } = await firstVanishes(names, async () => configureVaults(root));
+    const notes = (await configured.callJson("obsidian_list", {})) as { vault_name: string }[];
+    const found = notes.map((n) => n.vault_name);
+    expect(found).toEqual(names.filter((name) => name !== gone));
+    expect(found).toHaveLength(1);
   });
 });

@@ -1,6 +1,16 @@
 // Daily notes: file names, appending and reading.
 
-import { afterAll, afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  setSystemTime,
+  spyOn,
+} from "bun:test";
+import * as fs from "node:fs";
 import { existsSync, mkdirSync, readdirSync, readFileSync, readSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -416,5 +426,30 @@ describe("readUtf8Tail", () => {
     writeFileSync(file, "abcdef", "utf8");
     const out = readUtf8Tail(file, 16, () => 0);
     expect(out).toEqual({ size: 6, tail: "" });
+  });
+});
+
+describe("a daily note that will not close cleanly", () => {
+  it("is still reported as appended, since the text was written before the close", async () => {
+    const root = vault({ "seed.md": "# Seed\n" });
+    const configured = configureVaults(root);
+    const listed = (await configured.callJson("obsidian_list", {})) as { vault_id: string }[];
+    const close = fs.closeSync;
+    const spy = spyOn(fs, "closeSync").mockImplementation((fd: number) => {
+      close(fd);
+      throw Object.assign(new Error("EIO: i/o error, close"), { code: "EIO" });
+    });
+    let reply: unknown;
+    try {
+      reply = await configured.callJson("obsidian_append_to_daily_note", {
+        vault_id: listed[0]?.vault_id,
+        content: "kept line",
+        date_iso: "2026-03-09",
+      });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(reply).toEqual(expect.objectContaining({ appended: true, bytes: 9 }));
+    expect(readFileSync(join(root, "2026-03-09.md"), "utf8")).toBe("kept line");
   });
 });

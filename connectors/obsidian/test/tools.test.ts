@@ -1,4 +1,7 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import * as fs from "node:fs";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { type CapturedTools, captureTools } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import { OBSIDIAN_TOOL_NAMES, registerObsidianTools } from "../src/tools.ts";
@@ -205,5 +208,63 @@ describe("obsidian_search", () => {
     const all = (await tools.callJson("obsidian_search", { query: "note" })) as unknown[];
     expect(named.length).toBeGreaterThan(0);
     expect(named).toHaveLength(all.length);
+  });
+});
+
+describe("obsidian_get when the file system refuses", () => {
+  const denied = (path: string): Error =>
+    Object.assign(new Error(`EACCES: permission denied, ${path}`), { code: "EACCES" });
+
+  /** The failure of `obsidian_get` for `path` in the configured vault. */
+  async function failureFor(path: string): Promise<string> {
+    return tools.call("obsidian_get", { vault: roots[0], path }).then(
+      () => "the read resolved",
+      (err: unknown) => (err as Error).message,
+    );
+  }
+
+  it("says a folder named like a note is not found, without the vault's path", async () => {
+    mkdirSync(join(roots[0] ?? "", "folder.md"));
+    expect(await failureFor("folder.md")).toBe("Note not found: folder.md");
+  });
+
+  it("does not call a note it may not read missing", async () => {
+    const original = fs.readFileSync;
+    const spy = spyOn(fs, "readFileSync").mockImplementation(((path: string, options: "utf8") => {
+      if (path.endsWith("alpha.md")) throw denied(path);
+      return original(path, options);
+    }) as typeof fs.readFileSync);
+    try {
+      expect(await failureFor("alpha.md")).toStartWith("EACCES: permission denied");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("does not call a note whose real path it may not resolve missing", async () => {
+    const original = fs.realpathSync;
+    // Both resolvers refuse the note, and only the note: the vault's own folder still resolves.
+    const refusing = (resolver: (path: string) => string) => (path: string) => {
+      if (path.endsWith("alpha.md")) throw denied(path);
+      return resolver(path);
+    };
+    // lstat is refused too, as it is for an entry of a folder that may not be searched.
+    const lstat = fs.lstatSync;
+    const lstatSpy = spyOn(fs, "lstatSync").mockImplementation(((path: string) => {
+      if (path.endsWith("alpha.md")) throw denied(path);
+      return lstat(path);
+    }) as typeof fs.lstatSync);
+    const native = original.native;
+    const realpathSpy = spyOn(fs, "realpathSync").mockImplementation(
+      refusing(original) as unknown as typeof fs.realpathSync,
+    );
+    // The spy stands in for the function only, so the native resolver is given to it here.
+    fs.realpathSync.native = refusing(native) as unknown as typeof native;
+    try {
+      expect(await failureFor("alpha.md")).toStartWith("EACCES: permission denied");
+    } finally {
+      realpathSpy.mockRestore();
+      lstatSpy.mockRestore();
+    }
   });
 });

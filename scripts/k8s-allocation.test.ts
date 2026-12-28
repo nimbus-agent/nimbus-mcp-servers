@@ -210,6 +210,16 @@ for (const c of CASES) {
       expect(http.calls).toHaveLength(2);
     });
 
+    it("refuses a cursor whose window is longer than 62 days, before any request", async () => {
+      const tools = surface();
+      http = stubFetch(JSON.stringify(TWO_DAYS));
+      const cursor = `2:0,${String(63 * 86_400)}`;
+      await withEnv(env(), async () => {
+        await expect(tools.call(tool, { cursor })).rejects.toThrow("may not exceed 62 days");
+      });
+      expect(http.calls).toHaveLength(0);
+    });
+
     it("reads every page of one listing in the same window, even after UTC midnight", async () => {
       let clock = NOW;
       const tools = captureTools((reg) =>

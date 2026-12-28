@@ -79,6 +79,21 @@ describe("cloudhealth_perspective_get", () => {
     expect(JSON.stringify(answer)).not.toContain("jane.doe");
   });
 
+  it("reads the include-in-reports flag in each form, and gives null when it cannot tell", async () => {
+    for (const [sent, expected] of [
+      [true, true],
+      [false, false],
+      ["false", false],
+      ["yes", null],
+      [undefined, null],
+    ] as const) {
+      const reply = JSON.stringify({ schema: { name: "E", include_in_reports: sent } });
+      expect(
+        await call("cloudhealth_perspective_get", { perspectiveId: "181" }, reply),
+      ).toMatchObject({ includeInReports: expected });
+    }
+  });
+
   it("names an unknown one, and refuses an id that is not digits", async () => {
     await expect(
       call("cloudhealth_perspective_get", { perspectiveId: "181" }, { status: 404, body: "{}" }),

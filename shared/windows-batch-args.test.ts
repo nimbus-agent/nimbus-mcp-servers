@@ -241,6 +241,17 @@ describe("mayRunAsBatchFile", () => {
 });
 
 describe("batchArgumentRefusal", () => {
+  test("with no probe given, a program no file on disk holds is not refused", () => {
+    // The real filesystem answers, and a path that is not there is not a batch file.
+    expect(
+      batchArgumentRefusal(
+        ["nimbus-no-such-cli", "a&b"],
+        { PATH: "C:\\nimbus-no-such-folder" },
+        { platform: "win32" },
+      ),
+    ).toBeUndefined();
+  });
+
   const BATCH = "C:\\Azure\\wbin\\az.cmd";
 
   test("refuses a batch file whose arguments hold a character cmd.exe acts on", () => {

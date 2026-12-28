@@ -177,6 +177,16 @@ describe("the budget writes (gateway mode)", () => {
     }
   });
 
+  it("update refuses a budget whose webhook does not read back as a URL, before any write", async () => {
+    const webhook = "hooks.slack.com/services/T000/B000";
+    const budget = { ...BUDGET, actions: [{ ...ACTION, slackWebhooks: [webhook] }] };
+    const stub = serveWith(budgets(budget), "{}");
+    await expect(
+      configured(() => tools.call("kubecost_budget_update", { budgetId: "bdg_1", name: "x" })),
+    ).rejects.toThrow("alert recipients masked or malformed");
+    expect(stub.calls.map((c) => c.method)).toEqual(["GET"]);
+  });
+
   it("update sets both type fields from an older budget's `type`", async () => {
     const stub = serveWith(budgets(WEEKLY_BUDGET), JSON.stringify(budgets(WEEKLY_BUDGET)));
     await configured(() =>
