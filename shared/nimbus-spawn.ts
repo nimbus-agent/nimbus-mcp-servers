@@ -127,7 +127,12 @@ export function spawnViaNode(
     // `.cmd` or `.bat` without a shell, which Node refuses with EINVAL. Uncaught, the throw would
     // REJECT this promise, against the contract both implementations keep.
     try {
-      collectOutput(spawn(bin, args, { env: childEnv }), resolveP);
+      const child = spawn(bin, args, { env: childEnv });
+      // An empty input, as in `spawnViaBun`. Left open, a tool that asks a question waits for ever.
+      // A tool that is gone already, or never started, can fail the closing: nothing was to be sent.
+      child.stdin.on("error", () => {});
+      child.stdin.end();
+      collectOutput(child, resolveP);
     } catch (e) {
       resolveP({ code: 1, stdout: "", stderr: e instanceof Error ? e.message : String(e) });
     }
@@ -152,9 +157,14 @@ export async function spawnViaBun(
   try {
     const proc = Bun.spawn([...command], {
       env: childEnv,
+      // Not Bun's default, "ignore": on Windows that opens NUL, which a process inside the gateway's
+      // sandbox may not open on some versions (seen on 10.0.26100). The spawn failed with EPERM there.
+      stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
     });
+    // The tool reads an empty input.
+    proc.stdin.end();
     const code = await proc.exited;
     const stdout = await new Response(proc.stdout).text();
     const stderr = await new Response(proc.stderr).text();

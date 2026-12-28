@@ -253,20 +253,15 @@ describe("gcp_gke_workload_get", () => {
   });
 
   it("reports a missing deployment as not found", async () => {
-    let n = 0;
     spawn?.restore();
-    const real = stubSpawn({});
-    spawn = real;
-    const stubbed = (Bun as { spawn: unknown }).spawn as (c: string[], o: unknown) => unknown;
-    (Bun as { spawn: unknown }).spawn = (c: string[], o: unknown) => {
-      n += 1;
-      if (n === 1) return stubbed(c, o);
-      return {
-        exited: Promise.resolve(1),
-        stdout: new Blob([""]),
-        stderr: new Blob(['Error from server (NotFound): deployments.apps "api" not found']),
-      };
-    };
+    spawn = stubSpawnScript((command) =>
+      command[0] === "gcloud"
+        ? {}
+        : {
+            exitCode: 1,
+            stderr: 'Error from server (NotFound): deployments.apps "api" not found',
+          },
+    );
     await expect(tools.call("gcp_gke_workload_get", RESTART)).rejects.toThrow(
       "deployment not found",
     );

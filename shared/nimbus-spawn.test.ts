@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -88,6 +88,25 @@ describe.each(IMPLS)("%s", (_label, nimbusSpawn) => {
     expect(r.stdout).not.toContain("�");
   });
 
+  test("the tool's input is empty and closed, so one that reads it is not left waiting", async () => {
+    const r = await nimbusSpawn(
+      [
+        process.execPath,
+        "-e",
+        "process.stdin.on('data', () => {}).on('end', () => console.log('end of input'))",
+      ],
+      {},
+    );
+    expect(r).toEqual({ code: 0, stdout: "end of input\n", stderr: "" });
+  }, 10_000);
+
+  test("a tool that ends without reading its input is no failure", async () => {
+    const runs = Array.from({ length: 5 }, () =>
+      nimbusSpawn([process.execPath, "-e", "process.exit(0)"], {}),
+    );
+    for (const r of await Promise.all(runs)) expect(r).toEqual({ code: 0, stdout: "", stderr: "" });
+  });
+
   test("a child killed by a signal resolves as a numbered failure, never a null code", async () => {
     // On Linux and macOS `child_process` reports a signalled child's code as null, and only the
     // `?? 1` turns that into the number the contract promises; Bun reports 128 + the signal there.
@@ -98,6 +117,25 @@ describe.each(IMPLS)("%s", (_label, nimbusSpawn) => {
     );
     expect(r.code).toBeNumber();
     expect(r.code).not.toBe(0);
+  });
+});
+
+describe("the null device is not opened", () => {
+  // "ignore", which is also Bun.spawn's default for stdin, opens NUL on Windows. The gateway runs a
+  // connector inside an AppContainer, and on some Windows versions (seen on 10.0.26100, not on
+  // 10.0.26300) a process in one may not open it: the spawn failed with EPERM and no tool started.
+  test("spawnViaBun asks for three pipes", async () => {
+    const spawn = spyOn(Bun, "spawn");
+    try {
+      await spawnViaBun([process.execPath, "-e", "1"], {});
+      expect(spawn.mock.calls[0]?.[1]).toMatchObject({
+        stdin: "pipe",
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+    } finally {
+      spawn.mockRestore();
+    }
   });
 });
 

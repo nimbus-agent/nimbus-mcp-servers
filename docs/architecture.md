@@ -197,7 +197,9 @@ the way:
   holding the name counts — and a Windows-only test holds it to what Bun's own lookup does. The
   spawn also respells the search path `PATH` on Windows, where a variable's name is
   case-insensitive: under the `Path` a PowerShell-launched process has, Bun found no `az.cmd` and
-  the call failed with ENOENT.
+  the call failed with ENOENT. The CLI's input is a pipe that is closed at once, never the null
+  device: a process inside the gateway's sandbox may not open `NUL` on some Windows versions (seen
+  on 10.0.26100), and then no CLI started. A CLI that opens `NUL` itself still fails there.
 
 ## The gates
 

@@ -1,9 +1,11 @@
-import { afterEach, describe, expect, it, mock } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 import {
   captureTools,
   parseResult,
   refusalSaying,
+  type SpawnStub,
   stubSpawn,
+  stubSpawnScript,
 } from "../../../scripts/connector-tool-harness.ts";
 import { registerCloudwatchTools } from "../src/tools.ts";
 
@@ -23,10 +25,10 @@ function stubServer() {
 }
 
 describe("registerCloudwatchTools", () => {
-  const originalSpawn = Bun.spawn;
+  let spawn: SpawnStub | undefined;
 
   afterEach(() => {
-    Bun.spawn = originalSpawn;
+    spawn?.restore();
   });
 
   it("registers exactly the expected tool names", () => {
@@ -45,18 +47,11 @@ describe("registerCloudwatchTools", () => {
     // @ts-expect-error test mock
     registerCloudwatchTools(server);
 
-    const mockSpawn = mock(() => {
-      const stdoutContent = JSON.stringify({
+    spawn = stubSpawn({
+      stdout: JSON.stringify({
         logGroups: [{ logGroupName: "test-group-1", arn: "arn:aws:logs:..." }],
-      });
-      return {
-        exited: Promise.resolve(0),
-        stdout: new Blob([stdoutContent]),
-        stderr: new Blob([""]),
-      };
+      }),
     });
-    // @ts-expect-error test mock
-    Bun.spawn = mockSpawn;
 
     // @ts-expect-error test mock
     const result = parseResult(await tools["cloudwatch_list"]!({})) as {
@@ -65,9 +60,8 @@ describe("registerCloudwatchTools", () => {
     expect(result.logGroups).toHaveLength(1);
     expect(result.logGroups[0]?.logGroupName).toBe("test-group-1");
 
-    expect(mockSpawn).toHaveBeenCalled();
-    const spawnArgs = mockSpawn.mock.calls[0][0];
-    expect(spawnArgs).toEqual([
+    expect(spawn.calls).toHaveLength(1);
+    expect(spawn.calls[0]?.command).toEqual([
       "aws",
       "logs",
       "describe-log-groups",
@@ -83,18 +77,11 @@ describe("registerCloudwatchTools", () => {
     // @ts-expect-error test mock
     registerCloudwatchTools(server);
 
-    const mockSpawn = mock(() => {
-      const stdoutContent = JSON.stringify({
+    spawn = stubSpawn({
+      stdout: JSON.stringify({
         logGroups: [{ logGroupName: "prefix-group-1", arn: "arn:aws:logs:..." }],
-      });
-      return {
-        exited: Promise.resolve(0),
-        stdout: new Blob([stdoutContent]),
-        stderr: new Blob([""]),
-      };
+      }),
     });
-    // @ts-expect-error test mock
-    Bun.spawn = mockSpawn;
 
     // @ts-expect-error test mock
     const result = parseResult(await tools["cloudwatch_list"]!({ prefix: "pref" })) as {
@@ -103,9 +90,8 @@ describe("registerCloudwatchTools", () => {
     expect(result.logGroups).toHaveLength(1);
     expect(result.logGroups[0]?.logGroupName).toBe("prefix-group-1");
 
-    expect(mockSpawn).toHaveBeenCalled();
-    const spawnArgs = mockSpawn.mock.calls[0][0];
-    expect(spawnArgs).toEqual([
+    expect(spawn.calls).toHaveLength(1);
+    expect(spawn.calls[0]?.command).toEqual([
       "aws",
       "logs",
       "describe-log-groups",
@@ -123,25 +109,15 @@ describe("registerCloudwatchTools", () => {
     // @ts-expect-error test mock
     registerCloudwatchTools(server);
 
-    const mockSpawn = mock((args: string[]) => {
-      let stdoutContent = "";
-      if (args.includes("describe-log-groups")) {
-        stdoutContent = JSON.stringify({
-          logGroups: [{ logGroupName: "exact-group-match", arn: "arn:aws:logs:match" }],
-        });
-      } else if (args.includes("describe-log-streams")) {
-        stdoutContent = JSON.stringify({
-          logStreams: [{ logStreamName: "stream-1" }, { logStreamName: "stream-2" }],
-        });
-      }
-      return {
-        exited: Promise.resolve(0),
-        stdout: new Blob([stdoutContent]),
-        stderr: new Blob([""]),
-      };
+    spawn = stubSpawnScript((command) => {
+      const groups = JSON.stringify({
+        logGroups: [{ logGroupName: "exact-group-match", arn: "arn:aws:logs:match" }],
+      });
+      const streams = JSON.stringify({
+        logStreams: [{ logStreamName: "stream-1" }, { logStreamName: "stream-2" }],
+      });
+      return { stdout: command.includes("describe-log-streams") ? streams : groups };
     });
-    // @ts-expect-error test mock
-    Bun.spawn = mockSpawn;
 
     // @ts-expect-error test mock
     const result = parseResult(
@@ -154,11 +130,8 @@ describe("registerCloudwatchTools", () => {
     expect(result.streams).toHaveLength(2);
     expect(result.streams[0]?.logStreamName).toBe("stream-1");
 
-    expect(mockSpawn).toHaveBeenCalledTimes(2);
-    const groupsArgs = mockSpawn.mock.calls[0][0];
-    const streamsArgs = mockSpawn.mock.calls[1][0];
-
-    expect(groupsArgs).toEqual([
+    expect(spawn.calls).toHaveLength(2);
+    expect(spawn.calls[0]?.command).toEqual([
       "aws",
       "logs",
       "describe-log-groups",
@@ -170,7 +143,7 @@ describe("registerCloudwatchTools", () => {
       "json",
     ]);
 
-    expect(streamsArgs).toEqual([
+    expect(spawn.calls[1]?.command).toEqual([
       "aws",
       "logs",
       "describe-log-streams",
@@ -191,25 +164,15 @@ describe("registerCloudwatchTools", () => {
     // @ts-expect-error test mock
     registerCloudwatchTools(server);
 
-    const mockSpawn = mock((args: string[]) => {
-      let stdoutContent = "";
-      if (args.includes("describe-log-groups")) {
-        stdoutContent = JSON.stringify({
-          logGroups: [{ logGroupName: "other-group", arn: "arn:aws:logs:other" }],
-        });
-      } else if (args.includes("describe-log-streams")) {
-        stdoutContent = JSON.stringify({
-          logStreams: [],
-        });
-      }
-      return {
-        exited: Promise.resolve(0),
-        stdout: new Blob([stdoutContent]),
-        stderr: new Blob([""]),
-      };
+    spawn = stubSpawnScript((command) => {
+      const groups = JSON.stringify({
+        logGroups: [{ logGroupName: "other-group", arn: "arn:aws:logs:other" }],
+      });
+      const streams = JSON.stringify({
+        logStreams: [],
+      });
+      return { stdout: command.includes("describe-log-streams") ? streams : groups };
     });
-    // @ts-expect-error test mock
-    Bun.spawn = mockSpawn;
 
     // @ts-expect-error test mock
     const result = parseResult(
@@ -227,22 +190,15 @@ describe("registerCloudwatchTools", () => {
     // @ts-expect-error test mock
     registerCloudwatchTools(server);
 
-    const mockSpawn = mock(() => {
-      const stdoutContent = JSON.stringify({
+    spawn = stubSpawn({
+      stdout: JSON.stringify({
         logGroups: [
           { logGroupName: "My-Test-Group" },
           { logGroupName: "another-test" },
           { logGroupName: "unrelated" },
         ],
-      });
-      return {
-        exited: Promise.resolve(0),
-        stdout: new Blob([stdoutContent]),
-        stderr: new Blob([""]),
-      };
+      }),
     });
-    // @ts-expect-error test mock
-    Bun.spawn = mockSpawn;
 
     // @ts-expect-error test mock
     const result = parseResult(await tools["cloudwatch_search"]!({ query: "TEST" })) as {
@@ -258,17 +214,11 @@ describe("registerCloudwatchTools", () => {
     // @ts-expect-error test mock
     registerCloudwatchTools(server);
 
-    const mockSpawn = mock(() => ({
-      exited: Promise.resolve(0),
-      stdout: new Blob([
-        JSON.stringify({
-          logGroups: [null, "api-logs", ["api-logs"], { logGroupName: "api-logs" }],
-        }),
-      ]),
-      stderr: new Blob([""]),
-    }));
-    // @ts-expect-error test mock
-    Bun.spawn = mockSpawn;
+    spawn = stubSpawn({
+      stdout: JSON.stringify({
+        logGroups: [null, "api-logs", ["api-logs"], { logGroupName: "api-logs" }],
+      }),
+    });
 
     const result = parseResult(await tools["cloudwatch_search"]!({ query: "api" })) as {
       matches: unknown[];
@@ -281,15 +231,7 @@ describe("registerCloudwatchTools", () => {
     // @ts-expect-error test mock
     registerCloudwatchTools(server);
 
-    const mockSpawn = mock(() => {
-      return {
-        exited: Promise.resolve(1),
-        stdout: new Blob([""]),
-        stderr: new Blob(["AccessDeniedException"]),
-      };
-    });
-    // @ts-expect-error test mock
-    Bun.spawn = mockSpawn;
+    spawn = stubSpawn({ stdout: "", stderr: "AccessDeniedException", exitCode: 1 });
 
     await expect(tools["cloudwatch_list"]!({})).rejects.toThrow(
       "aws logs describe-log-groups failed: AccessDeniedException",
@@ -301,15 +243,7 @@ describe("registerCloudwatchTools", () => {
     // @ts-expect-error test mock
     registerCloudwatchTools(server);
 
-    const mockSpawn = mock(() => {
-      return {
-        exited: Promise.resolve(0),
-        stdout: new Blob([""]), // aws logs describe-log-groups returning empty string
-        stderr: new Blob([""]),
-      };
-    });
-    // @ts-expect-error test mock
-    Bun.spawn = mockSpawn;
+    spawn = stubSpawn({ stdout: "" });
 
     // @ts-expect-error test mock
     const result = parseResult(await tools["cloudwatch_list"]!({})) as Record<string, never>;

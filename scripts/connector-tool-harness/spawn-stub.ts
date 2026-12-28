@@ -68,6 +68,7 @@ export function stubSpawnScript(
     const reply = script(command, env);
     return {
       exited: Promise.resolve(reply.exitCode ?? 0),
+      stdin: { end: () => 0 },
       stdout: new Blob([reply.stdout ?? "{}"]),
       stderr: new Blob([reply.stderr ?? ""]),
     };
