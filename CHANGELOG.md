@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.3](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.39.2...connectors-v0.39.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* **obsidian:** an error no longer shows where a vault is on disk ([#227](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/227)) ([f4bda2d](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/f4bda2d9c02a81e818a0eed1d94c0b4445a8c789))
+
 ## [0.39.2](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.39.1...connectors-v0.39.2) (2026-12-28)
 
 
