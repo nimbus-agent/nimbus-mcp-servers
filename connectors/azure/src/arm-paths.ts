@@ -1,11 +1,10 @@
 /**
  * The schemas every model-chosen ARM path value goes through, before any request or consent prompt.
  *
- * A value is checked segment by segment against the forms the Microsoft REST reference documents
- * (docs/superpowers/plans/2026-12-21-cost-step-2-azure.md, "Docs check"): no empty, `.` or `..`
- * segment, no `\`, `?`, `#`, `%`, whitespace or control character, and no host. Each segment is
- * then `encodeURIComponent`-encoded by {@link encodedPath}, so a value cannot leave its segment even
- * if a pattern here were too wide.
+ * A value is checked segment by segment against the forms the Microsoft REST reference documents:
+ * no empty, `.` or `..` segment, no `\`, `?`, `#`, `%`, whitespace or control character, and no
+ * host. Each segment is then `encodeURIComponent`-encoded by {@link encodedPath}, so a value cannot
+ * leave its segment even if a pattern here were too wide.
  */
 import { z } from "zod";
 

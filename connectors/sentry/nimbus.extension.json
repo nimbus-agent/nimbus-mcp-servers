@@ -2,7 +2,7 @@
   "id": "com.nimbus.sentry",
   "displayName": "Sentry",
   "version": "0.1.0",
-  "description": "Sentry REST connector (issues, events, releases). Self-hosted Sentry (sentry.url) is a known Task 14 follow-up. Read-focused.",
+  "description": "Sentry REST connector (issues, events, releases). Read-focused.",
   "author": "Nimbus",
   "entrypoint": "dist/server.js",
   "runtime": "bun",

@@ -62,8 +62,9 @@ Extra steps.
     drops `*_TOOL_NAMES`, as `gmail` does, and covers the writes and the scope gate in dedicated tests.
     (`outlook` keeps `OUTLOOK_TOOL_NAMES` only because its policy is fail-open when
     `MICROSOFT_OAUTH_SCOPES` is unset, which is the less safe choice for a new write.)
-  - The gateway must then pass the granted scopes at spawn. Today only `gmail` receives
-    `GOOGLE_OAUTH_SCOPES`, so that is Phase 2 work and an owner question, not something to do here.
+  - The gateway must then pass the granted scopes at spawn. Since gateway connectors 0.20.0 only
+    Gmail and Google Calendar (from its own key) get them, Outlook its Microsoft scopes, so for any
+    other service that is Phase 2 work and an owner question, not something to do here.
 
 ## Guards
 

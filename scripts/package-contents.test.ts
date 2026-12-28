@@ -54,6 +54,16 @@ describe("published tarball", () => {
     expect(unnamed).toEqual([]);
   });
 
+  // `docs/configuration.md` and `docs/index.md` send the reader to that README for the credentials,
+  // also for a connector that only hands them on to a CLI and never reads one itself.
+  test("every connector README names at least one environment variable", () => {
+    const silent = connectorDirs(ROOT).filter((id) => {
+      const readme = readFileSync(join(ROOT, "connectors", id, "README.md"), "utf8");
+      return !/`[A-Z][A-Z0-9]*_[A-Z0-9_]+`/.test(readme);
+    });
+    expect(silent).toEqual([]);
+  });
+
   test("ships the launcher the bin field points at", () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
       bin: Record<string, string>;

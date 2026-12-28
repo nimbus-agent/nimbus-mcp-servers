@@ -3,7 +3,7 @@
  * budgets and Recommender cost recommendations, in the cost kit's shapes. Registered by
  * `registerGcpTools` with its own two registrars, so every write here goes through the same consent
  * gate as the connector's other writes. Design: docs/superpowers/specs/2026-12-20-cost-connectors-design.md
- * (step 3); plan: docs/superpowers/plans/2026-12-21-cost-step-3-gcp.md.
+ * (step 3).
  *
  * These tools call Google's REST APIs over HTTPS (`google-api.ts`), not the gcloud CLI.
  */

@@ -27,6 +27,19 @@ nimbus connector auth aws
 nimbus ask "Which SageMaker models were created most recently?"
 ```
 
+## Standalone
+
+Outside the gateway there is no Vault: the connector runs the `aws` CLI, which must be installed, and
+the CLI finds its sign-in the way it always does. These work when they are set in the environment your
+MCP client starts the connector with; so does a profile made with `aws configure`.
+
+| Variable | Required | What it holds |
+| --- | --- | --- |
+| `AWS_ACCESS_KEY_ID` | no | The access key id. |
+| `AWS_SECRET_ACCESS_KEY` | no | The secret that belongs to it. |
+| `AWS_DEFAULT_REGION` | unless the profile names one | The region whose models are read. |
+| `AWS_PROFILE` | no | A named profile, instead of a key pair. |
+
 ## Tools
 
 - `sagemaker_list` — list models (metadata only; optional name substring).

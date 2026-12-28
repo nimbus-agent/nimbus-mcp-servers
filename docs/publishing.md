@@ -22,7 +22,7 @@ asking `npm pack --dry-run` rather than reimplementing the glob semantics. It en
 
 - every connector's `src/server.ts`, `nimbus.extension.json` and `README.md` are present (the root
   README points a standalone user at `connectors/<id>/README.md`);
-- `shared/` is present, because 265 shipped connector source files import it by relative path;
+- `shared/` is present, because the connector source files import it by relative path;
 - the `bin` target is present;
 - **no test files** ship;
 - **no nested `package.json`** ships — `standalone/package.json` declares a second package identity

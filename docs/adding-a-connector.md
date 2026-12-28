@@ -103,7 +103,7 @@ A connector that drives a CLI spawns it only through `shared/nimbus-spawn.ts` �
 the CLI one of `cli-json-kit.ts`'s schemas: `awsCliArg` for `aws`, `azCliArg` for `az`, and
 `cliArg` for any other CLI — in the tool's schema, not in its handler, so the refusal comes before
 a consent prompt. A document, such as a CloudFormation template, goes to the CLI as a file and
-never as an argument: `iac`'s `withTemplateFile` writes one and removes it afterwards.
+never as an argument: `iac` writes one in a `withScratchDir` folder, removed afterwards.
 `scripts/spawn-chokepoint.test.ts` fails a connector that spawns any other way — that imports
 `child_process`, `cluster`, `bun` or `bun:ffi` in any form, or touches the `Bun` global — and
 `scripts/cli-argument-guards.test.ts` calls every tool of every connector whose imports reach
@@ -160,7 +160,7 @@ given, which would have sent the username and app password to whatever host it n
 The real dependency set is declared once, in the **root** `package.json`. A per-connector
 `package.json` is metadata only and is not installed from.
 
-If your connector needs a library the other 100 do not, add it to the root `optionalDependencies` so
+If your connector needs a library the others do not, add it to the root `optionalDependencies` so
 a platform that cannot build it does not break every other connector, and document the requirement
 in [Configuration](./configuration.md). It must also be pure JavaScript and be added to
 `ALLOWED_CONNECTOR_DEPS` in `scripts/check-connector-deps.ts`: the gateway bundles every connector
@@ -178,7 +178,7 @@ That is lint, typecheck, every audit and the full suite. CI runs the same on Ubu
 Windows.
 
 A new connector is picked up automatically by `scripts/connector-tool-contract.test.ts`, which will
-hold it to the same properties as the other 100 — including that every tool refuses by name before
+hold it to the same properties as the others — including that every tool refuses by name before
 sending anything when its credential is missing (`opencost` and `kubecost`, whose cluster-local
 service is unauthenticated by default, are in the annotated `KEYLESS` map
 (`scripts/connector-tool-contract/exceptions.ts`) and demand only

@@ -36,8 +36,8 @@ was first extracted from the Nimbus monorepo, which put **107 entries** at the t
 
 Everything here publishes as a single npm package, `@nimbus-dev/connectors`. The alternative — a
 package per connector — was rejected because it means 107 releases per change to `shared/`, and it
-forces `shared/` to become a versioned dependency that 265 shipped connector source files currently
-import by relative path.
+forces `shared/` to become a versioned dependency of the connector source files that currently
+import it by relative path.
 
 The per-connector `package.json` files are kept for their metadata but are **not published** and are
 not workspace members. Their `dependencies` are informational; the real dependency set is declared
@@ -215,13 +215,13 @@ All run by CI on Ubuntu, macOS and Windows:
 
 `bun run check` runs them all in order.
 
-`bun run test:sandbox` is deliberately not among them. It runs the 89 per-connector
+`bun run test:sandbox` is deliberately not among them. It runs the per-connector
 `test/sandbox.test.ts` files, which open real connections to each connector's first declared
-network host, so it is an explicit opt-in and runs in no workflow. Three of those files
-(`google-calendar`, `unleash` and `split`) also hold live tests of the connector's writes, against
-a throwaway resource the owner creates and names by environment variable; each is skipped, naming
-the missing variables, unless every one is set (the gate is `scripts/sandbox-live-env.ts`). Those
-connectors' READMEs list the variables and what each test changes.
+network host, so it is an explicit opt-in and runs in no workflow. Some of those files
+also hold live tests of the connector's reads or writes on a real account; a write test touches
+only a throwaway resource the owner creates and names by environment variable; each is skipped, naming
+the missing variables, unless every one is set (the gate is `scripts/sandbox-live-env.ts`). Each
+test file says which variables it needs and what it changes.
 
 ### The connector contract
 

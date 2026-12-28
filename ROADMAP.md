@@ -48,34 +48,34 @@ them, which [`NOTICE`](./NOTICE) states exactly. Nothing below changes that spli
   - [x] **Step 1, AWS (on `aws`).** *Shipped in 0.28.0.* Cost Explorer, budgets,
     anomalies, Cost Optimization Hub and cost-allocation tags as eight reads; budget, anomaly-monitor,
     anomaly-subscription and cost-allocation-tag writes (ten), behind consent.
-  - [x] **Step 2, Azure (on `azure`).** *Built; ships in the next release.* Cost Management spend,
+  - [x] **Step 2, Azure (on `azure`).** *Shipped in 0.29.0.* Cost Management spend,
     budgets and Advisor cost recommendations as five reads over the ARM REST API; budget and
     recommendation-status writes (six), behind consent.
-  - [x] **Step 3, GCP (on `gcp`).** *Built; ships in the next release.* Spend from the BigQuery
+  - [x] **Step 3, GCP (on `gcp`).** *Shipped in 0.30.0.* Spend from the BigQuery
     billing export (with a bytes-billed cap), budgets and Recommender cost recommendations as five
     reads over Google's REST APIs; budget and recommendation-state writes (seven), behind consent.
-  - [x] **Step 4, Vantage (on `vantage`).** *Built; ships in the next release.* Budgets and cost
+  - [x] **Step 4, Vantage (on `vantage`).** *Shipped in 0.31.0.* Budgets and cost
     anomaly alerts as four reads; budget create, update and delete (three writes, the connector's
     first), behind consent. The anomaly alert status write waits for a live check of its values,
     and cost report writes were dropped (owner, 2026-12-21).
-  - [x] **Step 5, Kubecost (on `kubecost`).** *Built; ships in the next release.* Budgets, alert
+  - [x] **Step 5, Kubecost (on `kubecost`).** *Shipped in 0.32.0.* Budgets, alert
     configs and alert status as four reads; budget create, update and delete (three writes, the
     connector's first), behind consent. Alerts stay read only and budget actions are kept but never
     written; recipients are counted, never shown (owner, 2026-12-22).
-  - [x] **Step 8, CloudZero (a new connector, `cloudzero`).** *Built; ships in the next release.*
+  - [x] **Step 8, CloudZero (a new connector, `cloudzero`).** *Shipped in 0.33.0.*
     Cost, dimensions, views, budgets, insights and Optimize recommendations as ten reads; budget
     create, update and delete, insight status and recommendation status (five writes), behind
     consent. View recipients are counted, never shown; an optional test key runs the requests
     that support it in CloudZero's test mode (owner, 2026-12-22).
-  - [x] **Step 9, Datadog Cloud Cost (on `datadog`).** *Built; ships in the next release.* Cost,
+  - [x] **Step 9, Datadog Cloud Cost (on `datadog`).** *Shipped in 0.34.0.* Cost,
     metrics, tag keys, anomalies, recommendations and budgets as eight reads; budget create, update
     and delete (three writes, the connector's first), behind consent. Datadog has no public API to
     set a recommendation's status or dismiss an anomaly, so both stay read only.
-  - [x] **Step 6, CloudHealth (a new connector, `cloudhealth`).** *Built; ships in the next release.*
+  - [x] **Step 6, CloudHealth (a new connector, `cloudhealth`).** *Shipped in 0.35.0.*
     Cost, dimensions, perspectives, budgets, anomalies and rightsizing (EC2, RDS, EBS, S3, Azure
     VMs) as nine reads; budget create, update and delete and anomaly feedback (four writes), behind
     consent. Perspectives are read only (owner, 2026-12-22).
-  - [x] **Step 7, Flexera One (a new connector, `flexera`).** *Built; ships in the next release.*
+  - [x] **Step 7, Flexera One (a new connector, `flexera`).** *Shipped in 0.36.0.*
     Cost, dimensions, metrics, billing centers, anomalies, recommendations and budgets (with a
     report against spend) as ten reads; budget create, update and delete and recommendation status
     (four writes), behind consent (owner, 2026-12-22).
@@ -83,25 +83,25 @@ them, which [`NOTICE`](./NOTICE) states exactly. Nothing below changes that spli
 - [x] **Per-connector READMEs.** *Done in 0.23.2 (#123, #124, #131).* Every one of the 100 READMEs now
   names every tool its connector registers, every environment variable it reads, and, for each
   write, what it changes, whether it is declared recoverable, and its standalone write-scope kinds;
-  each was checked against the source. They live in the repository: the npm package ships only the
-  root README.
+  each was checked against the source. They also ship in the npm
+  package.
 - [ ] **Re-measure the client-support matrix.** It is a dated observation (2026-08-24): one client
   measured, two rows taken from vendor documentation. Measure the two unmeasured clients, and
   measure again when a client adopts the newer protocol revision.
 - [ ] **Security incident response (the gateway's Phase 12).**
-  - [x] **Okta (a new connector, `okta`).** *Built; ships in the next release.* One user read, and
+  - [x] **Okta (a new connector, `okta`).** *Shipped in 0.36.0.* One user read, and
     user suspend and unsuspend (two writes) behind consent. The System Log is indexed by the
     gateway, so no tool here reads it.
-  - [x] **FireHydrant (a new connector, `firehydrant`).** *Built; ships in the next release.* Two
+  - [x] **FireHydrant (a new connector, `firehydrant`).** *Shipped in 0.36.0.* Two
     incident reads, and resolve and close (two writes) behind consent. The people on an incident are
     never shown.
 - [ ] **monday.com, the same as Jira (the gateway's shared tracker layer).**
-  - [x] **The connector (`monday`).** *Built; ships in the next release.* Five reads (boards, one
+  - [x] **The connector (`monday`).** *Shipped in 0.39.0.* Five reads (boards, one
     board's columns and status labels, items, one item, users) and five writes behind consent:
     create an item, comment, change the name or a text, long text or date column, set a status the
-    board already has, and assign. Nothing is deleted or archived. Not yet run against a real
-    account.
-- [ ] **Connector follow-ups the gateway's write work named.** The gateway's
+    board already has, and assign. Nothing is deleted or archived. Run against a real
+    account (reads 2026-12-26, writes 2026-12-27).
+- [x] **Connector follow-ups the gateway's write work named.** The gateway's
   [Phase 9.7](https://github.com/nimbus-agent/Nimbus/blob/main/docs/roadmap.md#phase-97--connector-write-enablement-the-acting-roster)
   lists tools it needed and did not find here. Each is a small connector change with its own
   release.
