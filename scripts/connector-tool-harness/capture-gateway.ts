@@ -65,7 +65,6 @@ function makeRecorders(captured: CapturedTools, client: ClientSurface = silentCl
       return handle;
     },
     sendToolListChanged: (): undefined => undefined,
-    sendLoggingMessage: (): Promise<void> => Promise.resolve(),
   } as unknown as never;
 
   return { reg, server };

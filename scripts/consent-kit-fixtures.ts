@@ -29,7 +29,6 @@ export function gatewayServer(): GatewayConsentServer & { registered: Registered
       return { disable: () => undefined };
     },
     tool: () => undefined,
-    sendLoggingMessage: () => Promise.resolve(),
   };
 }
 
@@ -108,7 +107,7 @@ export type FakeServer = LayerServer & {
   /** Kept so the cases read as before: on this server nothing waits for a handshake. */
   handshake: () => void;
   /** Where `registerAndGet` and `kit` send the second channel of a record (the `notify` seam). */
-  sendLoggingMessage: (p: { level: string; data: unknown }) => Promise<void>;
+  notify: (tool: string, outcome: string) => Promise<void> | void;
 };
 
 type Wire = {
@@ -192,7 +191,7 @@ export function serverWith(
       };
     },
     handshake: () => undefined,
-    sendLoggingMessage: () => Promise.resolve(),
+    notify: () => undefined,
   };
   return srv;
 }
@@ -203,11 +202,8 @@ export function kitConfig(srv: FakeServer) {
     connector: "github",
     scopeEnv: "NIMBUS_MCP_TEST_WRITE_SCOPE",
     scopeKinds: ["repo"],
-    notify: (tool: string, outcome: string) =>
-      srv.sendLoggingMessage({
-        level: outcome === "executed" ? "info" : "warning",
-        data: { connector: "github", tool, outcome },
-      }),
+    // Looked up per record: a case sets its own after the server is made.
+    notify: (tool: string, outcome: string) => srv.notify(tool, outcome),
   };
 }
 

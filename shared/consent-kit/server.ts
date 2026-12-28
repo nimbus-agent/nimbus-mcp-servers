@@ -27,7 +27,6 @@ export type GatewayConsentServer = {
     config: { description?: string; inputSchema?: unknown },
     cb: (args: unknown) => Promise<McpListResult>,
   ): ToolHandle;
-  sendLoggingMessage(params: { level: "info" | "warning"; data: unknown }): Promise<void>;
   /** The four-argument registration every read tool goes through (`createRegisterSimpleTool`). */
   tool: (...args: never) => unknown;
 };
@@ -42,19 +41,6 @@ export type ConsentServer = GatewayConsentServer | LayerServer;
 export function isLayerServer(server: ConsentServer): server is LayerServer {
   return "layer" in server;
 }
-
-/**
- * What the upstream server of a GATEWAY-mode connector is constructed with:
- * `new McpServer(info, { capabilities: CONSENT_SERVER_CAPABILITIES })`. Only
- * `shared/connector-server.ts` constructs one.
- *
- * In gateway mode the kit tells the client about every record with `notifications/message`, and
- * the upstream SDK sends that only for a server that declared the MCP `logging` capability. It
- * must be declared at construction: that is the only moment the SDK installs its
- * `logging/setLevel` handler. A standalone connector declares nothing: it runs on the layer
- * server, which sends no notifications, and writes each record to stderr instead.
- */
-export const CONSENT_SERVER_CAPABILITIES = { logging: {} };
 
 export function parseWith<T>(schema: ZodObjectSchema<T>, args: unknown): T {
   const parsed = schema.safeParse(args);

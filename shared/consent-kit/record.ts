@@ -6,7 +6,6 @@ import type { McpListResult } from "@nimbus-dev/sdk/connector-kit";
 import { type AuditOutcome, appendAuditEntry } from "../audit-chain.ts";
 import { messageOf } from "../error-text.ts";
 import { parseWriteScope, type ScopeTerm } from "../write-scope.ts";
-import { type ConsentServer, isLayerServer } from "./server.ts";
 
 /** `isError` is what a client counts or colours a failure by; the text says why. */
 export function refused(why: string): McpListResult & { isError: true } {
@@ -36,31 +35,22 @@ export type RegistrarConfig = {
    */
   readonly scopeKinds: readonly string[];
   /**
-   * TEST seam: where the second, non-durable channel of a record goes, in place of the client log
-   * message (gateway mode) or the stderr line (standalone mode). Production passes nothing.
+   * TEST seam: where the second, non-durable channel of a record goes, in place of the stderr line.
+   * Production passes nothing.
    */
   readonly notify?: (tool: string, outcome: AuditOutcome) => Promise<void> | void;
 };
 
-/** The non-durable channel of a record: told of every record attempted, after the durable one. */
-function defaultNotify(
-  server: ConsentServer,
-  connector: string,
-): (tool: string, outcome: AuditOutcome) => Promise<void> | void {
-  if (isLayerServer(server)) {
-    // The layer server sends nothing but answers, so there is no client log to write to. stderr is
-    // where a stdio server may log: stdout is the protocol channel. Never the parameters.
-    return (tool, outcome): void => {
-      process.stderr.write(`nimbus-connector ${connector}: ${tool} ${outcome}\n`);
-    };
-  }
-  // It reaches the client because the gateway-mode server declared the MCP `logging` capability
-  // (CONSENT_SERVER_CAPABILITIES), and a client may filter it by level.
-  return (tool, outcome) =>
-    server.sendLoggingMessage({
-      level: outcome === "executed" ? "info" : "warning",
-      data: { connector, tool, outcome },
-    });
+/**
+ * The non-durable channel of a record: a line on stderr for every record attempted, after the
+ * durable one. Only a standalone connector records (the gateway audits the calls it approves
+ * itself), and its layer server sends nothing but answers, so there is no client log to write to.
+ * stderr is where a stdio server may log: stdout is the protocol channel. Never the parameters.
+ */
+function stderrLine(connector: string): (tool: string, outcome: AuditOutcome) => void {
+  return (tool, outcome) => {
+    process.stderr.write(`nimbus-connector ${connector}: ${tool} ${outcome}\n`);
+  };
 }
 
 /**
@@ -68,7 +58,7 @@ function defaultNotify(
  * write registrar and the prepare registrar cannot drift apart on what a scope term means or on
  * which channels a record reaches.
  */
-export function createConsentContext(server: ConsentServer, cfg: RegistrarConfig): ConsentContext {
+export function createConsentContext(cfg: RegistrarConfig): ConsentContext {
   const scope = parseWriteScope(process.env[cfg.scopeEnv], cfg.scopeKinds);
   const auditLog = process.env["NIMBUS_MCP_AUDIT_LOG"];
   // A relative path would be read against whatever folder the client started this process in, so
@@ -77,7 +67,7 @@ export function createConsentContext(server: ConsentServer, cfg: RegistrarConfig
   if (auditLog !== undefined && auditLog !== "" && !isAbsolute(auditLog)) {
     throw new Error("NIMBUS_MCP_AUDIT_LOG must be an absolute path");
   }
-  const notify = cfg.notify ?? defaultNotify(server, cfg.connector);
+  const notify = cfg.notify ?? stderrLine(cfg.connector);
 
   async function record(
     tool: string,

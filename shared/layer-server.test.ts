@@ -332,7 +332,7 @@ describe("createConnectorServer", () => {
     expect(upstream.server._serverInfo).toEqual({ name: "nimbus-t", version: CONNECTORS_VERSION });
   });
 
-  test("gateway: the upstream server, declaring logging, with the same instructions", () => {
+  test("gateway: the upstream server, with the same instructions", () => {
     setConnectorMode("gateway");
     const built = createConnectorServer({ name: "nimbus-t" }, { instructions: "Read the NOTICE." });
     expect("layer" in built.server).toBe(false);
@@ -341,7 +341,6 @@ describe("createConnectorServer", () => {
       connect: unknown;
     };
     expect(typeof upstream.connect).toBe("function");
-    expect(upstream.server._capabilities).toMatchObject({ logging: {} });
     expect(upstream.server._instructions).toBe("Read the NOTICE.");
     // And with none given, none is sent.
     const plain = createConnectorServer({ name: "nimbus-t" });

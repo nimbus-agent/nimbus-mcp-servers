@@ -51,7 +51,7 @@ export function createPrepareToolRegistrar(
   server: ConsentServer,
   cfg: RegistrarConfig,
 ): PrepareToolRegistrar {
-  const { scope, record } = createConsentContext(server, cfg);
+  const { scope, record } = createConsentContext(cfg);
   const mode = getConnectorMode();
 
   return <T>(

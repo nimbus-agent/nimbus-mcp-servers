@@ -18,7 +18,6 @@ export function consentFakeServer(sink: (name: string, handler: unknown) => void
       return { disable: () => undefined };
     },
     sendToolListChanged: () => undefined,
-    sendLoggingMessage: () => Promise.resolve(),
   } as unknown as never;
 }
 

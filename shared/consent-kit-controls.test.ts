@@ -187,9 +187,8 @@ describe("client-independent controls", () => {
     let executed = 0;
     const outcomes: string[] = [];
     const srv = serverWith(() => Promise.resolve({ action: "accept", content: { confirm: true } }));
-    srv.sendLoggingMessage = (p) => {
-      outcomes.push((p.data as { outcome: string }).outcome);
-      return Promise.resolve();
+    srv.notify = (_tool, outcome) => {
+      outcomes.push(outcome);
     };
     const call = registerAndGet(
       srv,
