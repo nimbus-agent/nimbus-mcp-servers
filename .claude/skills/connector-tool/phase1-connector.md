@@ -21,7 +21,8 @@ are in [SKILL.md](./SKILL.md), not repeated here. Nothing in this phase edits th
   shape the gateway's `connector-write-registrations.ts` can follow: no default export, no `let`, no
   shadowed or computed registrar. The consent audit and the launcher both read every source file under
   `src/`. The registrar's name inside a returned or unpacked object does not count.
-- `hitlRequired` in `nimbus.extension.json` matches the writes.
+- `hitlRequired` in `nimbus.extension.json` matches the writes. The consent audit fails a connector
+  whose manifest says it writes and whose code does not, and the other way round.
 - A write that must be refused for a cross-field rule (`line` only with `path`) or any input the tool
   is certain to reject passes `refuseBefore` in its registrar config. The registrar takes only a
   `ZodObjectSchema`, so `.refine()` is unavailable on a write schema, and a check inside the handler
@@ -49,8 +50,7 @@ are in [SKILL.md](./SKILL.md), not repeated here. Nothing in this phase edits th
 Extra steps.
 
 - If `server.ts` still uses `runReadOnlyMcpConnector`, move it to `createConnectorServer`.
-  `connector-boot.test.ts` asserts the logging capability once `hitlRequired` is non-empty.
-  `google-calendar` is already on `createConnectorServer`.
+  `google-calendar` is already on it.
 - Document the write-scope variable and its kinds in
   [docs/configuration.md](../../../docs/configuration.md).
 - OAuth connectors register write tools only when the token's scopes allow them (pattern:

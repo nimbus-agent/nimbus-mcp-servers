@@ -8,7 +8,11 @@ import { PREPARE_TOOL_IDS } from "../shared/prepare-tool-ids.ts";
 import { registersWriteTool } from "../standalone/src/launcher.ts";
 
 export type ConsentViolation = {
-  readonly rule: "mode-setter-confined" | "mutation-declared" | "prepare-tool-registrar";
+  readonly rule:
+    | "mode-setter-confined"
+    | "mutation-declared"
+    | "write-tool-declared"
+    | "prepare-tool-registrar";
   readonly file: string;
   readonly reason: string;
 };
@@ -34,8 +38,9 @@ const MODE_SETTER_ALLOWED = new Set(["shared/connector-mode.ts"]);
  *
  * `hitlRequired` is the authoritative signal: authored per connector, transport independent, and
  * true for the ten that mutate through a CLI, the filesystem or a mail protocol with no HTTP
- * request to inspect. A connector that mutates without declaring it is a connector bug — caught in
- * review, not by a heuristic that provably cannot tell.
+ * request to inspect. A connector that mutates with neither the declaration nor the consent kit is a
+ * connector bug — caught in review, not by a heuristic that provably cannot tell. One that uses the
+ * kit without the declaration is caught here: {@link unlistedWriteViolations}.
  */
 export const MUTATION_RULE_BLOCKING = true;
 
@@ -206,6 +211,28 @@ function undeclaredWriteViolations(
 }
 
 /**
+ * The other way round: a connector that registers a write tool and whose manifest does not say so.
+ * The kit still asks before each write, but `hitlRequired` is what the standalone launcher and the
+ * documents go by, and they would call the connector read-only.
+ */
+function unlistedWriteViolations(
+  root: string,
+  names: readonly string[],
+  hardened: ReadonlySet<string>,
+): ConsentViolation[] {
+  return names
+    .filter((name) => hardened.has(name))
+    .filter((name) => !connectorDeclaresWrite(root, `${CONNECTORS_SUBDIR}/${name}/src/server.ts`))
+    .map((name) => ({
+      rule: "write-tool-declared" as const,
+      file: `${CONNECTORS_SUBDIR}/${name}/nimbus.extension.json`,
+      reason:
+        "registers a write tool, but hitlRequired lists neither write nor delete. Add the one its " +
+        "tools need",
+    }));
+}
+
+/**
  * The one callee a prepare tool id may be the first argument of. `registerPrepareTool` is the name
  * every connector gives `createPrepareToolRegistrar(...)`'s result.
  */
@@ -262,6 +289,7 @@ export function checkConnectorConsent(
   }
 
   out.push(...undeclaredWriteViolations(root, names, hardened));
+  out.push(...unlistedWriteViolations(root, names, hardened));
   return out;
 }
 

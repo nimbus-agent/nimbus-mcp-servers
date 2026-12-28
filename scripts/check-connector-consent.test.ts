@@ -145,6 +145,21 @@ describe("checkConnectorConsent — rules over a whole tree", () => {
     expect(checkConnectorConsent(root).map((v) => v.rule)).toEqual(["mutation-declared"]);
   });
 
+  test("a registered write tool needs write or delete in its connector's manifest", () => {
+    const registers = "  registerWriteTool(\n";
+    const root = tree({
+      "connectors/acme/src/server.ts": READ_ONLY_SERVER,
+      "connectors/acme/src/tools.ts": registers,
+      "connectors/acme/nimbus.extension.json": READ_ONLY_MANIFEST,
+      "connectors/beta/src/server.ts": READ_ONLY_SERVER,
+      "connectors/beta/src/tools.ts": registers,
+      "connectors/beta/nimbus.extension.json": JSON.stringify({ hitlRequired: ["delete"] }),
+    });
+    expect(checkConnectorConsent(root).map((v) => [v.rule, v.file])).toEqual([
+      ["write-tool-declared", "connectors/acme/nimbus.extension.json"],
+    ]);
+  });
+
   test("a scanned base that is a file rather than a directory contributes nothing", () => {
     // `shared` exists but is a plain file: there is nothing under it to walk, and its own
     // content is not a source file of the tree.
