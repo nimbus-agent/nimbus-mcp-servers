@@ -17,7 +17,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
 import { getConnectorMode } from "./connector-mode.ts";
-import { CONSENT_SERVER_CAPABILITIES, type ConsentServer } from "./consent-kit.ts";
+import type { ConsentServer } from "./consent-kit.ts";
 import { createLayerServer } from "./layer-server.ts";
 import { CONNECTORS_VERSION } from "./package-version.ts";
 
@@ -45,8 +45,7 @@ export function createConnectorServer(
   const instructions =
     options.instructions === undefined ? {} : { instructions: options.instructions };
   if (getConnectorMode() === "gateway") {
-    // The `logging` capability must be declared at construction: see CONSENT_SERVER_CAPABILITIES.
-    const mcp = new McpServer(info, { capabilities: CONSENT_SERVER_CAPABILITIES, ...instructions });
+    const mcp = new McpServer(info, instructions);
     return { server: mcp, start: () => mcp.connect(new StdioServerTransport()) };
   }
   const layer = createLayerServer(info, instructions);

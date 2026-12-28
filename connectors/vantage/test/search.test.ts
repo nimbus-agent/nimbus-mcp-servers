@@ -65,6 +65,13 @@ describe("vantage_search", () => {
     });
   });
 
+  it("returns an empty match set when the reply is JSON null", async () => {
+    http = stubFetch("null");
+    await withEnv({ VANTAGE_API_TOKEN: TEST_TOKEN }, async () => {
+      expect(await tools.callJson("vantage_search", { query: "x" })).toEqual({ matches: [] });
+    });
+  });
+
   it("refuses an empty query and a limit above 200, before any request", async () => {
     const stub = stubFetch(JSON.stringify(RECOMMENDATIONS_PAGE));
     http = stub;

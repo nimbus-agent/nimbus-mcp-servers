@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -232,6 +232,47 @@ describe("the gates' edge cases", () => {
   test("connector-entrypoints: a guard named only in a comment is not a guard", () => {
     const f = tracked({ server: "// started with if (import.meta.main) elsewhere\nrun();\n" });
     expect(checkConnectorEntrypoints(f.connectors)).toEqual([]);
+  });
+});
+
+// CI runs each gate as a script, so the exit code is what stops a merge. The script finds the
+// repository from its own folder: a copy of it in a made-up repository checks that one.
+describe("a gate run as a script", () => {
+  const roots: string[] = [];
+
+  afterEach(() => {
+    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+  });
+
+  function runIn(opts: Parameters<typeof fixture>[0], script: string) {
+    const f = fixture(opts);
+    roots.push(f.root);
+    mkdirSync(join(f.root, "scripts"));
+    for (const file of [script, "strip-comments.ts"]) {
+      copyFileSync(join(ROOT, "scripts", file), join(f.root, "scripts", file));
+    }
+    const run = Bun.spawnSync([process.execPath, join(f.root, "scripts", script)]);
+    return { code: run.exitCode, out: run.stdout.toString(), err: run.stderr.toString() };
+  }
+
+  test("connector-deps: a disallowed dependency fails the run", () => {
+    const run = runIn(
+      { connectorDeps: { "better-sqlite3": "^11.0.0" } },
+      "check-connector-deps.ts",
+    );
+    expect(run.code).toBe(1);
+    expect(run.err).toContain("::error file=connectors/acme/package.json::");
+    expect(run.out).toContain("connector deps: 1 violation(s)");
+  });
+
+  test("connector-entrypoints: an unexported guarded server fails the run", () => {
+    const run = runIn(
+      { server: "if (import.meta.main) { run(); }\n" },
+      "check-connector-entrypoints.ts",
+    );
+    expect(run.code).toBe(1);
+    expect(run.err).toContain("::error file=connectors/acme/src/server.ts::");
+    expect(run.out).toContain("connector entrypoints: 1 violation(s)");
   });
 });
 

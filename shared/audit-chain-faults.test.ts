@@ -88,3 +88,25 @@ describe("creating the lock", () => {
     expect(await verifyAuditChain(p)).toEqual({ ok: true, count: 0 });
   });
 });
+
+describe("reading a lock another writer holds", () => {
+  test("a lock that may not be opened fails the append at once, naming the reason", async () => {
+    // Left by another user with no read permission, say. That is not a lock changing hands, so it
+    // is neither waited out nor taken over, and nothing is written.
+    const p = await tempLog();
+    const lockPath = `${p}.lock`;
+    await (await open(lockPath, "wx")).close();
+    const fs: LockFs = {
+      ...REAL_FS,
+      open: (path, flags) =>
+        flags === "r" && path.endsWith(".lock")
+          ? Promise.reject(fsError("EACCES", path))
+          : open(path, flags),
+    };
+    await expect(
+      appendAuditEntry(p, entry(), { staleMs: 60_000, timeoutMs: 250, fs }),
+    ).rejects.toThrow("EACCES: injected");
+    expect(await verifyAuditChain(p)).toEqual({ ok: true, count: 0 });
+    expect(await readdir(await realpath(join(p, "..")))).toContain("audit.jsonl.lock");
+  });
+});

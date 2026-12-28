@@ -233,6 +233,26 @@ describe.skipIf(process.platform !== "win32")(
   },
 );
 
+describe.each(IMPLS)("%s, on Windows", (_label, spawnImpl) => {
+  // The platform is named Windows for the length of the call, so this holds on every system: a name
+  // ending in .cmd is a batch file without a look at the disk, and nothing is started.
+  test("a refused command resolves as a failure that says why, and is not started", async () => {
+    const platform = Object.getOwnPropertyDescriptor(process, "platform") as PropertyDescriptor;
+    let call: ReturnType<typeof spawnImpl>;
+    Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+    try {
+      call = spawnImpl(["nimbus-no-such-shim.cmd", "x&echo"], {});
+    } finally {
+      Object.defineProperty(process, "platform", platform);
+    }
+    const r = await call;
+    expect(r.code).toBe(1);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toStartWith('refused to run "nimbus-no-such-shim.cmd"');
+    expect(r.stderr).toEndWith("Nothing was run.");
+  });
+});
+
 describe("childEnvironment", () => {
   test("off Windows, merges the two as written, since names are case-sensitive there", () => {
     expect(childEnvironment({ Path: "a", HOME: "/h" }, { PATH: "b" }, "linux")).toEqual({

@@ -207,7 +207,7 @@ All run by CI on Ubuntu, macOS and Windows:
 | --- | --- |
 | `bun run lint` | Biome formatting and lint rules, including `noExplicitAny`. |
 | `bun run typecheck` | One `tsc` pass over all 107 connectors (their `src/` and any `scripts/`) plus `shared/`, `standalone/` and `scripts/`. Test files (`*.test.ts`) are excluded, so no gate type-checks them. |
-| `bun run audit:connector-consent` | No connector declares a mutating tool without routing it through the consent kit, and nothing outside `shared/connector-mode.ts` names the mode setter. |
+| `bun run audit:connector-consent` | No connector declares a mutating tool without routing it through the consent kit, none registers a write tool that its manifest does not declare, and nothing outside `shared/connector-mode.ts` names the mode setter. |
 | `bun run audit:connector-deps` | No connector pulls in a dependency the bundled gateway binary cannot carry. |
 | `bun run audit:connector-entrypoints` | Every `server.ts` that guards its startup with `import.meta.main` exports `startConnector()`, so the bundled registry can start it. |
 | `bun run audit:tool-names` | Every `*_TOOL_NAMES` export matches what its connector actually registers. `bun run sync:tool-names` rewrites the stale ones. |

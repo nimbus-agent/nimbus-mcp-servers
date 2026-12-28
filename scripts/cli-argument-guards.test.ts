@@ -21,7 +21,10 @@
  */
 
 import { afterAll, describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { resetConnectorModeForTests, setConnectorMode } from "../shared/connector-mode.ts";
+import { mcpJsonResult } from "../shared/mcp-tool-kit.ts";
+import type { ZodToolRegistrar } from "../shared/run-read-only-mcp-connector.ts";
 import { spawningConnectors } from "./cli-argument-guards/imports.ts";
 import {
   ALLOWED,
@@ -172,4 +175,75 @@ describe("caller-supplied CLI arguments", () => {
       SWEEP_TIMEOUT_MS,
     );
   }
+});
+
+// The sweep above passes on a clean tree, so each way it can fail is shown on a made-up tool.
+describe("what the sweep reports", () => {
+  const anyText = z.object({ pod: z.string() });
+
+  /** What the sweep says of `pod` in a made-up tool whose ordinary value reaches kubectl. */
+  function violations(schema: z.ZodType, handle: (pod: string) => void): Promise<string[]> {
+    const tools = captureTools((reg: ZodToolRegistrar) =>
+      reg("made_up_get", "A made-up tool.", schema, async (args) => {
+        handle((args as { pod: string }).pod);
+        return mcpJsonResult({});
+      }),
+    );
+    return fieldViolations(tools, "made_up_get", { pod: "web" }, "pod", ["kubectl"], new Set());
+  }
+
+  const each = (problem: string): string[] =>
+    ["flag", "flag", "control", "length"].map(
+      (kind) => `made_up_get.pod: a ${kind} value ${problem}`,
+    );
+
+  test("a hostile value that reaches the CLI", async () => {
+    const found = await violations(anyText, (pod) => {
+      Bun.spawn(["kubectl", "get", pod]);
+    });
+    expect(found).toEqual(each("reached kubectl"));
+  });
+
+  test("a hostile value that is dropped while the CLI still runs", async () => {
+    const found = await violations(anyText, () => {
+      Bun.spawn(["kubectl", "get", "pods"]);
+    });
+    expect(found).toEqual(each("was not refused before every spawn"));
+  });
+
+  test("a hostile value that only the handler refuses, after the schema accepted it", async () => {
+    const found = await violations(anyText, () => {
+      throw new Error("refused late");
+    });
+    expect(found).toEqual(each("was refused after its schema accepted it"));
+  });
+
+  test("nothing, when the schema refuses every hostile value", async () => {
+    const found = await violations(
+      z.object({
+        pod: z
+          .string()
+          .regex(/^[a-z]+$/)
+          .max(253),
+      }),
+      (pod) => {
+        Bun.spawn(["kubectl", "get", pod]);
+      },
+    );
+    expect(found).toEqual([]);
+  });
+
+  test("a tool no generic arguments satisfy, rather than skipping it", () => {
+    const schema = z.object({ ticket: z.string().regex(/^JIRA-\d{4}$/) });
+    expect(() => sweepArgs("made_up_get", schema as unknown as ParsableSchema)).toThrow(
+      "made_up_get: no generic arguments satisfy its schema",
+    );
+  });
+
+  // Workday's tools.ts holds only its tool names; its registrar is in server.ts.
+  test("a connector whose tools.ts has no registrar, rather than sweeping nothing", async () => {
+    await expect(registrarOf("workday")).rejects.toThrow(
+      "workday: no register…Tools export in src/tools.ts",
+    );
+  });
 });

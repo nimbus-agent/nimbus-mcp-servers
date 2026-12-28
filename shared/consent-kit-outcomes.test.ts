@@ -175,18 +175,18 @@ describe("standalone outcomes at the edges", () => {
     expect(mutated).toBe(0);
   });
 
-  test("each record is in the durable log before the client is told of it", async () => {
-    // The second channel of a record (a client log message in gateway mode, a stderr line in
-    // standalone mode) can fail, and can be the last thing the process does. So the durable append
-    // comes first, and the second channel never precedes the line it reports.
+  test("each record is in the durable log before the second channel is told of it", async () => {
+    // The second channel of a record (a line on stderr) can fail, and can be the last thing the
+    // process does. So the durable append comes first, and the second channel never precedes the
+    // line it reports.
     const log = await tempAuditPath();
     const seen: { outcome: string; lastLogged: string | undefined }[] = [];
     const srv = serverWith(() => Promise.resolve({ action: "accept", content: { confirm: true } }));
-    srv.sendLoggingMessage = async (p) => {
+    srv.notify = async (_tool, outcome) => {
       const lines = (await readFile(log, "utf8").catch(() => "")).trimEnd().split("\n");
       const last = lines.at(-1);
       seen.push({
-        outcome: (p.data as { outcome: string }).outcome,
+        outcome,
         lastLogged:
           last === undefined || last === ""
             ? undefined
@@ -200,13 +200,13 @@ describe("standalone outcomes at the edges", () => {
     );
   });
 
-  test("a client that has gone away cannot keep a write's records out of the durable log", async () => {
-    // Every send rejects, as one does once the transport is closed. The write still runs, and its
-    // records all land: the client channel is best effort, the durable log is not.
+  test("a second channel that fails cannot keep a write's records out of the durable log", async () => {
+    // Every notice rejects. The write still runs, and its records all land: the second channel is
+    // best effort, the durable log is not.
     const log = await tempAuditPath();
     let mutated = 0;
     const srv = serverWith(() => Promise.resolve({ action: "accept", content: { confirm: true } }));
-    srv.sendLoggingMessage = () => Promise.reject(new Error("Not connected"));
+    srv.notify = () => Promise.reject(new Error("the pipe is closed"));
     const call = registerAndGet(
       srv,
       async () => {
@@ -232,9 +232,8 @@ describe("standalone outcomes at the edges", () => {
     const outcomes: string[] = [];
     let mutated = 0;
     const srv = serverWith(() => Promise.resolve({ action: "accept", content: { confirm: true } }));
-    srv.sendLoggingMessage = (p) => {
-      outcomes.push((p.data as { outcome: string }).outcome);
-      return Promise.resolve();
+    srv.notify = (_tool, outcome) => {
+      outcomes.push(outcome);
     };
     const call = registerAndGet(
       srv,
@@ -249,7 +248,7 @@ describe("standalone outcomes at the edges", () => {
       "github_branch_delete ran, but recording that it ran failed: ",
     );
     expect(mutated).toBe(1);
-    // The logging channel is told of every record attempted, after the durable log has had its
+    // The second channel is told of every record attempted, after the durable log has had its
     // turn, the one whose append failed included: `executed`, and never `failed`.
     expect(outcomes).toEqual(["requested", "accepted", "executed"]);
     // Nothing was appended after the line the mutation left: in particular, no `failed`.
@@ -270,9 +269,8 @@ describe("standalone outcomes at the edges", () => {
     const log = await tempAuditPath();
     const outcomes: string[] = [];
     const srv = serverWith(() => Promise.resolve({ action: "accept", content: { confirm: true } }));
-    srv.sendLoggingMessage = (p) => {
-      outcomes.push((p.data as { outcome: string }).outcome);
-      return Promise.resolve();
+    srv.notify = (_tool, outcome) => {
+      outcomes.push(outcome);
     };
     const toolError = new Error("the branch was deleted, but the follow-up comment failed");
     const call = registerAndGet(

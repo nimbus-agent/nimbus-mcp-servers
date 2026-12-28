@@ -37,12 +37,7 @@ export {
   type PrepareToolRegistrar,
 } from "./consent-kit/prepare-registrar.ts";
 export { clientCanPrompt } from "./consent-kit/question.ts";
-export {
-  CONSENT_SERVER_CAPABILITIES,
-  type ConsentServer,
-  type GatewayConsentServer,
-  type ToolHandle,
-} from "./consent-kit/server.ts";
+export type { ConsentServer, GatewayConsentServer, ToolHandle } from "./consent-kit/server.ts";
 export type { WriteToolConfig, WriteToolRegistrar } from "./consent-kit/write-config.ts";
 
 /**
@@ -68,7 +63,7 @@ export function createWriteToolRegistrar(
 ): WriteToolRegistrar {
   const mode = getConnectorMode();
 
-  const context = createConsentContext(server, cfg);
+  const context = createConsentContext(cfg);
   const budget = createSessionBudget(context.record);
   const prompts = createOpenPrompts(context.record);
   const inTurn = createTargetTurns();

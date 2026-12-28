@@ -190,16 +190,10 @@ function isTimeout(err: unknown): boolean {
  * one) under `limit`, a signal made once when the read starts. Every redirect hop is sent under
  * that same signal, so the limit is on the whole answer: a signal made per hop gave each
  * redirect a full limit of its own. The signal also ends a body that stalls, which a timer
- * cleared when the headers arrive would not. A signal the caller set still counts.
+ * cleared when the headers arrive would not.
  */
 function fetchUnder(limit: AbortSignal): JsonFetch {
-  return (url, init) => {
-    const signal =
-      init.signal === undefined || init.signal === null
-        ? limit
-        : AbortSignal.any([init.signal, limit]);
-    return fetch(url, { ...init, signal });
-  };
+  return (url, init) => fetch(url, { ...init, signal: limit });
 }
 
 /**

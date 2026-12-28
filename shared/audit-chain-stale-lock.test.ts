@@ -75,6 +75,35 @@ const CHURNER_SOURCE = [
   "process.stdout.write(String(cycles));",
 ].join("\n");
 
+/**
+ * A writer on a "Linux" whose /proc may not be read. It appends to a clean log, noting what its
+ * own lock held, then to a log whose lock is already there, and prints both.
+ */
+const NO_PROC_SOURCE = [
+  'import { spyOn } from "bun:test";',
+  'import * as fs from "node:fs";',
+  'import { link, open, readFile, rename, stat, unlink } from "node:fs/promises";',
+  'const denied = () => { throw Object.assign(new Error("EACCES"), { code: "EACCES" }); };',
+  'spyOn(fs, "readFileSync").mockImplementation(denied);',
+  'spyOn(fs, "readlinkSync").mockImplementation(denied);',
+  'Object.defineProperty(process, "platform", { value: "linux" });',
+  `const { appendAuditEntry } = await import(${JSON.stringify(new URL("./audit-chain.ts", import.meta.url).href)});`,
+  "const [clean, held] = process.argv.slice(2);",
+  'const entry = { ts: "2026-10-05T00:00:00.000Z", connector: "c", tool: "t", outcome: "executed", detail: {} };',
+  "let own;",
+  "const recording = { open, rename, link, unlink, stat, readFile: async (path, encoding) => {",
+  "  const text = await readFile(path, encoding);",
+  '  if (path.endsWith(".lock")) own = JSON.parse(text);',
+  "  return text;",
+  "} };",
+  "await appendAuditEntry(clean, entry, { staleMs: 10000, timeoutMs: 5000, fs: recording });",
+  "const planted = await appendAuditEntry(held, entry, { staleMs: 3600000, timeoutMs: 250 }).then(",
+  '  () => "appended",',
+  "  (error) => error.message,",
+  ");",
+  "process.stdout.write(JSON.stringify({ own, planted }));",
+].join("\n");
+
 /** Whether this process may create a symlink: on Windows that takes developer mode or an admin. */
 const CAN_SYMLINK = (() => {
   const dir = mkdtempSync(join(tmpdir(), "nimbus-audit-symlink-"));
@@ -223,6 +252,24 @@ describe("a lock left behind", () => {
     await judgedByAgeAlone(
       JSON.stringify(Object.fromEntries(Object.entries(body).filter(([k]) => k !== "pidSpace"))),
     );
+  });
+
+  test("is not judged by its pid where the writer cannot read its own pid space", async () => {
+    // A Linux sandbox that hides /proc. In a process of its own: the pid space is read once per
+    // process. Its own lock must name no pid space, and a dead holder's lock is left to age.
+    const p = await tempLog();
+    const clean = await tempLog();
+    const body = JSON.parse(await lockBody(exitedPid())) as Record<string, unknown>;
+    delete body["pidSpace"];
+    await plantLock(p, JSON.stringify(body));
+    const script = join(dirname(clean), "no-proc.ts");
+    await writeFile(script, NO_PROC_SOURCE);
+    const child = Bun.spawnSync([process.execPath, script, clean, p], { windowsHide: true });
+    expect(child.stderr.toString()).toBe("");
+    const seen = JSON.parse(child.stdout.toString()) as { own: object; planted: string };
+    expect(seen.own).toHaveProperty("pid");
+    expect(seen.own).not.toHaveProperty("pidSpace");
+    expect(seen.planted).toContain("gave up after 250 ms waiting for its lock");
   });
 
   test("names the pid space its holder's pid belongs to", async () => {

@@ -136,6 +136,15 @@ describe("listDataModels / getDataModel (real fs, no parquet)", () => {
     await expect(getDataModel("../escape.csv")).rejects.toThrow();
   });
 
+  test("a file whose read fails is left out of the listing and read as not there, and the others stay", async () => {
+    await writeFile(join(dir, "good.csv"), "x,y\n", "utf8");
+    await writeFile(join(dir, "bad.parquet"), "PAR1", "utf8");
+    const failing = () => Promise.reject(Object.assign(new Error("EIO: read"), { code: "EIO" }));
+
+    expect((await listDataModels(failing)).map((m) => m.relativePath)).toEqual(["good.csv"]);
+    expect(await getDataModel("bad.parquet", failing)).toBeNull();
+  });
+
   test("profiles parquet via an injected footer reader (no real parquet bytes needed)", async () => {
     await writeFile(join(dir, "orders.parquet"), "not-real", "utf8");
     const fakeReader = async (path: string) =>

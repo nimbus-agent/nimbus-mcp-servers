@@ -140,6 +140,17 @@ describe("createLayerServer", () => {
     expect(replyText(await ask(server, "tools/call", { name: "fails" }))).toBe("a\\u202eb");
   });
 
+  test("a block that is not text is sent as it was, beside the text that is made visible", async () => {
+    const server = createLayerServer({ name: "nimbus-t", version: "0.1.0" });
+    const bidi = String.fromCodePoint(0x202e);
+    const image = { type: "image" as const, data: "aGk=", mimeType: "image/png" };
+    server.registerTool("draws", {}, () => ({
+      content: [image, { type: "text", text: `a${bidi}b` }],
+    }));
+    const reply = await ask(server, "tools/call", { name: "draws" });
+    expect(reply.result?.["content"]).toEqual([image, { type: "text", text: "a\\u202eb" }]);
+  });
+
   test("a thrown message loses the credentials and local paths it carries, and keeps the rest", async () => {
     const server = createLayerServer({ name: "nimbus-t", version: "0.1.0" });
     const secret = "layer-test-credential-0123456789";
@@ -321,7 +332,7 @@ describe("createConnectorServer", () => {
     expect(upstream.server._serverInfo).toEqual({ name: "nimbus-t", version: CONNECTORS_VERSION });
   });
 
-  test("gateway: the upstream server, declaring logging, with the same instructions", () => {
+  test("gateway: the upstream server, with the same instructions", () => {
     setConnectorMode("gateway");
     const built = createConnectorServer({ name: "nimbus-t" }, { instructions: "Read the NOTICE." });
     expect("layer" in built.server).toBe(false);
@@ -330,7 +341,6 @@ describe("createConnectorServer", () => {
       connect: unknown;
     };
     expect(typeof upstream.connect).toBe("function");
-    expect(upstream.server._capabilities).toMatchObject({ logging: {} });
     expect(upstream.server._instructions).toBe("Read the NOTICE.");
     // And with none given, none is sent.
     const plain = createConnectorServer({ name: "nimbus-t" });

@@ -113,6 +113,15 @@ describe("budget reads", () => {
   });
 });
 
+describe("a reply about another budget", () => {
+  it("is not shown as the budget asked for", async () => {
+    http = serveCost(() => json({ ...RAW_BUDGET, id: "another-budget" }));
+    await expect(call("flexera_budget_get", { budgetId: BUDGET_ID })).rejects.toThrow(
+      `Flexera's reply is not budget ${BUDGET_ID}`,
+    );
+  });
+});
+
 describe("flexera_budget_report_get", () => {
   const row = (
     month: string,

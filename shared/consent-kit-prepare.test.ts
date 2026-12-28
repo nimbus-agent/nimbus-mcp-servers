@@ -48,7 +48,6 @@ describe("prepare tool registrar", () => {
         return { disable: () => handlers.delete(name) };
       },
       tool: () => undefined,
-      sendLoggingMessage: () => Promise.resolve(),
     };
   }
 

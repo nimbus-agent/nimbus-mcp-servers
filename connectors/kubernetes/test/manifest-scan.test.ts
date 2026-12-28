@@ -107,6 +107,23 @@ describe("scanNamespacedManifest: what it accepts", () => {
     expect(scan(text)).toEqual([{ apiVersion: "v1", kind: "ConfigMap", name: "cfg" }]);
   });
 
+  it("accepts a quoted list item whose text looks like a key with a refused value", () => {
+    const text = doc(
+      "apiVersion: v1",
+      "kind: Pod",
+      "metadata:",
+      "  name: web",
+      "spec:",
+      "  containers:",
+      "    - name: web",
+      "      args:",
+      '        - "--port=80"',
+      "        - 'selector: {app: web}'",
+      '        - "match: *all*"',
+    );
+    expect(scan(text)).toEqual([{ apiVersion: "v1", kind: "Pod", name: "web" }]);
+  });
+
   it("a block scalar opened at column 0 is skipped, and ends at the next column-0 key", () => {
     const text = doc(
       "description: |-",

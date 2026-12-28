@@ -10,7 +10,6 @@ import { join } from "node:path";
 import { useStandaloneKit } from "../scripts/consent-kit-wire-fixtures.ts";
 import { createOpenPrompts } from "./consent-kit/open-prompts.ts";
 import { createConsentContext } from "./consent-kit/record.ts";
-import { createLayerServer } from "./layer-server.ts";
 
 useStandaloneKit();
 
@@ -24,7 +23,7 @@ describe("a standalone connector's second record channel", () => {
       return true;
     };
     try {
-      const context = createConsentContext(createLayerServer({ name: "d", version: "0" }), {
+      const context = createConsentContext({
         connector: "github",
         scopeEnv: "NIMBUS_MCP_TEST_WRITE_SCOPE",
         scopeKinds: ["repo"],
@@ -50,7 +49,7 @@ describe("the audit log path", () => {
       if (path === undefined) delete process.env["NIMBUS_MCP_AUDIT_LOG"];
       else process.env["NIMBUS_MCP_AUDIT_LOG"] = path;
       try {
-        return createConsentContext(createLayerServer({ name: "d", version: "0" }), cfg);
+        return createConsentContext(cfg);
       } finally {
         if (before === undefined) delete process.env["NIMBUS_MCP_AUDIT_LOG"];
         else process.env["NIMBUS_MCP_AUDIT_LOG"] = before;

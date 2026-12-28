@@ -6,9 +6,9 @@ First-party Nimbus MCP connector for [Flexera One](https://www.flexera.com/produ
 Cloud Cost Optimization. It reads cloud spend, billing centers, cost anomalies, recommendations and
 budgets. It creates, changes and deletes budgets and sets the status of a recommendation. Each write
 goes through the consent kit: in standalone mode every write is asked for, checked against the write
-scope below, and recorded (in a file only when `NIMBUS_MCP_AUDIT_LOG` is set, else in MCP log messages
-a client may not keep); in the gateway it is a write action that needs approval (`hitlRequired` is
-`["write", "delete"]`).
+scope below, and recorded (in a file only when `NIMBUS_MCP_AUDIT_LOG` is set, else only as a line on
+stderr, which a client may not keep); in the gateway it is a write action that needs approval
+(`hitlRequired` is `["write", "delete"]`).
 
 Cost comes back as the shared cost row, recommendations as the shared recommendation and budgets as
 the shared budget (`shared/cost-kit.ts`), each with Flexera's own fields beside them.

@@ -265,6 +265,23 @@ describe("iac standalone mode", () => {
     expect(cap.prompts[0]).toContain("summary not available: terraform show exited 1");
   });
 
+  for (const [why, shown, said] of [
+    ["is over the size bound", `{"x":"${"a".repeat(4 * 1024 * 1024)}"}`, "the plan is too large"],
+    ["is not JSON", "Terraform has crashed!", "terraform show did not print JSON"],
+  ] as const) {
+    it(`says there is no summary when what terraform shows ${why}, and still asks`, async () => {
+      const cap = standalone(true);
+      const { file, hash } = savedPlan();
+      script((cmd) => ({ stdout: cmd.includes("show") ? shown : "" }));
+      const args = { workingDirectory: "infra/prod", planFile: file, planSha256: hash };
+      expect(await cap.tools.callJson("iac_terraform_apply", args)).toEqual({
+        ok: true,
+        status: "applied",
+      });
+      expect(cap.prompts[0]).toContain(`summary not available: ${said}`);
+    });
+  }
+
   it("asks nothing about a plan file that is not the one its hash names", async () => {
     const cap = standalone(true);
     const { file } = savedPlan();

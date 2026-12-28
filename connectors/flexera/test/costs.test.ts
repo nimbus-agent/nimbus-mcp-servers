@@ -210,6 +210,19 @@ describe("flexera_cost_list", () => {
   });
 });
 
+describe("the billing centers a query covers by default", () => {
+  it("are not guessed when one of them cannot be read: no cost is asked for", async () => {
+    const stub = serve((req) =>
+      req.url.endsWith("/billing_centers") ? json([...CENTERS, { name: "no id" }]) : json({}),
+    );
+    http = stub;
+    await expect(call("flexera_cost_list")).rejects.toThrow(
+      "a Flexera billing center could not be read; name them in billingCenterIds",
+    );
+    expect(calls(stub).some((c) => c.url === COST_URL)).toBe(false);
+  });
+});
+
 describe("what cost can be split and measured by", () => {
   it.each([
     ["flexera_cost_dimension_list", "dimensions", { id: "vendor", name: "Cloud", type: "x" }],

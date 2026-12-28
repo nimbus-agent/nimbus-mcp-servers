@@ -102,6 +102,24 @@ describe("a reply that is a failure", () => {
     expect(await read()).toBe("monday.com: malformed response");
   });
 
+  it("says a reply was cut off, and that a change may then have been made", async () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        new ReadableStream({
+          start: (controller) => controller.error(new Error(`reset after ${TOKEN}`)),
+        }),
+      )) as unknown as typeof globalThis.fetch;
+    try {
+      expect(await read()).toBe("monday.com: the reply was cut off (reset after [redacted])");
+      expect(await comment()).toBe(
+        "monday.com: the reply was cut off (reset after [redacted]); the change may have been applied, read the item back before calling again",
+      );
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   it("never repeats the token monday echoes", async () => {
     http = serve(errors([{ message: `bad token ${TOKEN}` }]));
     expect(await read()).toBe("monday.com 200: bad token [redacted]");

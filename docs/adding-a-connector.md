@@ -129,7 +129,8 @@ const registerWriteTool = createWriteToolRegistrar(server, {
 
 That registrar is what enforces consent, the write-scope allow-list and the mutation budget. A
 connector that declares `write` or `delete` in `hitlRequired` without registering through it fails
-`bun run audit:connector-consent`, and the launcher refuses to start it with exit code `3`.
+`bun run audit:connector-consent`, and the launcher refuses to start it with exit code `3`. The audit
+also fails a connector that registers a write tool and declares neither.
 
 A tool that only reads the state a write is bound to, for the gateway to call before the approval
 prompt, is a **prepare tool**: add its id to `PREPARE_TOOL_IDS` in `shared/prepare-tool-ids.ts` and

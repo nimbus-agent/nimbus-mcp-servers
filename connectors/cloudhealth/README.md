@@ -6,9 +6,9 @@ First-party Nimbus MCP connector for [CloudHealth](https://help.cloudhealthtech.
 (VMware Tanzu CloudHealth, by Broadcom). It reads cloud spend, perspectives, budgets, cost anomalies
 and rightsizing recommendations. It creates, changes and deletes budgets and gives feedback on cost
 anomalies. Each write goes through the consent kit: in standalone mode every write is asked for,
-checked against the write scope below, and recorded (in a file only when
-`NIMBUS_MCP_AUDIT_LOG` is set, else in MCP log messages a client may not keep); in the gateway it is a write action that needs
-approval (`hitlRequired` is `["write", "delete"]`).
+checked against the write scope below, and recorded (in a file only when `NIMBUS_MCP_AUDIT_LOG` is
+set, else only as a line on stderr, which a client may not keep); in the gateway it is a write action
+that needs approval (`hitlRequired` is `["write", "delete"]`).
 
 Cost comes back as the shared cost row, recommendations as the shared recommendation and budgets as
 the shared budget (`shared/cost-kit.ts`), each with CloudHealth's own fields beside them.
