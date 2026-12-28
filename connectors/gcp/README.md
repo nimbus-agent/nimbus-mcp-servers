@@ -18,7 +18,7 @@ Bundled with Nimbus — no separate install required. The connector runs `gcloud
 ## Quickstart
 
 ```bash
-nimbus connector auth gcp
+nimbus connector auth gcp --gcp-credentials-json <path> --gcp-project-id <id>
 nimbus ask "Summarize my recent activity in Gcp"
 ```
 

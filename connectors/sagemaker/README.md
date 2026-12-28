@@ -23,7 +23,8 @@ Configure the AWS connector (access key + secret + region, or a named profile),
 which SageMaker reads via the aws CLI:
 
 ```bash
-nimbus connector auth aws
+nimbus connector auth aws --aws-profile <name> --aws-region <region>
+# or: --aws-access-key <id> --aws-secret-key <key> --aws-region <region>
 nimbus ask "Which SageMaker models were created most recently?"
 ```
 

@@ -21,7 +21,7 @@ in that case, the tools fail with the spawn error.
 ## Quickstart
 
 ```bash
-nimbus connector auth azure
+nimbus connector auth azure --azure-tenant-id <id> --azure-client-id <id> --azure-client-secret <secret>
 nimbus ask "Summarize my recent activity in Azure"
 ```
 
