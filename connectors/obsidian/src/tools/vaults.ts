@@ -121,17 +121,25 @@ function walkForVaults(dir: string, out: VaultEntry[]): void {
 
 export const VAULT_NOT_FOUND = "Vault not found in OBSIDIAN_VAULT_PATHS_JSON discovery";
 
+/** `text` as it stands between the quotes of a JSON string. */
+function insideJsonString(text: string): string {
+  return JSON.stringify(text).slice(1, -1);
+}
+
 /**
  * `message` with each vault's folder written as the vault's name. What the runtime says of a file
  * holds its full path, as it is or as a JSON string, and a vault root is not repeated to a caller.
  */
 export function withoutVaultRoots(message: string, vaults: readonly VaultEntry[]): string {
+  // The longest root first: a vault inside another is told by its own name.
+  const longestFirst = vaults
+    .map((v) => ({ root: resolve(v.root), name: v.name }))
+    .sort((a, b) => b.root.length - a.root.length);
   let out = message;
-  for (const v of vaults) {
-    const root = resolve(v.root);
-    for (const written of [root, JSON.stringify(root).slice(1, -1)]) {
-      out = out.replaceAll(written, () => v.name);
-    }
+  for (const { root, name } of longestFirst) {
+    out = out
+      .replaceAll(root, () => name)
+      .replaceAll(insideJsonString(root), () => insideJsonString(name));
   }
   return out;
 }

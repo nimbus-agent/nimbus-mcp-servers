@@ -79,10 +79,25 @@ describe("a refused file", () => {
     expect(message).toBe(`EACCES: refused, open '${join(basename(root), file)}'`);
   });
 
-  it("is named the same way where the runtime writes its path as a JSON string", () => {
+  it("is named by the inner vault where one vault lies in another", async () => {
+    const inner = join(root, "Projects", "Work");
+    fs.mkdirSync(join(inner, ".obsidian"), { recursive: true });
+    const note = join(inner, "a.md");
+    fs.writeFileSync(note, "# A note\n");
+    tools = configureVaults(root);
+
+    const message = await refusing(note, "EACCES", () => messageOfFailure("obsidian_list", {}));
+
+    expect(message).toBe(`EACCES: refused, open '${join("Work", "a.md")}'`);
+  });
+
+  it.each([
+    ["a plain name", "Notes"],
+    ["a quote in its name", 'Work "2026"'],
+  ])("is named the same way in a JSON string, for a vault with %s", (_what, name) => {
     const asJson = (path: string): string => `Received ${JSON.stringify(path)}`;
-    const name = basename(root);
-    expect(withoutVaultRoots(asJson(join(root, "alpha.md")), [{ id: vaultId, root, name }])).toBe(
+    const entry = { id: vaultId, root: join(root, name), name };
+    expect(withoutVaultRoots(asJson(join(entry.root, "alpha.md")), [entry])).toBe(
       asJson(join(name, "alpha.md")),
     );
   });
