@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.40.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.39.4...connectors-v0.40.0) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **iac:** drop iac_pulumi_preview, which never returned a preview ([#245](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/245))
+
+### Features
+
+* **iac:** drop iac_pulumi_preview, which never returned a preview ([#245](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/245)) ([008b0bc](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/008b0bc6e784b66859835c24ccbc39f89170116e))
+
 ## [0.39.4](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.39.3...connectors-v0.39.4) (2026-12-28)
 
 
