@@ -298,7 +298,7 @@ describe("gitguardian_search", () => {
 
   it("cannot match a dropped field", async () => {
     // The name is over the 200 cap, with a planted tail the shaped object no longer holds.
-    const longName = "n".repeat(250) + "PLANT-TAIL";
+    const longName = `${"n".repeat(250)}PLANT-TAIL`;
     serve(json([plantedIncident({ incident_name: longName })]));
     for (const query of ["PLANT-HASH-1", "PLANT-SHARE-4", "PLANT-ID-3", "PLANT-7", "PLANT-TAIL"]) {
       const out = await configured(() => tools.callJson("gitguardian_search", { query }));

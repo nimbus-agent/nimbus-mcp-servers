@@ -72,7 +72,7 @@ connection is by its first request. The consent rules are the same in each. What
   configured).
 
 **Observed with a real 2026-07-28 client (2026-11-24, connectors 0.17.1).** The official Python
-MCP SDK, `mcp` 2.3.0 (the TypeScript SDK's latest, 1.32.2, stops at `2025-11-25`), was run over
+MCP SDK, `mcp` 2.3.0 (the TypeScript SDK's latest, 1.32.3, stops at `2025-11-25`), was run over
 stdio against `nimbus-connector github` with a fake token and a write scope naming a repository
 that does not exist:
 
