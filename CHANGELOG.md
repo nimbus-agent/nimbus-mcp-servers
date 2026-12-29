@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.1](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.40.0...connectors-v0.40.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **deps:** update the packages of the connectors ([#247](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/247)) ([88ce31f](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/88ce31f434fd897d7f1b78f1a29f1fb04b77cc45))
+
 ## [0.40.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.39.4...connectors-v0.40.0) (2026-12-29)
 
 
