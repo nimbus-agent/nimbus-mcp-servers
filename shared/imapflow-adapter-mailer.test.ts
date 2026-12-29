@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "bun:test";
 import { ImapFlow } from "imapflow";
-import type { Transporter } from "nodemailer";
+import { createTransport, type Transporter } from "nodemailer";
 import Mail from "nodemailer/lib/mailer";
 import { idFieldsSent, imapConfig, patched } from "../scripts/imap-fixtures.ts";
 import {
@@ -126,6 +126,25 @@ describe("createNodemailerMailer", () => {
       body: "b",
     });
     expect(out).toEqual({ messageId: null, accepted: [], rejected: [] });
+  });
+
+  it("sends nothing when the sign-in name is no address, and says what to change", async () => {
+    const fake = makeFakeTransport();
+    const mailer = createNodemailerMailer({ ...smtpConfig, user: "alice" }, fake.factory);
+    await expect(mailer.send({ to: "to@example.test", subject: "s", body: "b" })).rejects.toThrow(
+      "Mail is sent from the SMTP sign-in name, and that name is not an e-mail address.",
+    );
+    expect(fake.sent).toEqual([]);
+  });
+
+  it("reports a recipient that is no address instead of dropping it", async () => {
+    // The real library, with a transport that builds the message and sends it nowhere.
+    const mailer = createNodemailerMailer(
+      smtpConfig,
+      () => createTransport({ jsonTransport: true }) as unknown as Transporter,
+    );
+    const out = await mailer.send({ to: "to@example.test, broken", subject: "s", body: "b" });
+    expect(out.rejected).toEqual(["broken"]);
   });
 
   it("stringifies nodemailer's address objects", async () => {

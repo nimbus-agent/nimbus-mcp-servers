@@ -16,10 +16,15 @@ function shipsOwnTypes(name: string): boolean {
   if (!existsSync(dir)) return true; // Not installed here — not this test's business.
   try {
     const m = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as {
+      main?: string;
       types?: string;
       typings?: string;
     };
     if (typeof m.types === "string" || typeof m.typings === "string") return true;
+    // TypeScript also takes the declarations beside the entry file. nodemailer 11 ships them that way.
+    if (m.main !== undefined && existsSync(join(dir, m.main.replace(/\.[cm]?js$/, ".d.ts")))) {
+      return true;
+    }
   } catch {
     return true;
   }
