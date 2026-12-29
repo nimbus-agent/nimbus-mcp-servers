@@ -137,7 +137,6 @@ describe("iac standalone mode", () => {
         "iac_cloudformation_stack_get",
         "iac_cloudformation_changesets_list",
         "iac_cloudformation_changeset_get",
-        "iac_pulumi_preview",
       ].sort(byToolName),
     );
     expect(standalone(true).tools.names()).toEqual([...IAC_TOOL_NAMES].sort(byToolName));

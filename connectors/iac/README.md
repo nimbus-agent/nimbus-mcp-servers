@@ -1,7 +1,7 @@
 # Iac Connector
 
-Terraform, CloudFormation and Pulumi helpers. The connector opens no sockets itself; the CLIs it
-spawns (`terraform`, `aws`, `pulumi`) are bounded by the sandbox the gateway puts them in.
+Terraform and CloudFormation helpers. The connector opens no sockets itself; the CLIs it spawns
+(`terraform`, `aws`) are bounded by the sandbox the gateway puts them in.
 
 ## Tools
 
@@ -21,7 +21,6 @@ spawns (`terraform`, `aws`, `pulumi`) are bounded by the sandbox the gateway put
 | `iac_cloudformation_stack_get` | read | `{exists:false}` or `{exists:true, status, statusReason, lastUpdatedTime}` |
 | `iac_cloudformation_changesets_list` | read | `aws cloudformation list-change-sets --stack-name <s> --no-paginate`: one page, at most 100, as `{stackName, changeSets:[{changeSetName, changeSetId, status, executionStatus, statusReason, creationTime}], more}` (`more` when AWS has another page or the page was cut; a reason is capped at 500 characters) |
 | `iac_cloudformation_changeset_get` | read | `aws cloudformation describe-change-set --stack-name <s> --change-set-name <name or ARN>`, every page of changes followed (the same 500-change and 256 KiB bounds as `changeset_create`): `{changeSetName, changeSetId, stackName, status, executionStatus, statusReason, creationTime, capabilities, parameterKeys, changes}`. Parameter **values** are never returned, only their keys. A `ChangeSetNotFound` is "change set not found". A change set named by ARN identifies its own stack, and AWS may then ignore `--stack-name`, so a reply whose `StackName` (or `StackId`) is not the requested stack is refused: "change set belongs to a different stack" |
-| `iac_pulumi_preview` | read | `pulumi preview` |
 | `iac_pulumi_up` | write | **always refused** (see below) |
 
 A prepare tool is called by the gateway before an approval prompt, to read the state the write is
@@ -75,6 +74,9 @@ Every terraform child runs with `TF_IN_AUTOMATION=1` and `TF_INPUT=0`.
   repeated), which must equal what the change set was made with.
 - `iac_pulumi_up` is refused on every door and starts nothing. Pulumi's saved update plans are
   documented as experimental, so there is no plan-bound apply to approve (OR-W34-2).
+- `iac_pulumi_preview` is gone. It answered only that `pulumi preview` had ended well, never what it
+  showed, and under the gateway it could not run at all: the sandbox there gives it no stack
+  directory and no network. Run `pulumi preview` in the stack directory yourself.
 - `iac_terraform_plan` is no longer a plain read: it saves a plan file and is scope-checked in
   standalone mode, so it needs `NIMBUS_MCP_IAC_WRITE_SCOPE` to name the directory.
 

@@ -25,7 +25,6 @@ export const IAC_TOOL_NAMES = [
   "iac_cloudformation_stack_get",
   "iac_cloudformation_changesets_list",
   "iac_cloudformation_changeset_get",
-  "iac_pulumi_preview",
   "iac_pulumi_up",
 ] as const;
 

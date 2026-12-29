@@ -221,6 +221,12 @@ module-not-found error. The rest are unaffected.
 Each entry is something a standalone setup has to change when it moves to that release. Changes
 that need nothing from you are only in the [changelog](../CHANGELOG.md).
 
+### To 0.40.0
+
+**`iac_pulumi_preview` is gone.** It started `pulumi preview` in the directory it was given and
+answered only that the command had ended well, never what it showed. Run `pulumi preview` in the
+stack directory yourself.
+
 ### To 0.23.3
 
 **`apple_calendar_event_delete` is scoped by calendar name.** Earlier versions checked a delete

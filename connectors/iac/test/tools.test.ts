@@ -220,16 +220,10 @@ describe("iac terraform (gateway mode)", () => {
 // Pulumi
 
 describe("iac pulumi", () => {
-  it("preview is unchanged", async () => {
+  it("up is the only Pulumi tool", () => {
     setConnectorMode("gateway");
-    const tools = captureTools(registerIacTools);
-    const stub = script(() => ({ stdout: "" }));
-    expect(await tools.callJson("iac_pulumi_preview", { workingDirectory: "stacks/web" })).toEqual({
-      ok: true,
-    });
-    expect(stub.calls.map((c) => c.command)).toEqual([
-      ["pulumi", "preview", "--cwd", "stacks/web", "--non-interactive"],
-    ]);
+    const names = captureTools(registerIacTools).names();
+    expect(names.filter((name) => name.includes("pulumi"))).toEqual(["iac_pulumi_up"]);
   });
 
   it("up always throws and spawns nothing, in gateway mode", async () => {
