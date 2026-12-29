@@ -101,6 +101,8 @@ exactly `I have read the CLA Document and I hereby sign the CLA`; the
 [Individual CLA](https://github.com/nimbus-agent/.github/blob/main/CLA/ICLA.md) is what you are
 signing, and contributions on behalf of an employer use the
 [Corporate CLA](https://github.com/nimbus-agent/.github/blob/main/CLA/CCLA.md).
+The check also needs every commit to carry an e-mail address of a GitHub account that has signed, and
+the account that opens the pull request to have signed too.
 
 Releases are automated: merging to `main` opens a release PR, and merging that publishes to npm with
 provenance via GitHub OIDC — no tokens, no manual step. Pre-1.0, a `feat` bumps the minor. The
