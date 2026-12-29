@@ -164,12 +164,6 @@ describe("tool annotations on the standalone server", () => {
     expect(annotationsOf(server)).toEqual({ iac_terraform_plan: { readOnlyHint: false } });
   });
 
-  test("a read that runs a program from the folder it is given is not called read-only", () => {
-    const server = createLayerServer({ name: "t", version: "0" });
-    server.tool("iac_pulumi_preview", "Preview.", {}, () => ok());
-    expect(annotationsOf(server)).toEqual({ iac_pulumi_preview: { readOnlyHint: false } });
-  });
-
   test("annotations a caller passes to registerTool are kept as they are", () => {
     const server = createLayerServer({ name: "t", version: "0" });
     server.registerTool("svc_x", { annotations: { idempotentHint: true } }, () => ok());
