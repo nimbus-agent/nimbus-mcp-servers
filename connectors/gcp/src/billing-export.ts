@@ -19,12 +19,7 @@ import { asObj } from "../../../shared/json-reply.ts";
 import { bqJobId, bqLocation, labelKey, projectId } from "./gcp-paths.ts";
 
 export type ExportGroup =
-  | "service"
-  | "sku"
-  | "project"
-  | "region"
-  | "cost_type"
-  | `label:${string}`;
+  "service" | "sku" | "project" | "region" | "cost_type" | `label:${string}`;
 
 export const EXPORT_GROUPS = ["service", "sku", "project", "region", "cost_type"] as const;
 

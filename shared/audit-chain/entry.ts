@@ -15,13 +15,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
  * but the operator can see what was read on a write's behalf.
  */
 export type AuditOutcome =
-  | "requested"
-  | "accepted"
-  | "declined"
-  | "refused"
-  | "executed"
-  | "failed"
-  | "prepared";
+  "requested" | "accepted" | "declined" | "refused" | "executed" | "failed" | "prepared";
 
 export type AuditEntry = {
   readonly ts: string;

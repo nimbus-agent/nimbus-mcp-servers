@@ -4,7 +4,7 @@ import { describe, expect, it } from "bun:test";
 import { ImapFlow } from "imapflow";
 import type { Transporter } from "nodemailer";
 import Mail from "nodemailer/lib/mailer";
-import { imapConfig, patched } from "../scripts/imap-fixtures.ts";
+import { idFieldsSent, imapConfig, patched } from "../scripts/imap-fixtures.ts";
 import {
   createImapFlowClient,
   createNodemailerMailer,
@@ -155,7 +155,7 @@ describe("the default clients (network methods swapped out)", () => {
   };
 
   it("the IMAP client constructs a real ImapFlow from its configuration", async () => {
-    const seen: { options?: unknown; locked: unknown[]; loggedOut: number } = {
+    const seen: { options?: unknown; id?: string[]; locked: unknown[]; loggedOut: number } = {
       locked: [],
       loggedOut: 0,
     };
@@ -164,6 +164,7 @@ describe("the default clients (network methods swapped out)", () => {
       {
         async connect() {
           seen.options = this["options"];
+          seen.id = await idFieldsSent(this);
         },
         async getMailboxLock(mailbox: unknown) {
           seen.locked.push(mailbox);
@@ -188,7 +189,10 @@ describe("the default clients (network methods swapped out)", () => {
       auth: { user: "u@example.test", pass: "secret" },
       logger: false,
       tls: { rejectUnauthorized: false },
+      clientInfo: { os: false },
     });
+    // The library's name, not the user's operating system. A field added by a later version fails here.
+    expect(seen.id).toEqual(["name", "version", "vendor", "support-url"]);
     expect(seen.locked).toEqual(["Archive"]);
     expect(seen.loggedOut).toBe(1);
   });

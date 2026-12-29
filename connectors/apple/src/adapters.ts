@@ -21,12 +21,12 @@
  */
 
 import { type ParsedEvent, parseICalendar } from "@nimbus-dev/sdk";
-import { ImapFlow } from "imapflow";
 import { type DAVCalendar, DAVClient } from "tsdav";
 import {
   createImapFlowClient,
   createNodemailerMailer,
   type ImapFlowFactory,
+  realImapFlow,
   type TransportFactory,
 } from "../../../shared/imapflow-adapter.ts";
 import type {
@@ -155,7 +155,7 @@ class AppleDraftAppender implements DraftAppender {
 }
 
 function realAppendFlow(user: string, pass: string): AppendCapableFlow {
-  return new ImapFlow({
+  return realImapFlow({
     host: ICLOUD_IMAP_HOST,
     port: ICLOUD_IMAP_PORT,
     secure: true,
