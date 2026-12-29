@@ -32,9 +32,9 @@ export async function idFieldsSent(client: Record<string, unknown>): Promise<str
   const fields: string[] = [];
   const connection = {
     capabilities: new Map([["ID", true]]),
-    exec: async (_command: string, [pairs]: [string[]]) => {
+    exec: (_command: string, [pairs]: [string[]]) => {
       fields.push(...pairs.filter((_, i) => i % 2 === 0));
-      return { next: (): undefined => undefined };
+      return Promise.resolve({ next: (): undefined => undefined });
     },
   };
   client["run"] = (_command: string, info: never) => id(connection as never, info);
