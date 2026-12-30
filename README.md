@@ -3,7 +3,7 @@
 Standalone, MCP-standard [**Nimbus**](https://github.com/nimbus-agent/Nimbus) connectors — usable by
 **any** MCP client (Claude Code, Cursor, Claude Desktop, …), not just the Nimbus gateway.
 
-All **107** connectors ship in one package, `@nimbus-dev/connectors`, each runnable standalone over
+All **108** connectors ship in one package, `@nimbus-dev/connectors`, each runnable standalone over
 stdio with credentials supplied from the environment.
 
 ## Quick start
@@ -158,7 +158,7 @@ This repo was a scaffold from 2026-06-18 until the connectors landed. Its origin
 "decisions to make first" — share-vs-vendor-vs-fork, the credential model outside the Vault, and the
 AGPL implications for downstream clients. All three were answered before the move: the connectors are
 consent-gated standalone, credentials come from the environment, and `NOTICE` states the tiering. It
-also proposed a package per connector; one package was chosen instead, because 107 packages means 107
+also proposed a package per connector; one package was chosen instead, because 108 packages means 108
 releases and forces `shared/` to become a versioned dependency of every connector source file that
 imports it by relative path.
 

@@ -40,8 +40,8 @@ function fixture(opts: {
 
 describe("check-connector-deps", () => {
   // A gate that reports "ok" because it scanned nothing looks identical to one that passed.
-  test("actually sees this repo's 107 connectors", () => {
-    expect(connectorDirs(ROOT)).toHaveLength(107);
+  test("actually sees this repo's 108 connectors", () => {
+    expect(connectorDirs(ROOT)).toHaveLength(108);
     expect(checkConnectorDeps()).toEqual([]);
   });
 
