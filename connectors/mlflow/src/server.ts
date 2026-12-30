@@ -13,6 +13,7 @@ import {
   runReadOnlyMcpConnector,
   type ZodToolRegistrar,
 } from "../../../shared/run-read-only-mcp-connector.ts";
+import { orMayHaveApplied } from "../../../shared/send-change.ts";
 import { filterMlflowModels } from "./search-filter.ts";
 
 /**
@@ -28,7 +29,12 @@ const api: JsonApiConfig = {
 };
 
 const mlflowGet = createJsonGetter(api);
-const mlflowPost = createJsonPoster(api);
+const post = createJsonPoster(api);
+
+/** A stage transition, the one POST of this connector. */
+function mlflowPost(path: string, body: unknown): Promise<unknown> {
+  return orMayHaveApplied(`MLflow ${path}`, () => post(path, body));
+}
 
 const TRANSITION_PATH = "/api/2.0/mlflow/model-versions/transition-stage";
 
