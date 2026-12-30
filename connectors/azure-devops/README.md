@@ -36,7 +36,7 @@ claude mcp add --scope user nimbus-azure-devops --env "AZURE_DEVOPS_ORG=contoso"
 | `AZURE_DEVOPS_PROJECTS` | no | A JSON list of project names, such as `["Payments", "Web Shop"]`. No tool touches a ticket of any other project. Unset means every project the token can see; a list that cannot be read refuses every call. |
 | `NIMBUS_MCP_AZURE_DEVOPS_WRITE_SCOPE` | standalone writes only | The write allow-list; see [The writes](#the-writes). Unset means no write is authorised. |
 
-All are read on every call. The host is fixed. No redirect is followed, so the token never goes
+The write allow-list is read at start, the other three on every call. The host is fixed. No redirect is followed, so the token never goes
 along with one. Azure DevOps answers a token it does not accept with a redirect to its sign-in page
 as often as with a 401: both are reported as "sign in again". Requests time out after 15 seconds.
 
@@ -60,7 +60,9 @@ mention or an image from another site.
 All five need owner approval. A new ticket and a comment are declared recoverable, because a person
 can delete them in Azure DevOps. The other three overwrite something, so each reads the ticket
 first, shows the old and the new value in the approval prompt, and keeps the whole old value in the
-audit record (when `NIMBUS_MCP_AUDIT_LOG` is set), from which it can be put back.
+audit record (when `NIMBUS_MCP_AUDIT_LOG` is set), from which it can be put back. The value is read
+for the record right after the approval; if just that read fails, the change is still made and the
+record says that the old value could not be read.
 
 - **What is changed is what was shown.** The three changes need the `revision` that
   `azure_devops_ticket_get` gave. If anybody changed the ticket since, nothing is asked and nothing
@@ -72,8 +74,8 @@ audit record (when `NIMBUS_MCP_AUDIT_LOG` is set), from which it can be put back
 - The rules of the project's process always apply: this connector never asks to bypass them.
 - Nothing is sent twice. A failure says whether nothing was changed or the change may have been
   applied.
-- `confirmed` is `true` when Azure DevOps' answer shows the new title, state or assignee. A
-  description is not compared, since Azure DevOps may clean its HTML.
+- `confirmed` is `true` when Azure DevOps' answer shows the new title, state or assignee. Of a new
+  description only the format is compared, since Azure DevOps may clean its HTML.
 
 Outside the gateway, scope them with `NIMBUS_MCP_AZURE_DEVOPS_WRITE_SCOPE`, a comma-separated list
 of exact terms:

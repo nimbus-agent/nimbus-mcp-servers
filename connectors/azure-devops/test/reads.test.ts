@@ -162,7 +162,17 @@ describe("azure_devops_ticket_type_list", () => {
     expect(await refusalOf(types("Payroll", { AZURE_DEVOPS_PROJECTS: '["Payments"]' }))).toBe(
       'project "Payroll" is not in AZURE_DEVOPS_PROJECTS',
     );
-    for (const project of ["", "  ", "..", "a/b", "a\\b", "a,b", "a\nb", "x".repeat(65)]) {
+    for (const project of [
+      "",
+      "  ",
+      "..",
+      "a/b",
+      "a\\b",
+      "a,b",
+      "a\nb",
+      "a\ud800",
+      "x".repeat(65),
+    ]) {
       expect(await caught(types(project))).toBeInstanceOf(Error);
     }
     expect(http.calls).toEqual([]);

@@ -69,7 +69,7 @@ async function current({ ticketId, revision }: Target) {
   const ticket = await readTicket(settings, ticketId);
   if (ticket.revision !== revision) {
     throw new Error(
-      `ticket ${String(ticketId)} has changed: it is at revision ${String(ticket.revision)}, not ${String(revision)}; read it again; nothing was changed`,
+      `ticket ${String(ticketId)} has changed: it is at revision ${String(ticket.revision)}, not ${String(revision)}; read it again`,
     );
   }
   return { settings, ticket };
@@ -89,6 +89,12 @@ function descriptionChange({ description }: Ticket, format: TextFormat): Obj {
         }
       : {}),
   };
+}
+
+/** Of a text only the format is compared: Azure DevOps cleans the HTML it is given. */
+function holdsDescription(after: Ticket, text: string, format: TextFormat): boolean {
+  const stored = after.description;
+  return text.trim() === "" ? (stored?.text ?? "").trim() === "" : stored?.format === format;
 }
 
 interface UpdateArgs extends Target {
@@ -122,8 +128,9 @@ export async function planUpdate(args: UpdateArgs): Promise<TicketChange> {
     operations,
     changes,
     before,
-    // Not compared: Azure DevOps cleans the HTML it is given, so a stored text may differ rightly.
-    holds: (after) => title === undefined || after.title === title,
+    holds: (after) =>
+      (title === undefined || after.title === title) &&
+      (description === undefined || holdsDescription(after, description, format)),
     now: (after) => ({
       ...(title === undefined ? {} : { title: after.title }),
       ...(description === undefined
@@ -140,7 +147,7 @@ export async function planState(args: Target & { state: string }): Promise<Ticke
   if (!states.some(({ name }) => name === args.state)) {
     const others = states.length === 0 ? "" : `, but: ${states.map((s) => s.name).join(", ")}`;
     throw new Error(
-      `a ${ticket.type} in "${ticket.project}" has no state "${args.state}"${others}; nothing was changed`,
+      `a ${ticket.type} in "${ticket.project}" has no state "${args.state}"${others}`,
     );
   }
   return {

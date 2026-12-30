@@ -118,10 +118,10 @@ function waitText(headers: Headers): string {
   return seconds > 0 ? `; try again in ${String(seconds)} s` : "";
 }
 
-function failure(res: Response, text: string): AzureDevopsError {
-  const reason =
-    capText(str(asRecord(jsonOrUndefined(text))?.["message"]) ?? text.trim(), MAX_REASON) ??
-    "no reason given";
+function failure(res: Response, text: string, token: string): AzureDevopsError {
+  const said = str(asRecord(jsonOrUndefined(text))?.["message"]) ?? text.trim();
+  // Once more, before it is cut: JSON can write any character of the token as an escape.
+  const reason = capText(withoutToken(said, token), MAX_REASON) ?? "no reason given";
   const start = `${LABEL} ${String(res.status)}: `;
   switch (res.status) {
     case 401:
@@ -150,7 +150,7 @@ async function exchange(settings: AzureSettings, path: string, init: RequestInit
   const res = await guardedFetch(LABEL, url, { ...init, headers }, { fetch: transport });
   // Before anything is cut to length: half a token would no longer be recognised.
   const text = withoutToken(await textOf(res), settings.token);
-  if (!res.ok) throw failure(res, text);
+  if (!res.ok) throw failure(res, text, settings.token);
   const answer = asRecord(jsonOrUndefined(text));
   if (answer === undefined) {
     throw new AzureDevopsError(`${LABEL}: the answer is not a JSON object`, true);
@@ -164,6 +164,16 @@ export async function azureRead(settings: AzureSettings, path: string): Promise<
     return await exchange(settings, path, { method: "GET" });
   } catch (err) {
     throw new Error(withoutToken(messageOf(err), settings.token));
+  }
+}
+
+/** What comes before a change is sent: when it fails, the failure says that nothing was changed. */
+export async function beforeSending<T>(prepare: () => Promise<T>): Promise<T> {
+  try {
+    return await prepare();
+  } catch (err) {
+    const text = messageOf(err);
+    throw new Error(text.endsWith(NOT_CHANGED) ? text : text + NOT_CHANGED);
   }
 }
 

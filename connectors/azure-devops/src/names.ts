@@ -11,14 +11,17 @@ const isLineBreakOrTab = (c: number): boolean => c === 0x09 || c === 0x0a || c =
 const someCode = (text: string, test: (code: number) => boolean): boolean =>
   Array.from(text).some((char) => test(char.codePointAt(0) ?? 0));
 
-/** One line that says something: no control character, no line break, not only whitespace. */
+/**
+ * One line that says something: no control character, no line break, not only whitespace, and no
+ * half of a surrogate pair, which no address can carry.
+ */
 export function isLine(text: string): boolean {
-  return text.trim() !== "" && !someCode(text, isControl);
+  return text.trim() !== "" && text.isWellFormed() && !someCode(text, isControl);
 }
 
 /** A longer text: a tab and line breaks are fine, other control characters are not. */
 export function isLongText(text: string): boolean {
-  return !someCode(text, (c) => isControl(c) && !isLineBreakOrTab(c));
+  return text.isWellFormed() && !someCode(text, (c) => isControl(c) && !isLineBreakOrTab(c));
 }
 
 /** `.` and `..` would be taken out of an address by any URL parser. */

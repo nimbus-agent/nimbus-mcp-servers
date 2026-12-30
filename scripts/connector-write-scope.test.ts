@@ -80,11 +80,13 @@ const WRITES: ConnectorWrites = {
 interface ReadBefore {
   readonly reply: (request: RecordedRequest) => StubReply | undefined;
   readonly requests: number;
+  /** What a read is sent as: anything else would be a change nobody was asked about. */
+  readonly method: "GET" | "POST";
 }
 
-const mondayItem: ReadBefore = { reply: beforeReply, requests: 1 };
+const mondayItem: ReadBefore = { reply: beforeReply, requests: 1, method: "POST" };
 /** Answers a GET only, so a change that went out unasked would fail the test. */
-const azureTicket: ReadBefore = { reply: azure(), requests: 1 };
+const azureTicket: ReadBefore = { reply: azure(), requests: 1, method: "GET" };
 
 /** Write tools that read their target before they ask, and how that is answered. */
 const READS_BEFORE_ASKING: Readonly<Record<string, ReadBefore>> = {
@@ -172,7 +174,13 @@ async function callUnplugged(
   tool: string,
   args: Record<string, unknown>,
   read: (request: RecordedRequest) => StubReply | undefined = () => undefined,
-): Promise<{ answer: unknown; requests: number; commands: string[]; sent: string[] }> {
+): Promise<{
+  answer: unknown;
+  requests: number;
+  commands: string[];
+  sent: string[];
+  methods: string[];
+}> {
   const http = stubFetch(read);
   const spawn = stubSpawn();
   try {
@@ -185,6 +193,7 @@ async function callUnplugged(
       requests: http.calls.length + spawn.calls.length,
       commands: spawn.calls.map((c) => c.command.filter((a) => /^[a-z]+$/.test(a)).join(" ")),
       sent: http.calls.map((c) => c.body ?? ""),
+      methods: http.calls.map((c) => c.method),
     };
   } finally {
     spawn.restore();
@@ -296,7 +305,7 @@ describe("standalone write scope", () => {
             const capture = await standalone(id, target, true);
             await withSavedPlan(given, async (args) => {
               const read = READS_BEFORE_ASKING[tool];
-              const { answer, requests, commands, sent } = await callUnplugged(
+              const { answer, requests, commands, sent, methods } = await callUnplugged(
                 capture,
                 tool,
                 completeArgs(capture, tool, args),
@@ -313,6 +322,7 @@ describe("standalone write scope", () => {
               expect(commands).toEqual(readsPlan ? ["terraform show"] : []);
               expect(requests).toBe(commands.length + (read?.requests ?? 0));
               expect(sent.filter((body) => body.includes("mutation"))).toEqual([]);
+              expect(methods.filter((method) => method !== read?.method)).toEqual([]);
             });
           });
         });

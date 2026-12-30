@@ -113,7 +113,7 @@ describe("azure_devops_ticket_create", () => {
   it("sends nothing for a project that is not listed or arguments it cannot use", async () => {
     http = serve(made());
     expect(await refusalOf(create({ title: "x" }, { AZURE_DEVOPS_PROJECTS: '["Pay"]' }))).toBe(
-      'project "Web Shop" is not in AZURE_DEVOPS_PROJECTS',
+      'project "Web Shop" is not in AZURE_DEVOPS_PROJECTS; nothing was changed',
     );
     expect(await refusalOf(create({ title: "x", format: "html" }))).toBe(
       "format is only for a description, and none is given; nothing was changed",
@@ -123,6 +123,9 @@ describe("azure_devops_ticket_create", () => {
       { title: "   " },
       { title: "a\nb" },
       { title: "a\u001bb" },
+      { title: "a\ud800" },
+      { title: "x", type: "a\ud800" },
+      { title: "x", description: "a\ud800" },
       { title: "x".repeat(256) },
       { title: "x", type: "a/b" },
       { title: "x", type: ".." },
@@ -172,7 +175,7 @@ describe("azure_devops_ticket_comment_add", () => {
   it("does not comment in a project that is not listed, nor with nothing to say", async () => {
     http = serve(commented);
     expect(await refusalOf(comment({ body: "x" }, { AZURE_DEVOPS_PROJECTS: '["Pay"]' }))).toBe(
-      'project "Web Shop" is not in AZURE_DEVOPS_PROJECTS',
+      'project "Web Shop" is not in AZURE_DEVOPS_PROJECTS; nothing was changed',
     );
     for (const body of ["", " \n ", "a\u0007b", "x".repeat(32_001)]) {
       expect(await caught(comment({ body }))).toBeInstanceOf(Error);
@@ -210,7 +213,12 @@ describe("azure_devops_ticket_update", () => {
   });
 
   it("changes a description with its format, also to an empty one", async () => {
-    http = serve(after({}, { multilineFieldsFormat: { "System.Description": "markdown" } }));
+    http = serve(
+      after(
+        { "System.Description": "" },
+        { multilineFieldsFormat: { "System.Description": "markdown" } },
+      ),
+    );
     expect(await update({ description: "" })).toMatchObject({
       confirmed: true,
       description_format: "markdown",
@@ -237,6 +245,18 @@ describe("azure_devops_ticket_update", () => {
     expect(await update({ title: "Better title" })).toMatchObject({
       confirmed: false,
       title: "Something else",
+    });
+  });
+
+  it("does not confirm a description the answer shows in the old format, or not emptied", async () => {
+    http = serve(after({}));
+    expect(await update({ description: "new" })).toMatchObject({
+      confirmed: false,
+      description_format: "html",
+    });
+    expect(await update({ description: "" })).toMatchObject({ confirmed: false });
+    expect(await update({ description: "<p>new</p>", format: "html" })).toMatchObject({
+      confirmed: true,
     });
   });
 
@@ -360,11 +380,25 @@ describe("what the three changes share", () => {
   it("no ticket of a project that is not listed is changed", async () => {
     http = serve(after({}));
     const env = { AZURE_DEVOPS_PROJECTS: '["Payments"]' };
-    const text = 'project "Web Shop" is not in AZURE_DEVOPS_PROJECTS';
+    const text = 'project "Web Shop" is not in AZURE_DEVOPS_PROJECTS; nothing was changed';
     expect(await refusalOf(update({ title: "x" }, env))).toBe(text);
     expect(await refusalOf(setState({ state: "Active" }, env))).toBe(text);
     expect(await refusalOf(assign({ assignee: "" }, env))).toBe(text);
     expect(changes(http)).toEqual([]);
+  });
+
+  it("a read before the write that fails says that nothing was changed", async () => {
+    http = serve({ status: 500, body: refusal("boom") });
+    const text = "Azure DevOps 500: boom; nothing was changed";
+    expect(await refusalOf(update({ title: "x" }))).toBe(text);
+    expect(await refusalOf(setState({ state: "Active" }))).toBe(text);
+    expect(await refusalOf(assign({ assignee: "" }))).toBe(text);
+    expect(await refusalOf(comment({ body: "x" }))).toBe(text);
+    http.restore();
+    http = serve((request) =>
+      request.url.includes("/workitemtypes") ? { status: 500, body: refusal("boom") } : ticket(),
+    );
+    expect(await refusalOf(setState({ state: "Active" }))).toBe(text);
   });
 
   it("the rules of the company's process are never switched off", async () => {

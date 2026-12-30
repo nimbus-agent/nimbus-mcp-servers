@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import {
   caught,
   type FetchStub,
@@ -212,6 +212,40 @@ describe("a failure", () => {
     http = serve({ status: 400, body: refusal(reason) });
     const text = await messageOf(read());
     expect(text).toBe(`Azure DevOps 400: ${"y".repeat(590)}[redacted]...[truncated]`);
+  });
+
+  it("takes out a token that comes back in an escaped form, also where the text is cut", async () => {
+    const escaped = Array.from(
+      SENT_TOKEN,
+      (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+    );
+    http = serve({ status: 400, body: `{"message":"${"y".repeat(580)}${escaped.join("")}"}` });
+    expect(await messageOf(read())).toBe(`Azure DevOps 400: ${"y".repeat(580)}[redacted]`);
+  });
+
+  it("the time limit also ends an answer that has begun and never ends", async () => {
+    const limit = new AbortController();
+    const timeout = spyOn(AbortSignal, "timeout").mockImplementation(() => limit.signal);
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (_url: string, init: RequestInit) => {
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"id":'));
+          init.signal?.addEventListener("abort", () => controller.error(new Error("too late")));
+          setTimeout(() => limit.abort(), 5);
+        },
+      });
+      return new Response(body);
+    }) as unknown as typeof fetch;
+    try {
+      expect(await messageOf(write())).toBe(
+        `Azure DevOps: the answer was cut off (too late)${MAYBE}`,
+      );
+      expect(timeout).toHaveBeenCalledWith(15_000);
+    } finally {
+      globalThis.fetch = original;
+      timeout.mockRestore();
+    }
   });
 
   it("never shows the token, whatever it comes back in", async () => {

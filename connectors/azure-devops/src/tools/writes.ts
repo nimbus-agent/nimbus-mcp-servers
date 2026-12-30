@@ -33,7 +33,7 @@ import {
   titleOperation,
   writtenTicket,
 } from "../changes.ts";
-import { azureWrite, MAYBE_CHANGED } from "../client.ts";
+import { azureWrite, beforeSending, MAYBE_CHANGED } from "../client.ts";
 import { type AzureSettings, azureSettings, requireListed } from "../settings.ts";
 import { pageOf, readTicket, VERSION } from "../ticket.ts";
 
@@ -61,7 +61,7 @@ function settingsFor(args: NewTicket): AzureSettings {
 }
 
 async function createTicket(args: NewTicket) {
-  const settings = settingsFor(args);
+  const settings = await beforeSending(async () => settingsFor(args));
   const { project, type, title, description, format } = args;
   const at = `/${encodeURIComponent(project)}/_apis/wit/workitems/$${encodeURIComponent(type)}`;
   const answer = await azureWrite(settings, {
@@ -88,8 +88,10 @@ interface NewComment {
 }
 
 async function addComment({ ticketId, body, format = "markdown" }: NewComment) {
-  const settings = azureSettings();
-  const { project } = await readTicket(settings, ticketId);
+  const { settings, project } = await beforeSending(async () => {
+    const at = azureSettings();
+    return { settings: at, project: (await readTicket(at, ticketId)).project };
+  });
   const at = `/${encodeURIComponent(project)}/_apis/wit/workItems/${String(ticketId)}/comments`;
   const answer = await azureWrite(settings, {
     method: "POST",
@@ -135,7 +137,8 @@ function registerAdditions({ registerWriteTool }: Writes): void {
       mutates: "azure_devops.ticket.comment",
       recoverable: true,
       scopeTargetOf: ticketScope,
-      summarize: async (p) => namedTicket(await readTicket(azureSettings(), p.ticketId)),
+      summarize: (p) =>
+        beforeSending(async () => namedTicket(await readTicket(azureSettings(), p.ticketId))),
       // A comment has no revision to test: this looks at the ticket's name and project once more.
       approvesSummary: true,
     },
@@ -149,8 +152,11 @@ function registerAdditions({ registerWriteTool }: Writes): void {
   );
 }
 
+type Plan<T> = (args: T) => Promise<TicketChange>;
+
 /** What the three changes share: the old value is asked about, and recorded so it can be put back. */
-function changeGuards<T extends { ticketId: number }>(plan: (args: T) => Promise<TicketChange>) {
+function changeGuards<T extends { ticketId: number }>(planned: Plan<T>) {
+  const plan = (p: T) => beforeSending(() => planned(p));
   return {
     recoverable: false,
     scopeTargetOf: ticketScope,
@@ -159,8 +165,8 @@ function changeGuards<T extends { ticketId: number }>(plan: (args: T) => Promise
   };
 }
 
-function changeHandler<T>(plan: (args: T) => Promise<TicketChange>) {
-  return async (p: T) => jsonResult(await applyChange(await plan(p)));
+function changeHandler<T>(planned: Plan<T>) {
+  return async (p: T) => jsonResult(await applyChange(await beforeSending(() => planned(p))));
 }
 
 function registerChanges({ registerWriteTool }: Writes): void {
