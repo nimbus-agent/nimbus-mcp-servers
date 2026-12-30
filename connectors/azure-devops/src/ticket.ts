@@ -119,7 +119,7 @@ export async function readTypes(settings: AzureSettings, project: string): Promi
   const path = `/${encodeURIComponent(project)}/_apis/wit/workitemtypes?api-version=${VERSION}`;
   const answer = await azureRead(settings, path);
   if (!Array.isArray(answer["value"])) {
-    throw new Error(`Azure DevOps: the answer does not list the types of "${project}"`);
+    throw new TypeError(`Azure DevOps: the answer does not list the types of "${project}"`);
   }
   return answer["value"].flatMap(typeOf);
 }

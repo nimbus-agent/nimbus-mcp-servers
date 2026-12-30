@@ -100,7 +100,7 @@ async function addComment({ ticketId, body, format = "markdown" }: NewComment) {
     body: { text: body },
   });
   if (!Number.isSafeInteger(answer["id"])) {
-    throw new Error(`Azure DevOps: the answer does not show the comment${MAYBE_CHANGED}`);
+    throw new TypeError(`Azure DevOps: the answer does not show the comment${MAYBE_CHANGED}`);
   }
   return jsonResult({
     ok: true,
