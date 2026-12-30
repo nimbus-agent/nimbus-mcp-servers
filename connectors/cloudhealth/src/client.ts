@@ -8,6 +8,7 @@ import {
 import { at, listOrEmpty } from "../../../shared/json-reply.ts";
 import { fetchWithTimeout } from "../../../shared/mcp-tool-kit.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
+import { mayHaveApplied } from "../../../shared/send-change.ts";
 
 const LABEL = "CloudHealth";
 const REST_BASE = "https://chapi.cloudhealthtech.com";
@@ -24,7 +25,7 @@ const TOKEN_LIFE_MS = 14 * 60_000;
 
 const LOGIN = "mutation Login($apiKey: String!) { loginAPI(apiKey: $apiKey) { accessToken } }";
 
-const UNSURE = "the change may have been made, read it back before retrying";
+const UNSURE = mayHaveApplied();
 
 type Data = Record<string, unknown>;
 type Variables = Record<string, unknown>;

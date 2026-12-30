@@ -225,3 +225,20 @@ describe("unleash_feature_toggle (standalone mode)", () => {
     expect(stub.calls.map((c) => c.method)).toEqual(["GET", "POST", "GET"]);
   });
 });
+
+describe("a toggle that times out", () => {
+  it("says the change may have been applied", async () => {
+    setConnectorMode("gateway");
+    const tools = captureTools(registerUnleashTools);
+    serve(() => {
+      throw new DOMException("The operation was aborted.", "AbortError");
+    });
+    await configured(async () => {
+      await expect(
+        tools.call("unleash_feature_toggle", { ...ARGS, enabled: true }),
+      ).rejects.toThrow(
+        "/environments/production/on: no answer in time; the change may have been applied, read it back before retrying",
+      );
+    });
+  });
+});

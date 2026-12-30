@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.41.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.40.1...connectors-v0.41.0) (2026-12-30)
+
+
+### Features
+
+* **azure-devops:** a connector for tickets, each change with approval ([#253](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/253)) ([c2bd4ab](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/c2bd4ab2fbbbde1824830c22536e669081a1add7))
+
+## [0.40.1](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.40.0...connectors-v0.40.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **deps:** update the packages of the connectors ([#247](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/247)) ([88ce31f](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/88ce31f434fd897d7f1b78f1a29f1fb04b77cc45))
+
+## [0.40.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.39.4...connectors-v0.40.0) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **iac:** drop iac_pulumi_preview, which never returned a preview ([#245](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/245))
+
+### Features
+
+* **iac:** drop iac_pulumi_preview, which never returned a preview ([#245](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/245)) ([008b0bc](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/008b0bc6e784b66859835c24ccbc39f89170116e))
+
 ## [0.39.4](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.39.3...connectors-v0.39.4) (2026-12-28)
 
 

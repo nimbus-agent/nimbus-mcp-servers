@@ -2,7 +2,7 @@ import { fetchWithTimeout } from "@nimbus-dev/sdk/connector-kit";
 import { requiredBaseUrl } from "../../../shared/env-json-api.ts";
 import { guardedFetch } from "../../../shared/guarded-fetch.ts";
 import { encodeBasicAuthHeader } from "../../../shared/mcp-tool-kit.ts";
-import { CHANGE_MAY_HAVE_BEEN_APPLIED } from "../../../shared/send-change.ts";
+import { orMayHaveApplied } from "../../../shared/send-change.ts";
 
 export function jenkinsBaseUrl(): string {
   return requiredBaseUrl("JENKINS_BASE_URL");
@@ -162,18 +162,9 @@ export async function jenkinsPost(
   // `/stop` (and some `/build`s) with a 302 to the build or job page, so a 3xx whose Location is on
   // this same Jenkins is the server saying "done", and is read as success. Any other 3xx (another
   // origin, or no Location) is refused: the POST reached Jenkins, so it may have run.
-  let res: Response;
-  try {
-    res = await fetchWithTimeout(url, { method: "POST", headers, redirect: "manual" }, 15_000);
-  } catch (error) {
-    // The SDK aborts at the timeout and this call supplies no caller cancellation signal.
-    if (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError")) {
-      throw new Error(`Jenkins write timed out. The change ${CHANGE_MAY_HAVE_BEEN_APPLIED}.`, {
-        cause: error,
-      });
-    }
-    throw error;
-  }
+  const res = await orMayHaveApplied("Jenkins write", () =>
+    fetchWithTimeout(url, { method: "POST", headers, redirect: "manual" }, 15_000),
+  );
   if (res.status === 307 || res.status === 308) {
     // Unlike 301/302/303 (the POST was handled; go see the result), a 307 or 308 asks for the SAME
     // POST to be sent again at Location. Jenkins has not said the write happened, and replaying it

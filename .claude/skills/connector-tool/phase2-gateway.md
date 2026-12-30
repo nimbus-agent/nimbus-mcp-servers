@@ -83,7 +83,7 @@ These gates scan the installed package, whatever the class:
 - `connector-code-execution-sync.test.ts`: every tool of a process-spawning connector (`athena`,
   `aws`, `azure`, `bigquery`, `cloud-logging`, `cloudwatch`, `gcp`, `iac`, `kubernetes`,
   `sagemaker`, `vertex-ai`) is classified. A new read goes in `REVIEWED_PROCESS_CONNECTORS.<id>.reads`.
-  Terraform/pulumi tools that run on a directory go in the code-execution list; an aws-backed iac read
+  Terraform tools that run on a directory go in the code-execution list; an aws-backed iac read
   is a reviewed read in `REVIEWED_PROCESS_CONNECTORS.iac.reads` (precedent:
   `iac_cloudformation_stack_get`).
 - `remote-content.sync.test.ts`: it pins handler code shapes of existing writes, so even a

@@ -22,7 +22,7 @@ Configure the GCP connector (service-account JSON key path + project id), which
 Vertex AI reads via the gcloud CLI:
 
 ```bash
-nimbus connector auth gcp
+nimbus connector auth gcp --gcp-credentials-json <path> --gcp-project-id <id>
 nimbus ask "Which Vertex AI models were updated this month?"
 ```
 

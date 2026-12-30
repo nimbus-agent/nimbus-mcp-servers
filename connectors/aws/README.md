@@ -16,7 +16,8 @@ installed and on `PATH`; with it missing, the tools fail with the spawn error.
 ## Quickstart
 
 ```bash
-nimbus connector auth aws
+nimbus connector auth aws --aws-profile <name> --aws-region <region>
+# or: --aws-access-key <id> --aws-secret-key <key> --aws-region <region>
 nimbus ask "Summarize my recent activity in Aws"
 ```
 

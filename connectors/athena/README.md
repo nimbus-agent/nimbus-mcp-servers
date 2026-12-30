@@ -22,7 +22,8 @@ Configure the AWS connector (access key + secret + region, or a named profile),
 which Athena reads via the aws CLI:
 
 ```bash
-nimbus connector auth aws
+nimbus connector auth aws --aws-profile <name> --aws-region <region>
+# or: --aws-access-key <id> --aws-secret-key <key> --aws-region <region>
 nimbus ask "What tables are in my analytics database in Athena?"
 ```
 

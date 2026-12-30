@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { ImapFlow } from "imapflow";
 import { DAVClient } from "tsdav";
-import { patched } from "../../../scripts/imap-fixtures.ts";
+import { idFieldsSent, patched } from "../../../scripts/imap-fixtures.ts";
 import {
   type AppendCapableFlow,
   buildRfc822Message,
@@ -190,12 +190,15 @@ describe("createAppleDraftAppender", () => {
  */
 describe("the default client factories", () => {
   it("the draft appender drives a real ImapFlow for iCloud over implicit TLS", async () => {
-    const seen: { options?: unknown; appended?: unknown[]; loggedOut: number } = { loggedOut: 0 };
+    const seen: { options?: unknown; id?: string[]; appended?: unknown[]; loggedOut: number } = {
+      loggedOut: 0,
+    };
     await patched(
       ImapFlow.prototype,
       {
         async connect() {
           seen.options = this["options"];
+          seen.id = await idFieldsSent(this);
         },
         async append(...args: unknown[]) {
           seen.appended = args;
@@ -218,7 +221,10 @@ describe("the default client factories", () => {
       secure: true,
       auth: { user: "me@icloud.test", pass: "app-pw" },
       logger: false,
+      clientInfo: { os: false },
     });
+    // The library's name, not the user's operating system.
+    expect(seen.id).toEqual(["name", "version", "vendor", "support-url"]);
     expect(seen.appended?.[0]).toBe(DRAFTS_MAILBOX);
     expect(seen.appended?.[2]).toEqual(["\\Draft"]);
     expect(seen.loggedOut).toBe(1);

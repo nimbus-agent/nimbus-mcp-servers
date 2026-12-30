@@ -43,7 +43,7 @@ describe("the registry liveness workflow", () => {
   const sign = parsed.jobs["sign"] as Job;
   const checkSteps = check.steps ?? [];
   const signSteps = sign.steps ?? [];
-  const HARDEN = "step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c";
+  const HARDEN = "step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c";
   const ACTION =
     "nimbus-agent/Nimbus/packages/github-actions/registry-action@f3c4caeecadffe2fe0891417470910d8c49ab705";
 

@@ -203,6 +203,19 @@ describe("azure_app_service_restart", () => {
     });
   }
 
+  it("says a restart that timed out or was redirected may have been applied", async () => {
+    azure(() => {
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    });
+    expect(await call("azure_app_service_restart", ARGS)).toEndWith(
+      "/web/restart: no answer in time; the change may have been applied, read it back before retrying",
+    );
+    azure(() => ({ status: 302, body: "", headers: { location: "/elsewhere" } }));
+    expect(await call("azure_app_service_restart", ARGS)).toContain(
+      "the change may or may not have been applied",
+    );
+  });
+
   it("passes on a 403 and a 409, and names a 404", async () => {
     azure(() => reply(403, { error: { code: "AuthorizationFailed" } }));
     expect(await call("azure_app_service_restart", ARGS)).toContain("403: ");

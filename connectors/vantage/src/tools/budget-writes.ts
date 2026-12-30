@@ -5,6 +5,7 @@ import { utcDay } from "../../../../shared/cost-kit.ts";
 import { optionalEnv } from "../../../../shared/env-json-api.ts";
 import { mcpJsonResult as jsonResult } from "../../../../shared/mcp-tool-kit.ts";
 import { asRecord } from "../../../../shared/search-filter.ts";
+import { orMayHaveApplied } from "../../../../shared/send-change.ts";
 import {
   type BudgetWriteArgs,
   budgetBody,
@@ -70,7 +71,7 @@ async function write(
   missing?: string,
 ): Promise<unknown> {
   try {
-    return await send(method, path, body);
+    return await orMayHaveApplied(`Vantage ${method} ${path}`, () => send(method, path, body));
   } catch (err) {
     const status = vantageStatus(err);
     if (status === 403 && err instanceof Error) {

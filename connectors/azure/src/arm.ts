@@ -26,6 +26,7 @@ import {
 } from "../../../shared/cloud-rest.ts";
 import { asObj } from "../../../shared/json-reply.ts";
 import { runCliJsonThrowing } from "../../../shared/run-cli-json.ts";
+import { orMayHaveApplied } from "../../../shared/send-change.ts";
 
 export const ARM_BASE = "https://management.azure.com";
 const LOGIN_BASE = "https://login.microsoftonline.com";
@@ -79,7 +80,12 @@ export type ArmCall = (
   path: string,
   query: Record<string, string>,
   body?: unknown,
-  opts?: { readonly headers?: Record<string, string>; readonly timeoutMs?: number },
+  opts?: {
+    readonly headers?: Record<string, string>;
+    readonly timeoutMs?: number;
+    /** A POST that reads (a cost query). Every other request but a GET is a write. */
+    readonly read?: boolean;
+  },
 ) => Promise<ArmReply>;
 
 function defaultAzToken(): Promise<unknown> {
@@ -194,6 +200,10 @@ function retryAfter(res: Response): number | null {
   return null;
 }
 
+function isRedirect(status: number): boolean {
+  return status >= 300 && status < 400;
+}
+
 /** A client that signs every request; one token cache per client. */
 export function armClient(deps: ArmDeps = {}): ArmCall {
   const fetchImpl: ArmFetch = deps.fetch ?? ((url, init) => fetch(url, init));
@@ -234,21 +244,26 @@ export function armClient(deps: ArmDeps = {}): ArmCall {
       ...opts?.headers,
     };
     if (body !== undefined) headers["Content-Type"] = "application/json";
-    const res = await fetchImpl(url.toString(), {
-      method,
-      headers,
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      redirect: "manual",
-      signal: timeoutSignal(opts?.timeoutMs ?? ARM_TIMEOUT_MS),
-    });
+    const send = async () => {
+      const answer = await fetchImpl(url.toString(), {
+        method,
+        headers,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        redirect: "manual",
+        signal: timeoutSignal(opts?.timeoutMs ?? ARM_TIMEOUT_MS),
+      });
+      // Under the same limit: a body that stalls is a timeout too.
+      return { res: answer, text: isRedirect(answer.status) ? "" : await answer.text() };
+    };
     const prefix = `Azure ${method} ${path}`;
-    if (res.status >= 300 && res.status < 400) {
+    const isRead = method === "GET" || opts?.read === true;
+    const { res, text } = await (isRead ? send() : orMayHaveApplied(prefix, send));
+    if (isRedirect(res.status)) {
       throw new ArmError(
-        `${prefix}: the server answered with a redirect (${String(res.status)}); it was not followed${method === "GET" || method === "POST" ? "" : ", and the change may or may not have been applied"}`,
+        `${prefix}: the server answered with a redirect (${String(res.status)}); it was not followed${isRead ? "" : ", and the change may or may not have been applied"}`,
         res.status,
       );
     }
-    const text = await res.text();
     if (!res.ok) {
       if (res.status === 401) bearer.drop();
       throw new ArmError(

@@ -12,7 +12,7 @@ export const NOT_HTTP = new Map<string, string>([
   ["obsidian", "reads a local vault directory; no network"],
   ["storybook", "reads a local storybook static build; no network"],
   ["workday", "spawns the Workday CLI rather than fetching"],
-  ["iac", "spawns terraform/opentofu rather than fetching"],
+  ["iac", "spawns terraform and aws rather than fetching"],
   ["apple", "drives local AppleScript/CalDAV, not a bearer API"],
   ["fastmail", "JMAP session bootstrap, asserted by its own test"],
   ["imap", "IMAP/SMTP sockets, covered by shared/imapflow-adapter.test.ts"],

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import { jsonOrUndefined, readBack, sendChange } from "./send-change.ts";
+import { caught } from "../scripts/connector-tool-harness.ts";
+import {
+  jsonOrUndefined,
+  mayHaveApplied,
+  orMayHaveApplied,
+  readBack,
+  sendChange,
+} from "./send-change.ts";
 
 const refusal = (status: number, text: string) => `Acme ${String(status)} ${text}`;
 const answer = (status: number, body = "why") =>
@@ -37,4 +44,29 @@ it("readBack reports a failed read instead of throwing it", async () => {
 it("jsonOrUndefined gives undefined for text that is not JSON", () => {
   expect(jsonOrUndefined('{"a":1}')).toEqual({ a: 1 });
   expect(jsonOrUndefined("<html>")).toBeUndefined();
+});
+
+describe("orMayHaveApplied", () => {
+  const SENTENCE = "the change may have been applied, read it back before retrying";
+
+  it.each(["AbortError", "TimeoutError"])(
+    "says so after a %s, and keeps the cause",
+    async (name) => {
+      const timeout = new DOMException("The operation was aborted.", name);
+      const err = await caught(orMayHaveApplied("Acme POST /x", () => Promise.reject(timeout)));
+      expect(err.message).toBe(`Acme POST /x: no answer in time; ${SENTENCE}`);
+      expect(err.cause).toBe(timeout);
+    },
+  );
+
+  it("passes any other failure, and a result, as it is", async () => {
+    const refused = new Error("Acme 403: no");
+    expect(await caught(orMayHaveApplied("Acme", () => Promise.reject(refused)))).toBe(refused);
+    expect(await orMayHaveApplied("Acme", async () => 7)).toBe(7);
+  });
+
+  it("mayHaveApplied names the change", () => {
+    expect(mayHaveApplied()).toBe(SENTENCE);
+    expect(mayHaveApplied("resolve")).toBe(SENTENCE.replace("change", "resolve"));
+  });
 });

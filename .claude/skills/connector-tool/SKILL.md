@@ -35,7 +35,7 @@ Rules that always apply:
 | prepare tool added | a read the gateway calls before approval (listed in `shared/prepare-tool-ids.ts`; named `*_commit_prepare`, `*_plan`, `*_plan_refresh_only`, `*_show_json` or `*_changeset_create`) |
 | behaviour fix, definition unchanged | Snowflake `TAG_REFERENCES` columns |
 | definition change: description, input schema, or name | any edit to what a tool lists |
-| tool removed | none |
+| tool removed | `iac_pulumi_preview` |
 | new connector | `unleash`, `split` |
 
 A definition change or removal is raised with the owner **before** any code is written, stating the

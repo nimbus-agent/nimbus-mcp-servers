@@ -30,6 +30,7 @@ import {
 } from "../../../shared/cloud-rest.ts";
 import { asObj } from "../../../shared/json-reply.ts";
 import { runCliJsonThrowing } from "../../../shared/run-cli-json.ts";
+import { orMayHaveApplied } from "../../../shared/send-change.ts";
 
 export type GoogleService = "billingbudgets" | "recommender" | "bigquery";
 export type GoogleMethod = "GET" | "POST" | "PATCH" | "DELETE";
@@ -95,7 +96,11 @@ export type GoogleCall = (
   path: string,
   query: Record<string, string>,
   body?: unknown,
-  opts?: { readonly timeoutMs?: number },
+  opts?: {
+    readonly timeoutMs?: number;
+    /** A POST that reads (a BigQuery query). Every other request but a GET is a write. */
+    readonly read?: boolean;
+  },
 ) => Promise<GoogleReply>;
 
 function text(v: unknown): string {
@@ -344,6 +349,10 @@ function retryAfter(res: Response): number | null {
   return n > 0 ? n : null;
 }
 
+function isRedirect(status: number): boolean {
+  return status >= 300 && status < 400;
+}
+
 /** A client that signs every request; one token cache per client. */
 export function googleClient(deps: GoogleDeps = {}): GoogleCall {
   const fetchImpl: GoogleFetch = deps.fetch ?? ((url, init) => fetch(url, init));
@@ -366,23 +375,28 @@ export function googleClient(deps: GoogleDeps = {}): GoogleCall {
     url.search = strictQuery(query, QUERY_KEY_RE, "Google");
     const headers: Record<string, string> = { Authorization: `Bearer ${await bearer.token()}` };
     if (body !== undefined) headers["Content-Type"] = "application/json";
-    const res = await fetchImpl(url.toString(), {
-      method,
-      headers,
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      redirect: "manual",
-      signal: AbortSignal.timeout(opts?.timeoutMs ?? REQUEST_TIMEOUT_MS),
-    });
+    const send = async () => {
+      const answer = await fetchImpl(url.toString(), {
+        method,
+        headers,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        redirect: "manual",
+        signal: AbortSignal.timeout(opts?.timeoutMs ?? REQUEST_TIMEOUT_MS),
+      });
+      // Under the same limit: a body that stalls is a timeout too.
+      return { res: answer, replyText: isRedirect(answer.status) ? "" : await answer.text() };
+    };
     const prefix = `Google ${service} ${method} ${path}`;
-    if (res.status >= 300 && res.status < 400) {
+    const isRead = method === "GET" || opts?.read === true;
+    const { res, replyText } = await (isRead ? send() : orMayHaveApplied(prefix, send));
+    if (isRedirect(res.status)) {
       throw new GoogleApiError(
-        `${prefix}: the server answered with a redirect (${String(res.status)}); it was not followed${method === "GET" ? "" : ", and the change may or may not have been applied"}`,
+        `${prefix}: the server answered with a redirect (${String(res.status)}); it was not followed${isRead ? "" : ", and the change may or may not have been applied"}`,
         res.status,
         null,
         null,
       );
     }
-    const replyText = await res.text();
     if (!res.ok) {
       if (res.status === 401) bearer.drop();
       throw new GoogleApiError(

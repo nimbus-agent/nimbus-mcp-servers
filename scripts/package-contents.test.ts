@@ -55,11 +55,14 @@ describe("published tarball", () => {
   });
 
   // `docs/configuration.md` and `docs/index.md` send the reader to that README for the credentials,
-  // also for a connector that only hands them on to a CLI and never reads one itself.
-  test("every connector README names at least one environment variable", () => {
+  // also for a connector that only hands them on to a CLI and never reads one itself. A name counts
+  // between backticks, and in the `export NAME=...` block that create-nimbus-connector writes. The
+  // README of a connector that reads none says so.
+  test("every connector README names its environment variables, or says there are none", () => {
     const silent = connectorDirs(ROOT).filter((id) => {
       const readme = readFileSync(join(ROOT, "connectors", id, "README.md"), "utf8");
-      return !/`[A-Z][A-Z0-9]*_[A-Z0-9_]+`/.test(readme);
+      const named = /`[A-Z][A-Z0-9]*_[A-Z0-9_]+`|^export [A-Z][A-Z0-9]*_[A-Z0-9_]+=/m;
+      return !named.test(readme) && !readme.includes("reads no environment variable");
     });
     expect(silent).toEqual([]);
   });

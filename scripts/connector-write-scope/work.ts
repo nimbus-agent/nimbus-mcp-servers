@@ -1,6 +1,7 @@
 /** Mail, calendar, documents, chat and issue connectors. */
 
 import { registerAppleTools } from "../../connectors/apple/src/tools.ts";
+import { registerAzureDevopsTools } from "../../connectors/azure-devops/src/tools.ts";
 import { registerConfluenceTools } from "../../connectors/confluence/src/tools.ts";
 import { registerDiscordTools } from "../../connectors/discord/src/tools.ts";
 import { registerFastmailTools } from "../../connectors/fastmail/src/tools.ts";
@@ -24,6 +25,8 @@ import { registerTeamsTools } from "../../connectors/teams/src/tools.ts";
 import { type ConnectorWrites, UNREACHABLE } from "./write-case.ts";
 
 const MAIL_TO = { to: "ada@example.com" };
+
+const TICKET = { ticketId: 6 };
 
 /** Google Calendar event times: an ordered pair `fixtureFor` cannot guess, or refuseBefore refuses. */
 const GCAL_TIMES = {
@@ -74,6 +77,36 @@ export const WORK_WRITES: ConnectorWrites = {
         "apple.calendar.event.delete",
         { href: "https://caldav.test/calendars/work/evt-1.ics" },
         "calendar:Work",
+      ],
+    ],
+  },
+  "azure-devops": {
+    register: registerAzureDevopsTools,
+    cases: [
+      [
+        "azure_devops_ticket_create",
+        "azure_devops.ticket.create",
+        { project: "Web Shop" },
+        "project:Web Shop",
+      ],
+      ["azure_devops_ticket_comment_add", "azure_devops.ticket.comment", TICKET, "ticket:6"],
+      [
+        "azure_devops_ticket_update",
+        "azure_devops.ticket.update",
+        { ...TICKET, revision: 8, title: "New title" },
+        "ticket:6",
+      ],
+      [
+        "azure_devops_ticket_state_set",
+        "azure_devops.ticket.state",
+        { ...TICKET, revision: 8, state: "Active" },
+        "ticket:6",
+      ],
+      [
+        "azure_devops_ticket_assign",
+        "azure_devops.ticket.assign",
+        { ...TICKET, revision: 8, assignee: "ada@example.com" },
+        "ticket:6",
       ],
     ],
   },

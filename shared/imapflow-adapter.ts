@@ -98,6 +98,13 @@ export interface SmtpEndpointConfig {
 export type ImapFlowFactory = (options: ConstructorParameters<typeof ImapFlow>[0]) => ImapFlow;
 
 /**
+ * The real `imapflow` client, as every connector creates it. Without `os: false` the library tells
+ * the mail server the user's operating system and its version, in the ID command.
+ */
+export const realImapFlow: ImapFlowFactory = (options) =>
+  new ImapFlow({ ...options, clientInfo: { os: false } });
+
+/**
  * The transport options this adapter builds. Declared here rather than reused
  * from nodemailer: `Parameters<typeof createTransport>[0]` resolves to the
  * union `Transport | TransportOptions`, and a plain SMTP option literal is not
@@ -382,7 +389,7 @@ class NodemailerMailer implements EmailSendMailer {
  */
 export function createImapFlowClient(
   config: ImapEndpointConfig,
-  newImapFlow: ImapFlowFactory = (options) => new ImapFlow(options),
+  newImapFlow: ImapFlowFactory = realImapFlow,
 ): EmailReadClient {
   return new ImapFlowClient(config, newImapFlow);
 }

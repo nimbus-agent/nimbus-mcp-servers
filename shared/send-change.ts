@@ -1,7 +1,5 @@
 /** Sending one change and saying, when it fails, whether it can have been carried out. */
 
-export const CHANGE_MAY_HAVE_BEEN_APPLIED = "may have been applied, read it back before retrying";
-
 /** A reply's status and text, with the service's own reason taken from it by the caller. */
 export type RefusalText = (status: number, text: string) => string;
 
@@ -18,7 +16,7 @@ export async function sendChange(
   send: () => Promise<Response>,
   refusal: RefusalText,
 ): Promise<string> {
-  const unsure = `the ${change} ${CHANGE_MAY_HAVE_BEEN_APPLIED}`;
+  const unsure = mayHaveApplied(change);
   let status: number;
   let text: string;
   try {
@@ -31,6 +29,29 @@ export async function sendChange(
   if (status >= 200 && status < 300) return text;
   const applied = status >= 400 && status < 500 ? `the ${change} was not applied` : unsure;
   throw new Error(`${refusal(status, text)}; ${applied}`);
+}
+
+/** What is known of a change whose answer never came. Names it as {@link sendChange} does. */
+export function mayHaveApplied(change = "change"): string {
+  return `the ${change} may have been applied, read it back before retrying`;
+}
+
+/**
+ * `send`'s result, with a timeout reworded to say the change may have been applied: for a connector
+ * with a transport of its own, whose timeout is a bare "The operation was aborted." Call it around
+ * a write's own request only. A timeout before that, at sign-in say, sent no change. Every other
+ * failure passes as it is.
+ */
+export async function orMayHaveApplied<T>(label: string, send: () => Promise<T>): Promise<T> {
+  try {
+    return await send();
+  } catch (err) {
+    // AbortError from the SDK's fetchWithTimeout, TimeoutError from AbortSignal.timeout.
+    const expired =
+      err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError");
+    if (!expired) throw err;
+    throw new Error(`${label}: no answer in time; ${mayHaveApplied()}`, { cause: err });
+  }
 }
 
 /** `text` as JSON, or undefined when it is not. */
