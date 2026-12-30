@@ -29,7 +29,7 @@ function dagsFrom(root: unknown): unknown[] {
 }
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const AIRFLOW_TOOL_NAMES = ["airflow_get", "airflow_list", "airflow_search"] as const;
+export const AIRFLOW_TOOL_NAMES = ["airflow_list", "airflow_get", "airflow_search"] as const;
 
 export function registerAirflowTools(reg: ZodToolRegistrar): void {
   reg(

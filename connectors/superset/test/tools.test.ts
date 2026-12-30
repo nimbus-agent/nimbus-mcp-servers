@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
+  byToolName,
   type CapturedTools,
   captureTools,
   type FetchStub,
@@ -53,7 +54,7 @@ afterEach(() => {
 
 describe("superset tools", () => {
   it("registers exactly SUPERSET_TOOL_NAMES", () => {
-    expect(tools.names()).toEqual([...SUPERSET_TOOL_NAMES]);
+    expect(tools.names()).toEqual([...SUPERSET_TOOL_NAMES].sort(byToolName));
   });
 
   it("logs in once with the database provider, then sends the JWT on every call", async () => {

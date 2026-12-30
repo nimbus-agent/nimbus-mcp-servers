@@ -15,7 +15,7 @@ const miroGet = createJsonGetter({
 });
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const MIRO_TOOL_NAMES = ["miro_get", "miro_list", "miro_search"] as const;
+export const MIRO_TOOL_NAMES = ["miro_list", "miro_get", "miro_search"] as const;
 
 export function registerMiroTools(reg: ZodToolRegistrar): void {
   reg(

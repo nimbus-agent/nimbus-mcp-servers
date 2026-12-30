@@ -25,7 +25,7 @@ const leverGet = createJsonGetter({
 });
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const LEVER_TOOL_NAMES = ["lever_get", "lever_list", "lever_search"] as const;
+export const LEVER_TOOL_NAMES = ["lever_list", "lever_get", "lever_search"] as const;
 
 export function registerLeverTools(reg: ZodToolRegistrar): void {
   reg(

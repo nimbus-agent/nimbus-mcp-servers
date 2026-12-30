@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
+  byToolName,
   type CapturedTools,
   captureTools,
   type FetchStub,
@@ -86,7 +87,7 @@ afterEach(() => {
 
 describe("wiz tools", () => {
   it("registers exactly WIZ_TOOL_NAMES", () => {
-    expect(tools.names()).toEqual([...WIZ_TOOL_NAMES]);
+    expect(tools.names()).toEqual([...WIZ_TOOL_NAMES].sort(byToolName));
   });
 
   it("exchanges client credentials once, then queries open issues with the bearer token", async () => {

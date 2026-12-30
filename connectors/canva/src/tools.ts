@@ -15,7 +15,7 @@ const canvaGet = createJsonGetter({
 });
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const CANVA_TOOL_NAMES = ["canva_get", "canva_list", "canva_search"] as const;
+export const CANVA_TOOL_NAMES = ["canva_list", "canva_get", "canva_search"] as const;
 
 export function registerCanvaTools(reg: ZodToolRegistrar): void {
   reg(

@@ -24,7 +24,7 @@ const zendeskGet = createJsonGetter({
 });
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const ZENDESK_TOOL_NAMES = ["zendesk_get", "zendesk_list", "zendesk_search"] as const;
+export const ZENDESK_TOOL_NAMES = ["zendesk_list", "zendesk_get", "zendesk_search"] as const;
 
 export function registerZendeskTools(reg: ZodToolRegistrar): void {
   reg(

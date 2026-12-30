@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CapturedTools, captureTools } from "../../../scripts/connector-tool-harness.ts";
+import {
+  byToolName,
+  type CapturedTools,
+  captureTools,
+} from "../../../scripts/connector-tool-harness.ts";
 import { getSavedQuery, scanSavedQueries } from "../src/sql-scan.ts";
 import { LOCALDB_TOOL_NAMES, registerLocaldbTools } from "../src/tools.ts";
 
@@ -49,7 +53,7 @@ const ACTIVE_USERS_ENVELOPE = {
 
 describe("localdb tools", () => {
   it("registers exactly LOCALDB_TOOL_NAMES", () => {
-    expect(tools.names()).toEqual([...LOCALDB_TOOL_NAMES]);
+    expect(tools.names()).toEqual([...LOCALDB_TOOL_NAMES].sort(byToolName));
   });
 
   it("list returns every saved query's text and metadata", async () => {

@@ -123,7 +123,7 @@ async function fetchIssues(
 }
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const WIZ_TOOL_NAMES = ["wiz_get", "wiz_list", "wiz_search"] as const;
+export const WIZ_TOOL_NAMES = ["wiz_list", "wiz_get", "wiz_search"] as const;
 
 export function registerWizTools(reg: ZodToolRegistrar): void {
   reg(
