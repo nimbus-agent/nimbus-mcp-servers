@@ -14,7 +14,7 @@ const dbtGet = createJsonGetter({
 });
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const DBT_TOOL_NAMES = ["dbt_get", "dbt_list", "dbt_search"] as const;
+export const DBT_TOOL_NAMES = ["dbt_list", "dbt_get", "dbt_search"] as const;
 
 export function registerDbtTools(reg: ZodToolRegistrar): void {
   reg(

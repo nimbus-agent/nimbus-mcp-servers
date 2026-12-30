@@ -76,7 +76,7 @@ under a key, a text or nothing). The full set is listed in
 | `bun run audit:connector-consent` | The structural consent gate. |
 | `bun run audit:connector-deps` | Every runtime dependency is on the pure-JavaScript allow-list. |
 | `bun run audit:connector-entrypoints` | A `server.ts` guarded by `import.meta.main` exports `startConnector()`. |
-| `bun run audit:tool-names` | Every `*_TOOL_NAMES` matches what the connector registers. |
+| `bun run audit:tool-names` | Every `*_TOOL_NAMES` matches what the connector registers, order included; fails on one it cannot compare. |
 | `bun run sync:tool-names` | Rewrites the stale ones. Run after adding or renaming a tool. |
 | `bun test` | Full suite (5,800+ tests). |
 | `bun run test:coverage` | The suite plus `coverage/lcov.info`, which the SonarQube Cloud workflow uploads. |

@@ -13,7 +13,7 @@ const mbGet = createJsonGetter({
 });
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const METABASE_TOOL_NAMES = ["metabase_get", "metabase_list", "metabase_search"] as const;
+export const METABASE_TOOL_NAMES = ["metabase_list", "metabase_get", "metabase_search"] as const;
 
 export function registerMetabaseTools(reg: ZodToolRegistrar): void {
   reg(

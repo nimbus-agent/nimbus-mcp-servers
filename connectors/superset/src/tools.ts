@@ -70,7 +70,7 @@ function dashboardListPath(page: number, pageSize: number): string {
 }
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const SUPERSET_TOOL_NAMES = ["superset_get", "superset_list", "superset_search"] as const;
+export const SUPERSET_TOOL_NAMES = ["superset_list", "superset_get", "superset_search"] as const;
 
 export function registerSupersetTools(reg: ZodToolRegistrar): void {
   reg(

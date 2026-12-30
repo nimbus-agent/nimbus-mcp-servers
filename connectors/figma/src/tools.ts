@@ -63,7 +63,7 @@ async function listTeamFiles(): Promise<unknown[]> {
 }
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const FIGMA_TOOL_NAMES = ["figma_get", "figma_list", "figma_search"] as const;
+export const FIGMA_TOOL_NAMES = ["figma_list", "figma_get", "figma_search"] as const;
 
 export function registerFigmaTools(reg: ZodToolRegistrar): void {
   reg(
