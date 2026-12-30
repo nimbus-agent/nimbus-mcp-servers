@@ -169,8 +169,12 @@ async function namesOf(
   connector: string,
   mods: readonly Module[],
 ): Promise<{ constant: string; declared: string[]; registered: string[] } | string> {
-  const exported = mods.flatMap((mod) =>
+  const all = mods.flatMap((mod) =>
     Object.entries(mod).filter(([name]) => name.endsWith("_TOOL_NAMES")),
+  );
+  // A server.ts may re-export the list of its tools.ts: the same name for the same value is one list.
+  const exported = all.filter(
+    ([name, value], i) => all.findIndex(([n, v]) => n === name && v === value) === i,
   );
   const [first, second] = exported;
   if (first === undefined) {
@@ -259,15 +263,24 @@ export async function findToolNamesDrift(root: string = ROOT): Promise<ToolNames
   return [...(await compareToolNames(root)).drift];
 }
 
-/**
- * Rewrite the stale declarations. Returns the connectors that were updated; a stale list that is
- * not written out as plain strings is left for a person, and the check keeps reporting it.
- */
-export async function syncToolNames(root: string = ROOT): Promise<string[]> {
+/** The stale list as its file writes it out; undefined when it is derived, which only a person can fix. */
+function writtenOut(item: ToolNamesDrift): NamesList | undefined {
+  return namesLists(item.file).find((l) => l.constant === item.constant);
+}
+
+function byHand(items: readonly ToolNamesDrift[]): string {
+  const which = items.map((d) => `${d.connector} (${d.constant})`).join(", ");
+  return `tool names: ${which} is not a plain list of strings; correct it by hand, sync:tool-names cannot\n`;
+}
+
+/** Rewrite the stale declarations that are written out as plain strings; `left` are the others. */
+async function rewriteStale(root: string): Promise<{ updated: string[]; left: ToolNamesDrift[] }> {
   const updated: string[] = [];
+  const left: ToolNamesDrift[] = [];
   for (const item of await findToolNamesDrift(root)) {
-    const list = namesLists(item.file).find((l) => l.constant === item.constant);
+    const list = writtenOut(item);
     if (list === undefined) {
+      left.push(item);
       continue;
     }
     const src = readFileSync(item.file, "utf8");
@@ -278,7 +291,15 @@ export async function syncToolNames(root: string = ROOT): Promise<string[]> {
     );
     updated.push(item.connector);
   }
-  return updated;
+  return { updated, left };
+}
+
+/**
+ * Rewrite the stale declarations. Returns the connectors that were updated; a stale list that is
+ * not written out as plain strings is left for a person, and the check keeps reporting it.
+ */
+export async function syncToolNames(root: string = ROOT): Promise<string[]> {
+  return (await rewriteStale(root)).updated;
 }
 
 /** `--check`: say what drifted, what could not be compared and how many were. Returns the exit code. */
@@ -292,8 +313,13 @@ async function check(root: string, write: (text: string) => void): Promise<numbe
   for (const { connector, reason } of unchecked) {
     write(`::error::${connector} was not compared: ${reason}\n`);
   }
-  if (drift.length > 0) {
-    write(`tool names: ${String(drift.length)} out of date — run \`bun run sync:tool-names\`\n`);
+  const left = drift.filter((item) => writtenOut(item) === undefined);
+  const rewritable = drift.length - left.length;
+  if (rewritable > 0) {
+    write(`tool names: ${String(rewritable)} out of date — run \`bun run sync:tool-names\`\n`);
+  }
+  if (left.length > 0) {
+    write(byHand(left));
   }
   const without = withoutList.length === 0 ? "" : `; no list: ${withoutList.join(", ")}`;
   const failed = drift.length + unchecked.length > 0;
@@ -303,8 +329,8 @@ async function check(root: string, write: (text: string) => void): Promise<numbe
 
 /**
  * The script: with `--check`, report the drift and every connector that could not be compared, and
- * return 1 when there is either; without it, rewrite the stale declarations. Returns the process
- * exit code.
+ * return 1 when there is either; without it, rewrite the stale declarations and return 1 when one
+ * is left that only a person can correct. Returns the process exit code.
  *
  * Split out of the `import.meta.main` block so it can be tested — that guard is false under an
  * import, so anything inside it is unreachable to every in-process test (the reason
@@ -320,12 +346,17 @@ export async function main(
   if (argv.includes("--check")) {
     return check(root, write);
   }
-  const updated = await syncToolNames(root);
-  write(
-    updated.length === 0
-      ? "tool names: already in sync\n"
-      : `tool names: updated ${updated.join(", ")}\n`,
-  );
+  const { updated, left } = await rewriteStale(root);
+  if (updated.length > 0) {
+    write(`tool names: updated ${updated.join(", ")}\n`);
+  }
+  if (left.length > 0) {
+    write(byHand(left));
+    return 1;
+  }
+  if (updated.length === 0) {
+    write("tool names: already in sync\n");
+  }
   return 0;
 }
 

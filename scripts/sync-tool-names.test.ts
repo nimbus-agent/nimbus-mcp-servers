@@ -246,6 +246,36 @@ describe("connectors the check used to pass over", () => {
     expect(await driftOf(root)).toEqual(stale);
     expect(await syncToolNames(root)).toEqual([]);
     expect(readFileSync(join(root, "connectors", "acme", "src", "tools.ts"), "utf8")).toBe(text);
+    // Neither command sends the person to one that would change nothing, or calls it in sync.
+    for (const argv of [["--check"], []]) {
+      const out: string[] = [];
+      const code = await main(argv, root, (t) => {
+        out.push(t);
+      });
+      expect(code).toBe(1);
+      expect(out.join("")).toContain("acme (ACME_TOOL_NAMES) is not a plain list of strings");
+      expect(out.join("")).not.toContain("run `bun run sync:tool-names`");
+      expect(out.join("")).not.toContain("already in sync");
+    }
+  });
+
+  test("a list that server.ts exports again from tools.ts is one list", async () => {
+    const root = modules({
+      "tools.ts": `export const ACME_TOOL_NAMES = ["acme_get"] as const;\n`,
+      "server.ts": `export { ACME_TOOL_NAMES } from "./tools.ts";\n${registers("registerAcmeTools", "acme_list")}if (import.meta.main) { /* bootstrap */ }\n`,
+    });
+    expect(await driftOf(root)).toEqual(stale);
+  });
+
+  test("two lists of one name in two modules are still refused", async () => {
+    const root = modules({
+      "tools.ts": `export const ACME_TOOL_NAMES = ["acme_get"] as const;\n`,
+      "server.ts": `export const ACME_TOOL_NAMES = ["acme_get"] as const;\n${registers("registerAcmeTools", "acme_get")}if (import.meta.main) { /* bootstrap */ }\n`,
+    });
+    const { unchecked } = await compareToolNames(root);
+    expect(unchecked.map((u) => u.reason)).toEqual([
+      "it exports more than one list (ACME_TOOL_NAMES, ACME_TOOL_NAMES)",
+    ]);
   });
 
   test("a list that no longer fits one line is written on several", async () => {
