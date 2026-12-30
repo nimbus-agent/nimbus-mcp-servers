@@ -60,34 +60,36 @@ const FULL = {
 
 describe("azure_devops_ticket_get", () => {
   it("gives the ticket with its revision and the page a person opens", async () => {
-    http = serve(ticket());
+    http = serve(azure());
     expect(await get()).toEqual(FULL);
-    expect(http.only.url).toBe(`${ORG}/_apis/wit/workitems/6?api-version=7.1`);
+    expect(http.calls.map((c) => c.url)).toEqual([
+      `${ORG}/_apis/wit/workitems/6?api-version=7.1`,
+      `${ORG}/Web%20Shop/_apis/wit/workitemtypes/Task?api-version=7.1`,
+    ]);
   });
 
   it("says nobody and nothing where nobody is assigned and nothing is described", async () => {
-    http = serve(
-      ticket({
-        "System.AssignedTo": undefined,
-        "System.Description": undefined,
-        "System.CommentCount": undefined,
-      }),
-    );
+    const bare = ticket({
+      "System.AssignedTo": undefined,
+      "System.Description": undefined,
+      "System.CommentCount": undefined,
+    });
+    http = serve(azure(undefined, bare));
     expect(await get()).toEqual({
       ...FULL,
       assigned_to: null,
       description: null,
       comment_count: 0,
     });
+    expect(http.calls).toHaveLength(1);
   });
 
   it("cuts a long description and says how long it is", async () => {
-    http = serve(
-      ticket(
-        { "System.Description": "x".repeat(20_000) },
-        { multilineFieldsFormat: { "System.Description": "markdown" } },
-      ),
+    const long = ticket(
+      { "System.Description": "x".repeat(20_000) },
+      { multilineFieldsFormat: { "System.Description": "markdown" } },
     );
+    http = serve(azure(undefined, long));
     expect(await get()).toMatchObject({
       description: {
         text: "x".repeat(16_384),
@@ -99,27 +101,36 @@ describe("azure_devops_ticket_get", () => {
   });
 
   it("gives a bug's repro steps, which is where its form keeps the text", async () => {
-    http = serve(
-      ticket(
-        { "System.WorkItemType": "Bug", "Microsoft.VSTS.TCM.ReproSteps": "1. open it" },
-        { multilineFieldsFormat: { "Microsoft.VSTS.TCM.ReproSteps": "markdown" } },
-      ),
+    const bug = ticket(
+      { "System.WorkItemType": "Bug", "Microsoft.VSTS.TCM.ReproSteps": "1. open it" },
+      { multilineFieldsFormat: { "Microsoft.VSTS.TCM.ReproSteps": "markdown" } },
     );
+    http = serve(azure(undefined, bug));
     expect(await get()).toMatchObject({
       type: "Bug",
       description: { field: "repro_steps", text: "1. open it", format: "markdown" },
     });
   });
 
+  it("gives no description of a bug without repro steps, though a hidden one is stored", async () => {
+    http = serve(azure(undefined, ticket({ "System.WorkItemType": "Bug" })));
+    expect(await get()).toMatchObject({ type: "Bug", description: null });
+  });
+
+  it("gives a ticket of a type that is no longer in use", async () => {
+    http = serve(azure(undefined, ticket({ "System.WorkItemType": "Old" })));
+    expect(await get()).toMatchObject({ type: "Old", description: { field: "description" } });
+  });
+
   it("takes a description without a format for HTML, as older tickets are", async () => {
-    http = serve(ticket({}, { multilineFieldsFormat: undefined }));
+    http = serve(azure(undefined, ticket({}, { multilineFieldsFormat: undefined })));
     expect(await get()).toMatchObject({ description: { format: "html" } });
   });
 
   it("gives nothing of a ticket in a project that is not listed", async () => {
-    http = serve(ticket());
+    http = serve(azure());
     const message = await refusalOf(get({ AZURE_DEVOPS_PROJECTS: '["Payments"]' }));
-    expect(message).toBe('project "Web Shop" is not in AZURE_DEVOPS_PROJECTS');
+    expect(message).toBe("ticket 6 is in a project that is not in AZURE_DEVOPS_PROJECTS");
     expect(await get({ AZURE_DEVOPS_PROJECTS: '["WEB shop"]' })).toEqual(FULL);
   });
 

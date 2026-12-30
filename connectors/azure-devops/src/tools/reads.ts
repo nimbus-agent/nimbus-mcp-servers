@@ -6,13 +6,22 @@ import {
   mcpJsonResult as jsonResult,
 } from "../../../../shared/mcp-tool-kit.ts";
 import { projectSchema, ticketIdSchema } from "../args.ts";
-import { azureSettings } from "../settings.ts";
-import { pageOf, readTicket, readTypes, SHOWN_DESCRIPTION, type Ticket } from "../ticket.ts";
+import { type AzureSettings, azureSettings } from "../settings.ts";
+import {
+  pageOf,
+  readTicket,
+  readType,
+  readTypes,
+  SHOWN_DESCRIPTION,
+  type Ticket,
+} from "../ticket.ts";
 
 type Registrar = ReturnType<typeof createZodToolRegistrar>;
 
-function shownDescription({ texts }: Ticket) {
-  const field = texts.repro_steps === null ? "description" : "repro_steps";
+/** The text the ticket's form shows, which is the one a change replaces. */
+async function shownDescription(settings: AzureSettings, { texts, project, type }: Ticket) {
+  if (texts.description === null && texts.repro_steps === null) return null;
+  const { textField: field } = await readType(settings, project, type);
   const stored = texts[field];
   if (stored === null) return null;
   const { text, format } = stored;
@@ -41,7 +50,7 @@ export function registerReadTools(reg: Registrar): void {
         title: ticket.title,
         state: ticket.state,
         assigned_to: ticket.assignee,
-        description: shownDescription(ticket),
+        description: await shownDescription(settings, ticket),
         page: pageOf(settings, ticket.project, ticket.id),
         changed_at: ticket.changedAt,
         comment_count: ticket.comments,

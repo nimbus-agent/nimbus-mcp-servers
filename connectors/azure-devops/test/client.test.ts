@@ -214,6 +214,32 @@ describe("a failure", () => {
     expect(text).toBe(`Azure DevOps 400: ${"y".repeat(590)}[redacted]...[truncated]`);
   });
 
+  it("a refusal stays one when its text is too long to be read", async () => {
+    const body = "x".repeat(16 * 1024 * 1024 + 1);
+    for (const [status, text] of [
+      [401, SIGN_IN_TEXT],
+      [412, "Azure DevOps 412: the ticket has changed meanwhile; read it again"],
+      [404, "Azure DevOps 404: no reason given"],
+    ] as const) {
+      const stub = serve({ status, body });
+      const message = await messageOf(write());
+      stub.restore();
+      expect(message).toBe(text + UNCHANGED);
+    }
+  });
+
+  it("takes the token out of a good answer too, written plainly or with escapes", async () => {
+    const escaped = Array.from(
+      TOKEN,
+      (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+    ).join("");
+    http = serve(`{"id":6,"fields":{"title":"a ${TOKEN}","tags":["b ${escaped}"]}}`);
+    expect(await read()).toEqual({
+      id: 6,
+      fields: { title: "a [redacted]", tags: ["b [redacted]"] },
+    });
+  });
+
   it("takes out a token that comes back in an escaped form, also where the text is cut", async () => {
     const escaped = Array.from(
       SENT_TOKEN,

@@ -196,7 +196,7 @@ describe("azure_devops_ticket_comment_add", () => {
   it("does not comment in a project that is not listed, nor with nothing to say", async () => {
     http = serve(commented);
     expect(await refusalOf(comment({ body: "x" }, { AZURE_DEVOPS_PROJECTS: '["Pay"]' }))).toBe(
-      'project "Web Shop" is not in AZURE_DEVOPS_PROJECTS; nothing was changed',
+      "ticket 6 is in a project that is not in AZURE_DEVOPS_PROJECTS; nothing was changed",
     );
     for (const body of ["", " \n ", "a\u0007b", "x".repeat(32_001)]) {
       expect(await caught(comment({ body }))).toBeInstanceOf(Error);
@@ -352,15 +352,11 @@ describe("azure_devops_ticket_state_set", () => {
     expect(changes(http)).toEqual([]);
   });
 
-  it("refuses when the answer shows no type in use", async () => {
-    for (const type of ["{}", '{"name":"Task","isDisabled":true}']) {
-      const stub = serve((request) => (request.url.includes("types") ? type : ticket()));
-      const message = await refusalOf(setState({ state: "New" }));
-      stub.restore();
-      expect(message).toBe(
-        'Azure DevOps: the answer does not show the type "Task", or it is not in use; nothing was changed',
-      );
-    }
+  it("refuses when the answer shows no type", async () => {
+    http = serve((request) => (request.url.includes("types") ? "{}" : ticket()));
+    expect(await refusalOf(setState({ state: "New" }))).toBe(
+      'Azure DevOps: the answer does not show the type "Task"; nothing was changed',
+    );
   });
 
   it("refuses when the project does not have the ticket's type", async () => {
@@ -447,7 +443,8 @@ describe("what the three changes share", () => {
   it("no ticket of a project that is not listed is changed", async () => {
     http = serve(after({}));
     const env = { AZURE_DEVOPS_PROJECTS: '["Payments"]' };
-    const text = 'project "Web Shop" is not in AZURE_DEVOPS_PROJECTS; nothing was changed';
+    const text =
+      "ticket 6 is in a project that is not in AZURE_DEVOPS_PROJECTS; nothing was changed";
     expect(await refusalOf(update({ title: "x" }, env))).toBe(text);
     expect(await refusalOf(setState({ state: "Active" }, env))).toBe(text);
     expect(await refusalOf(assign({ assignee: "" }, env))).toBe(text);

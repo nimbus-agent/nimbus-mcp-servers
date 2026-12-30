@@ -11,7 +11,7 @@ import {
 import { asRecord } from "../../../shared/search-filter.ts";
 import type { TextFormat } from "./args.ts";
 import { azureRead } from "./client.ts";
-import { type AzureSettings, requireListed } from "./settings.ts";
+import { type AzureSettings, isListed, requireListed } from "./settings.ts";
 
 /** The version of the interface every request but a comment names. */
 export const VERSION = "7.1";
@@ -100,8 +100,10 @@ export async function readTicket(settings: AzureSettings, ticketId: number): Pro
   if (ticket?.id !== ticketId) {
     throw new Error(`Azure DevOps: the answer does not show ticket ${String(ticketId)}`);
   }
-  requireListed(settings, ticket.project);
-  return ticket;
+  if (isListed(settings, ticket.project)) return ticket;
+  throw new Error(
+    `ticket ${String(ticketId)} is in a project that is not in AZURE_DEVOPS_PROJECTS`,
+  );
 }
 
 /** The page a person opens; what Azure DevOps gives as `url` is the interface's address. */
@@ -116,10 +118,9 @@ interface TicketType {
   readonly states: ReadonlyArray<{ readonly name: string; readonly category: string | null }>;
 }
 
-function typeOf(value: unknown): TicketType[] {
-  const type = asRecord(value);
+function typeOf(type: Obj | undefined): TicketType | undefined {
   const name = str(type?.["name"]);
-  if (name === undefined || type?.["isDisabled"] === true) return [];
+  if (name === undefined) return undefined;
   const states = listOrEmpty(type?.["states"]).flatMap((entry) => {
     const state = asRecord(entry) ?? {};
     const called = str(state["name"]);
@@ -128,24 +129,22 @@ function typeOf(value: unknown): TicketType[] {
   const hasSteps = listOrEmpty(type?.["fields"]).some(
     (field) => asRecord(field)?.["referenceName"] === TEXT_FIELDS.repro_steps,
   );
-  return [{ name, states, textField: hasSteps ? "repro_steps" : "description" }];
+  return { name, states, textField: hasSteps ? "repro_steps" : "description" };
 }
 
 const typesPath = (project: string): string =>
   `/${encodeURIComponent(project)}/_apis/wit/workitemtypes`;
 
-/** One type; Azure DevOps refuses one the project does not have. */
+/** One type, in use or not; Azure DevOps refuses one the project does not have. */
 export async function readType(
   settings: AzureSettings,
   project: string,
   name: string,
 ): Promise<TicketType> {
   const path = `${typesPath(project)}/${encodeURIComponent(name)}?api-version=${VERSION}`;
-  const [type] = typeOf(await azureRead(settings, path));
+  const type = typeOf(await azureRead(settings, path));
   if (type !== undefined) return type;
-  throw new TypeError(
-    `Azure DevOps: the answer does not show the type "${name}", or it is not in use`,
-  );
+  throw new TypeError(`Azure DevOps: the answer does not show the type "${name}"`);
 }
 
 /** The types of a project that are in use, with their states. */
@@ -156,5 +155,8 @@ export async function readTypes(settings: AzureSettings, project: string): Promi
   if (!Array.isArray(answer["value"])) {
     throw new TypeError(`Azure DevOps: the answer does not list the types of "${project}"`);
   }
-  return answer["value"].flatMap(typeOf);
+  return answer["value"].flatMap((entry) => {
+    const type = asRecord(entry);
+    return type?.["isDisabled"] === true ? [] : (typeOf(type) ?? []);
+  });
 }

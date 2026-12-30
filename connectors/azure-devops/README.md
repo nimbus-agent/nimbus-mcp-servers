@@ -33,7 +33,7 @@ claude mcp add --scope user nimbus-azure-devops --env "AZURE_DEVOPS_ORG=contoso"
 | --- | --- | --- |
 | `AZURE_DEVOPS_ORG` | yes | The organization's name: `contoso` for `https://dev.azure.com/contoso`. |
 | `AZURE_DEVOPS_TOKEN` | yes | A personal access token, sent as `Authorization: Basic` to `https://dev.azure.com` only. |
-| `AZURE_DEVOPS_PROJECTS` | no | A JSON list of project names, such as `["Payments", "Web Shop"]`. No tool touches a ticket of any other project. Unset means every project the token can see; a list that cannot be read refuses every call. |
+| `AZURE_DEVOPS_PROJECTS` | no | A JSON list of project names, such as `["Payments", "Web Shop"]`. Nothing in another project is changed or shown. A ticket is asked for by its number alone, so it has to be read before its project is known; then it is refused, without a word about it. Unset means every project the token can see; a list that cannot be read refuses every call. |
 | `NIMBUS_MCP_AZURE_DEVOPS_WRITE_SCOPE` | standalone writes only | The write allow-list; see [The writes](#the-writes). Unset means no write is authorised. |
 
 The write allow-list is read at start, the other three on every call. The host is fixed. No redirect is followed, so the token never goes

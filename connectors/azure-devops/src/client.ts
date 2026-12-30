@@ -121,7 +121,7 @@ function waitText(headers: Headers): string {
 
 function failure(res: Response, text: string, token: string): AzureDevopsError {
   const said = str(asRecord(jsonOrUndefined(text))?.["message"]) ?? text.trim();
-  // Once more, before it is cut: JSON can write any character of the token as an escape.
+  // Before it is cut to length: half a token would no longer be recognised.
   const reason = capText(withoutToken(said, token), MAX_REASON) ?? "no reason given";
   const start = `${LABEL} ${String(res.status)}: `;
   switch (res.status) {
@@ -141,6 +141,17 @@ function failure(res: Response, text: string, token: string): AzureDevopsError {
   }
 }
 
+/** The answer's object. Its strings are looked through once more: JSON can write any character as an escape. */
+function objectOf(text: string, token: string): Obj | undefined {
+  const clean = (_key: string, value: unknown): unknown =>
+    typeof value === "string" ? withoutToken(value, token) : value;
+  try {
+    return asRecord(JSON.parse(text, clean));
+  } catch {
+    return undefined;
+  }
+}
+
 async function exchange(settings: AzureSettings, path: string, init: RequestInit): Promise<Obj> {
   const headers = {
     Authorization: `Basic ${credential(settings.token)}`,
@@ -149,10 +160,11 @@ async function exchange(settings: AzureSettings, path: string, init: RequestInit
   };
   const url = `${HOST}/${settings.org}${path}`;
   const res = await guardedFetch(LABEL, url, { ...init, headers }, { fetch: transport });
-  // Before anything is cut to length: half a token would no longer be recognised.
-  const text = withoutToken(await textOf(res), settings.token);
-  if (!res.ok) throw failure(res, text, settings.token);
-  const answer = asRecord(jsonOrUndefined(text));
+  if (!res.ok) {
+    // The status alone says what a refusal means for the change, also when its text cannot be read.
+    throw failure(res, await textOf(res).catch(() => ""), settings.token);
+  }
+  const answer = objectOf(await textOf(res), settings.token);
   if (answer === undefined) {
     throw new AzureDevopsError(`${LABEL}: the answer is not a JSON object`, true);
   }

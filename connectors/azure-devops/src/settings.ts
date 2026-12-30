@@ -48,9 +48,14 @@ export function azureSettings(): AzureSettings {
   return { org: organization(), token: accessToken(), projects: listedProjects() };
 }
 
-/** Throws unless `project` may be touched. Azure DevOps takes a project's name in any case. */
-export function requireListed(settings: AzureSettings, project: string): void {
+/** Whether `project` may be touched. Azure DevOps takes a project's name in any case. */
+export function isListed({ projects }: AzureSettings, project: string): boolean {
   const wanted = project.toLowerCase();
-  if (settings.projects?.some((name) => name.toLowerCase() === wanted) ?? true) return;
+  return projects?.some((name) => name.toLowerCase() === wanted) ?? true;
+}
+
+/** For a project the caller named; the refusal of a ticket does not say which project it is in. */
+export function requireListed(settings: AzureSettings, project: string): void {
+  if (isListed(settings, project)) return;
   throw new Error(`project "${project}" is not in AZURE_DEVOPS_PROJECTS`);
 }
