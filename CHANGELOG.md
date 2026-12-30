@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.41.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.40.1...connectors-v0.41.0) (2026-12-30)
+
+
+### Features
+
+* **azure-devops:** a connector for tickets, each change with approval ([#253](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/253)) ([c2bd4ab](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/c2bd4ab2fbbbde1824830c22536e669081a1add7))
+
 ## [0.40.1](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.40.0...connectors-v0.40.1) (2026-12-29)
 
 
