@@ -41,6 +41,7 @@
     "./athena": "./connectors/athena/src/server.ts",
     "./aws": "./connectors/aws/src/server.ts",
     "./azure": "./connectors/azure/src/server.ts",
+    "./azure-devops": "./connectors/azure-devops/src/server.ts",
     "./bigeye": "./connectors/bigeye/src/server.ts",
     "./bigquery": "./connectors/bigquery/src/server.ts",
     "./bitbucket": "./connectors/bitbucket/src/server.ts",
