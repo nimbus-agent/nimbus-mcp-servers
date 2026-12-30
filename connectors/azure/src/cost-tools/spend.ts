@@ -67,6 +67,7 @@ export function registerSpendReads(context: AzureCostContext): void {
           body,
           {
             timeoutMs: QUERY_TIMEOUT_MS,
+            read: true,
           },
         ),
       );

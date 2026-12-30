@@ -7,7 +7,7 @@ import {
 } from "../../../shared/env-json-api.ts";
 import { guardedFetch } from "../../../shared/guarded-fetch.ts";
 import { at } from "../../../shared/json-reply.ts";
-import { jsonOrUndefined } from "../../../shared/send-change.ts";
+import { jsonOrUndefined, mayHaveApplied } from "../../../shared/send-change.ts";
 
 const LABEL = "Flexera";
 const TOKEN_ENV = "FLEXERA_REFRESH_TOKEN";
@@ -64,7 +64,7 @@ const DEFAULT_TOKEN_SECONDS = 3600;
 /** A token is replaced a minute early. */
 const TOKEN_MARGIN_MS = 60_000;
 
-const UNSURE = "the change may have been made, read it back before retrying";
+const UNSURE = mayHaveApplied();
 
 interface Target {
   readonly service: keyof typeof SERVICES;

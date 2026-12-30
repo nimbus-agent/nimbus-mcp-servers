@@ -157,3 +157,13 @@ describe("the reply readers", () => {
     });
   });
 });
+
+describe("a billing-export query that times out", () => {
+  test("is a read: it does not say anything may have been applied", async () => {
+    google((req) => {
+      if (req.method !== "POST") return "{}";
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    });
+    expect(await call("gcp_cost_list", { exportTable: TABLE })).toBe("The operation timed out.");
+  });
+});
