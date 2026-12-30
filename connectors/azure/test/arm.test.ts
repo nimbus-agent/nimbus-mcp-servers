@@ -335,3 +335,55 @@ describe("sign-in replies and settings it cannot use", () => {
     }
   });
 });
+
+describe("a request that times out", () => {
+  const timeout = () => {
+    throw new DOMException("The operation timed out.", "TimeoutError");
+  };
+  const stalled = () =>
+    new Response(
+      new ReadableStream({ pull: (c) => c.error(new DOMException("t", "TimeoutError")) }),
+    );
+  const failed = (
+    method: "GET" | "PUT" | "POST" | "DELETE",
+    reply: () => Response,
+    opts?: { read: boolean },
+  ) => {
+    const { fetch } = queuedFetch([tokenReply(), reply]);
+    return caught(
+      armClient({ fetch, env: () => SP_ENV })(method, "/a", { "api-version": "1" }, {}, opts),
+    );
+  };
+
+  test("says a write may have been applied, before the headers or in the body", async () => {
+    for (const method of ["PUT", "POST", "DELETE"] as const) {
+      for (const reply of [timeout, stalled]) {
+        expect((await failed(method, reply)).message).toBe(
+          `Azure ${method} /a: no answer in time; the change may have been applied, read it back before retrying`,
+        );
+      }
+    }
+  });
+
+  test("says nothing of the kind for a read, a POST that reads included", async () => {
+    expect((await failed("GET", timeout)).message).toBe("The operation timed out.");
+    expect((await failed("POST", timeout, { read: true })).message).toBe(
+      "The operation timed out.",
+    );
+  });
+
+  test("nor for a sign-in, which sent no change", async () => {
+    const { fetch } = queuedFetch([timeout]);
+    const err = await caught(
+      armClient({ fetch, env: () => SP_ENV })("PUT", "/a", { "api-version": "1" }, {}),
+    );
+    expect(err.message).toBe("The operation timed out.");
+  });
+
+  test("a redirect says the same of a POST that writes, and not of one that reads", async () => {
+    const redirect = () => new Response(null, { status: 302, headers: { location: "/b" } });
+    const unsure = "the change may or may not have been applied";
+    expect((await failed("POST", redirect)).message).toContain(unsure);
+    expect((await failed("POST", redirect, { read: true })).message).not.toContain(unsure);
+  });
+});

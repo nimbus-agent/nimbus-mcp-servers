@@ -427,3 +427,29 @@ describe("the budget writes (standalone mode)", () => {
     expect(stub.calls).toHaveLength(0);
   });
 });
+
+describe("a budget write that times out", () => {
+  const SENTENCE =
+    "no answer in time; the change may have been applied, read it back before retrying";
+  const timedOut = (req: RecordedRequest): StubReply => {
+    throw new DOMException(`The operation was aborted: ${req.method}`, "AbortError");
+  };
+
+  it.each([
+    ["vantage_budget_create", CREATE, "POST /budgets"],
+    ["vantage_budget_update", { budgetToken: "bdgt_a", name: "x" }, "PUT /budgets/bdgt_a"],
+    ["vantage_budget_delete", { budgetToken: "bdgt_a" }, "DELETE /budgets/bdgt_a"],
+  ])("%s says the change may have been applied", async (tool, args, request) => {
+    serve(timedOut);
+    await expect(configured(() => tools.call(tool, args))).rejects.toThrow(
+      `Vantage ${request}: ${SENTENCE}`,
+    );
+  });
+
+  it("a read does not", async () => {
+    serve(timedOut);
+    await expect(
+      configured(() => tools.call("vantage_budget_get", { budgetToken: "bdgt_a" })),
+    ).rejects.toThrow(/^The operation was aborted: GET$/);
+  });
+});

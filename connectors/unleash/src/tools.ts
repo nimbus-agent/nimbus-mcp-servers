@@ -17,6 +17,7 @@ import {
   mcpJsonResult as jsonResult,
 } from "../../../shared/mcp-tool-kit.ts";
 import { asRecord } from "../../../shared/search-filter.ts";
+import { orMayHaveApplied } from "../../../shared/send-change.ts";
 import { stripTrailingSlashes } from "../../../shared/strip-trailing-slashes.ts";
 
 const URL_ENV = "UNLEASH_API_URL";
@@ -264,7 +265,8 @@ export function registerUnleashTools(
     "Turn an Unleash feature on or off in ONE environment (`POST /api/admin/projects/{projectId}/features/{featureName}/environments/{environment}/on` or `/off`). When this enables an environment that has no active strategy (none, or only disabled ones), Unleash itself adds a default strategy, a 100% rollout that serves everyone unless the project sets another default, and toggling off does not remove it: toggling back restores the on/off state, not the strategies. Existing strategies and variants are otherwise left as they are. The environment's previous state is recorded before the write. Unleash refuses it while change requests are enabled for the environment, with its own message. The result carries `confirmed`: true only when a read of the environment after the write shows the requested state.",
     featureEnvArgs.extend({ enabled: z.boolean() }),
     async (p) => {
-      await unSend("POST", `${environmentPath(p)}/${p.enabled ? "on" : "off"}`, undefined);
+      const path = `${environmentPath(p)}/${p.enabled ? "on" : "off"}`;
+      await orMayHaveApplied(`Unleash POST ${path}`, () => unSend("POST", path, undefined));
       // The write answered 2xx, so it was applied: a failed read-back is reported, not thrown,
       // since a throw would read as a failed write.
       let after: Record<string, unknown> | undefined;

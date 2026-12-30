@@ -137,3 +137,17 @@ describe("azure_cost_list", () => {
     });
   });
 });
+
+describe("a cost query that times out", () => {
+  it("is a read: it does not say anything may have been applied", async () => {
+    azure(() => {
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    });
+    const said = await text(() =>
+      t
+        .tools()
+        .call("azure_cost_list", { scope: SCOPE, sinceMs: SINCE, untilMs: SINCE + 86_400_000 }),
+    );
+    expect(said).toBe("The operation timed out.");
+  });
+});

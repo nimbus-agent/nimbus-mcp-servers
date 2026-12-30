@@ -214,7 +214,7 @@ export function registerSpendReads({ reg, google, now }: GcpCostContext): void {
               maxResults: Number(PAGE_ROWS),
               ...(location === null ? {} : { location }),
             },
-            { timeoutMs: QUERY_TIMEOUT_MS },
+            { timeoutMs: QUERY_TIMEOUT_MS, read: true },
           )
         ).body;
       } catch (e) {
