@@ -102,6 +102,27 @@ describe("azure_devops_ticket_create", () => {
     ]);
   });
 
+  it("writes a bug's description into its repro steps", async () => {
+    http = serve(made({ "System.WorkItemType": "Bug" }));
+    await create({ type: "Bug", title: "Pay button", description: "1. open it" });
+    expect((bodyOf(changes(http)[0]) as unknown[]).slice(1)).toEqual([
+      { op: "add", path: "/fields/Microsoft.VSTS.TCM.ReproSteps", value: "1. open it" },
+      {
+        op: "add",
+        path: "/multilineFieldsFormat/Microsoft.VSTS.TCM.ReproSteps",
+        value: "Markdown",
+      },
+    ]);
+  });
+
+  it("does not make a ticket of a type the project does not have", async () => {
+    http = serve(made());
+    expect(await refusalOf(create({ type: "Nope", title: "x", description: "y" }))).toBe(
+      "Azure DevOps 404: VS402323: Work item type Nope does not exist; nothing was changed",
+    );
+    expect(changes(http)).toEqual([]);
+  });
+
   it("writes the type's name into the address as one part of it", async () => {
     http = serve(made());
     await create({ title: "Pay button", type: "User Story?x=1" });
@@ -248,6 +269,31 @@ describe("azure_devops_ticket_update", () => {
     });
   });
 
+  it("replaces a bug's repro steps, and leaves a description its form does not show", async () => {
+    const bug = {
+      "System.WorkItemType": "Bug",
+      "Microsoft.VSTS.TCM.ReproSteps": "<p>old steps</p>",
+    };
+    const markdown = { "Microsoft.VSTS.TCM.ReproSteps": "markdown" };
+    http = serve(
+      azure(() => ticket(bug, { rev: 9, multilineFieldsFormat: markdown }), ticket(bug)),
+    );
+    expect(await update({ description: "new steps" })).toMatchObject({
+      confirmed: true,
+      description_field: "repro_steps",
+      description_format: "markdown",
+    });
+    expect(bodyOf(changes(http)[0])).toEqual([
+      TEST_REV,
+      { op: "add", path: "/fields/Microsoft.VSTS.TCM.ReproSteps", value: "new steps" },
+      {
+        op: "add",
+        path: "/multilineFieldsFormat/Microsoft.VSTS.TCM.ReproSteps",
+        value: "Markdown",
+      },
+    ]);
+  });
+
   it("does not confirm a description the answer shows in the old format, or not emptied", async () => {
     http = serve(after({}));
     expect(await update({ description: "new" })).toMatchObject({
@@ -273,6 +319,16 @@ describe("azure_devops_ticket_update", () => {
 });
 
 describe("azure_devops_ticket_state_set", () => {
+  it("asks for the one type, not for all of them", async () => {
+    http = serve(after({ "System.State": "Active" }));
+    await setState({ state: "Active" });
+    expect(http.calls.map((c) => new URL(c.url).pathname)).toEqual([
+      "/contoso/_apis/wit/workitems/6",
+      "/contoso/Web%20Shop/_apis/wit/workitemtypes/Task",
+      "/contoso/_apis/wit/workitems/6",
+    ]);
+  });
+
   it("sets a state the ticket's type has", async () => {
     http = serve(after({ "System.State": "Active" }));
     expect(await setState({ state: "Active" })).toMatchObject({
@@ -296,10 +352,21 @@ describe("azure_devops_ticket_state_set", () => {
     expect(changes(http)).toEqual([]);
   });
 
-  it("refuses when the ticket's type is not among the types", async () => {
+  it("refuses when the answer shows no type in use", async () => {
+    for (const type of ["{}", '{"name":"Task","isDisabled":true}']) {
+      const stub = serve((request) => (request.url.includes("types") ? type : ticket()));
+      const message = await refusalOf(setState({ state: "New" }));
+      stub.restore();
+      expect(message).toBe(
+        'Azure DevOps: the answer does not show the type "Task", or it is not in use; nothing was changed',
+      );
+    }
+  });
+
+  it("refuses when the project does not have the ticket's type", async () => {
     http = serve(azure(undefined, ticket({ "System.WorkItemType": "Gone" })));
     expect(await refusalOf(setState({ state: "New" }))).toBe(
-      'a Gone in "Web Shop" has no state "New"; nothing was changed',
+      "Azure DevOps 404: VS402323: Work item type Gone does not exist; nothing was changed",
     );
   });
 });

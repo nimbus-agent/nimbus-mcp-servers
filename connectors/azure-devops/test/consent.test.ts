@@ -104,6 +104,7 @@ describe("the question", () => {
       ...SHOWN,
       changes: {
         description: {
+          field: "description",
           now: `${"y".repeat(2000)}...[truncated]`,
           length_now: 20_000,
           format_now: "html",
@@ -111,6 +112,18 @@ describe("the question", () => {
           note: "all of the present text is replaced, also what azure_devops_ticket_get cuts off after 16384 characters",
         },
       },
+    });
+  });
+
+  it("for a bug shows the repro steps, empty though a description is there", async () => {
+    http = serve(azure(undefined, ticket({ "System.WorkItemType": "Bug" })));
+    const asked = await ask("azure_devops_ticket_update", {
+      ticketId: 6,
+      revision: 8,
+      description: "x",
+    });
+    expect(effect(asked)).toMatchObject({
+      changes: { description: { field: "repro_steps", now: "(none)", length_now: 0 } },
     });
   });
 
@@ -209,7 +222,12 @@ describe("an approved write", () => {
       preState: {
         ...SHOWN,
         revision: 8,
-        before: { title: "Fix the checkout", description: old, description_format: "html" },
+        before: {
+          title: "Fix the checkout",
+          description: old,
+          description_field: "description",
+          description_format: "html",
+        },
       },
     });
   });

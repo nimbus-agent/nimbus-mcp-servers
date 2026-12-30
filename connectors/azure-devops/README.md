@@ -52,6 +52,9 @@ as often as with a 401: both are reported as "sign in again". Requests time out 
 | `azure_devops_ticket_state_set` (write) | Set `state` to one the ticket's type has, spelled exactly. |
 | `azure_devops_ticket_assign` (write) | Assign the ticket to one person by sign-in address (`assignee`), or to nobody with `""`. |
 
+A bug's `description` is its **repro steps**: that is where the form of a bug keeps its text, and it
+shows no description. The answers name the field that was read or written.
+
 Texts are Markdown; `format: "html"` writes HTML instead. They are passed on as given, including a
 mention or an image from another site.
 

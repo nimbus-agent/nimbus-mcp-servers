@@ -200,9 +200,9 @@ describe("a failure", () => {
     expect(http.calls).toHaveLength(2);
   });
 
-  it("an answer over 4 MiB is given up", async () => {
-    http = serve(JSON.stringify({ id: 6, text: "x".repeat(4 * 1024 * 1024) }));
-    const text = "Azure DevOps: the answer is over 4 MiB";
+  it("an answer over 16 MiB is given up", async () => {
+    http = serve(JSON.stringify({ id: 6, text: "x".repeat(16 * 1024 * 1024) }));
+    const text = "Azure DevOps: the answer is over 16 MiB";
     expect(await messageOf(read())).toBe(text);
     expect(await messageOf(write())).toBe(`${text}${MAYBE}`);
   });

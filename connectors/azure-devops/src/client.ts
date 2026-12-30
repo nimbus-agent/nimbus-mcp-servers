@@ -13,7 +13,8 @@ const LABEL = "Azure DevOps";
 const HOST = "https://dev.azure.com";
 const TIMEOUT_MS = 15_000;
 const MAX_REASON = 600;
-const MAX_MIB = 4;
+/** The list of a project's ticket types is the largest answer: about 50 KB a type. */
+const MAX_MIB = 16;
 const MAX_BYTES = MAX_MIB * 1024 * 1024;
 const NOT_SIGNED_IN = `${LABEL} did not accept the token: sign in again`;
 

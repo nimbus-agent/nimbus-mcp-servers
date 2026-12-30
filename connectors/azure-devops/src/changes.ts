@@ -10,10 +10,13 @@ import { type TextFormat, updateRefusal } from "./args.ts";
 import { azureWrite, MAYBE_CHANGED } from "./client.ts";
 import { type AzureSettings, azureSettings } from "./settings.ts";
 import {
+  type LongText,
   pageOf,
   readTicket,
-  readTypes,
+  readType,
   SHOWN_DESCRIPTION,
+  TEXT_FIELDS,
+  type TextField,
   type Ticket,
   ticketOf,
   VERSION,
@@ -56,12 +59,14 @@ const setField = (name: string, value: string): Operation => ({
 export const titleOperation = (title: string): Operation => setField("System.Title", title);
 
 /** A text always goes with its format: without one Azure DevOps reads it as the last was. */
-export function descriptionOperations(text: string, format: TextFormat = "markdown"): Operation[] {
+export function descriptionOperations(
+  field: TextField,
+  text: string,
+  format: TextFormat = "markdown",
+): Operation[] {
+  const name = TEXT_FIELDS[field];
   const value = format === "markdown" ? "Markdown" : "Html";
-  return [
-    setField("System.Description", text),
-    { op: "add", path: "/multilineFieldsFormat/System.Description", value },
-  ];
+  return [setField(name, text), { op: "add", path: `/multilineFieldsFormat/${name}`, value }];
 }
 
 async function current({ ticketId, revision }: Target) {
@@ -75,13 +80,15 @@ async function current({ ticketId, revision }: Target) {
   return { settings, ticket };
 }
 
-function descriptionChange({ description }: Ticket, format: TextFormat): Obj {
-  const text = description?.text ?? "";
+function descriptionChange({ texts }: Ticket, field: TextField, format: TextFormat): Obj {
+  const stored = texts[field];
+  const text = stored?.text ?? "";
   const cut = text.length > SHOWN_DESCRIPTION;
   return {
+    field,
     now: capText(text, ASKED_DESCRIPTION) ?? "(none)",
     length_now: text.length,
-    ...(description === null ? {} : { format_now: description.format }),
+    ...(stored === null ? {} : { format_now: stored.format }),
     format_new: format,
     ...(cut
       ? {
@@ -92,8 +99,7 @@ function descriptionChange({ description }: Ticket, format: TextFormat): Obj {
 }
 
 /** Of a text only the format is compared: Azure DevOps cleans the HTML it is given. */
-function holdsDescription(after: Ticket, text: string, format: TextFormat): boolean {
-  const stored = after.description;
+function holdsText(stored: LongText | null, text: string, format: TextFormat): boolean {
   return text.trim() === "" ? (stored?.text ?? "").trim() === "" : stored?.format === format;
 }
 
@@ -103,51 +109,72 @@ interface UpdateArgs extends Target {
   readonly format?: TextFormat | undefined;
 }
 
+/** What one update does to one value of the ticket. */
+interface Part {
+  readonly operations: readonly Operation[];
+  readonly changes: Obj;
+  readonly before: Obj;
+  readonly now: (after: Ticket) => Obj;
+  readonly holds: (after: Ticket) => boolean;
+}
+
+function titlePart(ticket: Ticket, title: string): Part {
+  return {
+    operations: [titleOperation(title)],
+    changes: { title: { now: ticket.title, new: title } },
+    before: { title: ticket.title },
+    now: (after) => ({ title: after.title }),
+    holds: (after) => after.title === title,
+  };
+}
+
+function descriptionPart(ticket: Ticket, field: TextField, text: string, format: TextFormat): Part {
+  const old = ticket.texts[field];
+  return {
+    operations: descriptionOperations(field, text, format),
+    changes: { description: descriptionChange(ticket, field, format) },
+    before: {
+      description: old?.text ?? null,
+      description_field: field,
+      description_format: old?.format ?? null,
+    },
+    now: (after) => ({
+      description_field: field,
+      description_format: after.texts[field]?.format ?? format,
+    }),
+    holds: (after) => holdsText(after.texts[field], text, format),
+  };
+}
+
 export async function planUpdate(args: UpdateArgs): Promise<TicketChange> {
   const refusal = updateRefusal(args);
   if (refusal !== undefined) throw new Error(refusal);
   const { settings, ticket } = await current(args);
   const { title, description, format = "markdown" } = args;
-  const operations: Operation[] = [];
-  const changes: Obj = {};
-  const before: Obj = {};
-  if (title !== undefined) {
-    operations.push(titleOperation(title));
-    changes["title"] = { now: ticket.title, new: title };
-    before["title"] = ticket.title;
-  }
+  const parts: Part[] = title === undefined ? [] : [titlePart(ticket, title)];
   if (description !== undefined) {
-    operations.push(...descriptionOperations(description, format));
-    changes["description"] = descriptionChange(ticket, format);
-    before["description"] = ticket.description?.text ?? null;
-    before["description_format"] = ticket.description?.format ?? null;
+    const { textField } = await readType(settings, ticket.project, ticket.type);
+    parts.push(descriptionPart(ticket, textField, description, format));
   }
+  const merged = (values: readonly Obj[]): Obj => Object.assign({}, ...values);
   return {
     settings,
     ticket,
-    operations,
-    changes,
-    before,
-    holds: (after) =>
-      (title === undefined || after.title === title) &&
-      (description === undefined || holdsDescription(after, description, format)),
-    now: (after) => ({
-      ...(title === undefined ? {} : { title: after.title }),
-      ...(description === undefined
-        ? {}
-        : { description_format: after.description?.format ?? format }),
-    }),
+    operations: parts.flatMap((part) => part.operations),
+    changes: merged(parts.map((part) => part.changes)),
+    before: merged(parts.map((part) => part.before)),
+    now: (after) => merged(parts.map((part) => part.now(after))),
+    holds: (after) => parts.every((part) => part.holds(after)),
   };
 }
 
 export async function planState(args: Target & { state: string }): Promise<TicketChange> {
   const { settings, ticket } = await current(args);
-  const types = await readTypes(settings, ticket.project);
-  const states = types.find(({ name }) => name === ticket.type)?.states ?? [];
+  const { states } = await readType(settings, ticket.project, ticket.type);
   if (!states.some(({ name }) => name === args.state)) {
-    const others = states.length === 0 ? "" : `, but: ${states.map((s) => s.name).join(", ")}`;
+    const there = states.map(({ name }) => name).join(", ");
     throw new Error(
-      `a ${ticket.type} in "${ticket.project}" has no state "${args.state}"${others}`,
+      `a ${ticket.type} in "${ticket.project}" has no state "${args.state}", but: ${there}`,
     );
   }
   return {

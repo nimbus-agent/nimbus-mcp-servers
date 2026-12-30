@@ -24,7 +24,18 @@ interface Assignee {
   readonly address: string | null;
 }
 
-interface Description {
+/**
+ * Where a ticket keeps its long text. A bug's form shows its repro steps and no description, so a
+ * description written to a bug would be stored where nobody sees it.
+ */
+export type TextField = "description" | "repro_steps";
+
+export const TEXT_FIELDS: Readonly<Record<TextField, string>> = {
+  description: "System.Description",
+  repro_steps: "Microsoft.VSTS.TCM.ReproSteps",
+};
+
+export interface LongText {
   readonly text: string;
   readonly format: TextFormat;
 }
@@ -37,7 +48,7 @@ export interface Ticket {
   readonly title: string;
   readonly state: string;
   readonly assignee: Assignee | null;
-  readonly description: Description | null;
+  readonly texts: Readonly<Record<TextField, LongText | null>>;
   readonly changedAt: string | null;
   readonly comments: number;
 }
@@ -48,10 +59,10 @@ function assigneeOf(value: unknown): Assignee | null {
   return { name: textAt(person, "displayName"), address: textAt(person, "uniqueName") };
 }
 
-function descriptionOf(answer: Obj, fields: Obj): Description | null {
-  const text = stringOrNull(fields["System.Description"]);
+function longText(answer: Obj, fields: Obj, field: TextField): LongText | null {
+  const text = stringOrNull(fields[TEXT_FIELDS[field]]);
   if (text === null) return null;
-  const format = asRecord(answer["multilineFieldsFormat"])?.["System.Description"];
+  const format = asRecord(answer["multilineFieldsFormat"])?.[TEXT_FIELDS[field]];
   const markdown = typeof format === "string" && format.toLowerCase() === "markdown";
   return { text, format: markdown ? "markdown" : "html" };
 }
@@ -73,7 +84,10 @@ export function ticketOf(answer: Obj): Ticket | undefined {
     title: str(fields["System.Title"]) ?? "",
     state: str(fields["System.State"]) ?? "",
     assignee: assigneeOf(fields["System.AssignedTo"]),
-    description: descriptionOf(answer, fields),
+    texts: {
+      description: longText(answer, fields, "description"),
+      repro_steps: longText(answer, fields, "repro_steps"),
+    },
     changedAt: textOrNull(fields["System.ChangedDate"]),
     comments: typeof comments === "number" ? comments : 0,
   };
@@ -98,6 +112,7 @@ export function pageOf(settings: AzureSettings, project: string, ticketId: numbe
 
 interface TicketType {
   readonly name: string;
+  readonly textField: TextField;
   readonly states: ReadonlyArray<{ readonly name: string; readonly category: string | null }>;
 }
 
@@ -110,13 +125,33 @@ function typeOf(value: unknown): TicketType[] {
     const called = str(state["name"]);
     return called === undefined ? [] : [{ name: called, category: textAt(state, "category") }];
   });
-  return [{ name, states }];
+  const hasSteps = listOrEmpty(type?.["fields"]).some(
+    (field) => asRecord(field)?.["referenceName"] === TEXT_FIELDS.repro_steps,
+  );
+  return [{ name, states, textField: hasSteps ? "repro_steps" : "description" }];
+}
+
+const typesPath = (project: string): string =>
+  `/${encodeURIComponent(project)}/_apis/wit/workitemtypes`;
+
+/** One type; Azure DevOps refuses one the project does not have. */
+export async function readType(
+  settings: AzureSettings,
+  project: string,
+  name: string,
+): Promise<TicketType> {
+  const path = `${typesPath(project)}/${encodeURIComponent(name)}?api-version=${VERSION}`;
+  const [type] = typeOf(await azureRead(settings, path));
+  if (type !== undefined) return type;
+  throw new TypeError(
+    `Azure DevOps: the answer does not show the type "${name}", or it is not in use`,
+  );
 }
 
 /** The types of a project that are in use, with their states. */
 export async function readTypes(settings: AzureSettings, project: string): Promise<TicketType[]> {
   requireListed(settings, project);
-  const path = `/${encodeURIComponent(project)}/_apis/wit/workitemtypes?api-version=${VERSION}`;
+  const path = `${typesPath(project)}?api-version=${VERSION}`;
   const answer = await azureRead(settings, path);
   if (!Array.isArray(answer["value"])) {
     throw new TypeError(`Azure DevOps: the answer does not list the types of "${project}"`);

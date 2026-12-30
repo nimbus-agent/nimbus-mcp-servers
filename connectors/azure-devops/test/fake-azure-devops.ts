@@ -46,25 +46,40 @@ export function ticket(fields: Json = {}, over: Json = {}): string {
   });
 }
 
-export const TYPES = JSON.stringify({
-  count: 3,
-  value: [
-    {
-      name: "Task",
-      isDisabled: false,
-      states: [
-        { name: "New", color: "b2b2b2", category: "Proposed" },
-        { name: "Active", color: "007acc", category: "InProgress" },
-        { name: "Closed", color: "339933", category: "Completed" },
-      ],
-    },
-    { name: "Old", isDisabled: true, states: [] },
-    { name: "Bug", isDisabled: false, states: [{ name: "New", category: "Proposed" }] },
-  ],
-});
+const TYPE_LIST = [
+  {
+    name: "Task",
+    isDisabled: false,
+    states: [
+      { name: "New", color: "b2b2b2", category: "Proposed" },
+      { name: "Active", color: "007acc", category: "InProgress" },
+      { name: "Closed", color: "339933", category: "Completed" },
+    ],
+    fields: [{ referenceName: "System.Description" }],
+  },
+  { name: "Old", isDisabled: true, states: [] },
+  {
+    name: "Bug",
+    isDisabled: false,
+    states: [{ name: "New", category: "Proposed" }],
+    fields: [
+      { referenceName: "System.Description" },
+      { referenceName: "Microsoft.VSTS.TCM.ReproSteps" },
+    ],
+  },
+];
+
+export const TYPES = JSON.stringify({ count: TYPE_LIST.length, value: TYPE_LIST });
 
 export function refusal(message: string): string {
   return JSON.stringify({ $id: "1", innerException: null, message, errorCode: 0 });
+}
+
+/** One type by name, or the refusal Azure DevOps gives for one the project does not have. */
+function typeNamed(name: string): StubReply {
+  const type = TYPE_LIST.find((t) => t.name === name);
+  if (type !== undefined) return JSON.stringify(type);
+  return { status: 404, body: refusal(`VS402323: Work item type ${name} does not exist`) };
 }
 
 /** Azure DevOps with ticket 6 and the types of its project; a change is answered by `written`. */
@@ -74,7 +89,10 @@ export function azure(
 ): (request: RecordedRequest) => StubReply | undefined {
   return (request) => {
     if (request.method !== "GET") return written(request);
-    return request.url.includes("/workitemtypes") ? TYPES : now;
+    const { pathname } = new URL(request.url);
+    if (pathname.endsWith("/workitemtypes")) return TYPES;
+    const type = /\/workitemtypes\/([^/]+)$/.exec(pathname)?.[1];
+    return type === undefined ? now : typeNamed(decodeURIComponent(type));
   };
 }
 

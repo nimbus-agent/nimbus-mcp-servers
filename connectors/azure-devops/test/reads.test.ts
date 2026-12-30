@@ -46,7 +46,13 @@ const FULL = {
   title: "Fix the checkout",
   state: "New",
   assigned_to: { name: "Ada", address: "ada@example.com" },
-  description: { text: "<p>It hangs</p>", format: "html", length: 15, truncated: false },
+  description: {
+    field: "description",
+    text: "<p>It hangs</p>",
+    format: "html",
+    length: 15,
+    truncated: false,
+  },
   page: `${ORG}/Web%20Shop/_workitems/edit/6`,
   changed_at: "2026-12-30T10:00:00Z",
   comment_count: 2,
@@ -89,6 +95,19 @@ describe("azure_devops_ticket_get", () => {
         length: 20_000,
         truncated: true,
       },
+    });
+  });
+
+  it("gives a bug's repro steps, which is where its form keeps the text", async () => {
+    http = serve(
+      ticket(
+        { "System.WorkItemType": "Bug", "Microsoft.VSTS.TCM.ReproSteps": "1. open it" },
+        { multilineFieldsFormat: { "Microsoft.VSTS.TCM.ReproSteps": "markdown" } },
+      ),
+    );
+    expect(await get()).toMatchObject({
+      type: "Bug",
+      description: { field: "repro_steps", text: "1. open it", format: "markdown" },
     });
   });
 

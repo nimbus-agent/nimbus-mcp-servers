@@ -35,7 +35,7 @@ import {
 } from "../changes.ts";
 import { azureWrite, beforeSending, MAYBE_CHANGED } from "../client.ts";
 import { type AzureSettings, azureSettings, requireListed } from "../settings.ts";
-import { pageOf, readTicket, VERSION } from "../ticket.ts";
+import { pageOf, readTicket, readType, VERSION } from "../ticket.ts";
 
 interface Writes {
   readonly registerWriteTool: WriteToolRegistrar;
@@ -61,17 +61,19 @@ function settingsFor(args: NewTicket): AzureSettings {
 }
 
 async function createTicket(args: NewTicket) {
-  const settings = await beforeSending(async () => settingsFor(args));
   const { project, type, title, description, format } = args;
+  const { settings, texts } = await beforeSending(async () => {
+    const at = settingsFor(args);
+    if (description === undefined) return { settings: at, texts: [] };
+    const { textField } = await readType(at, project, type);
+    return { settings: at, texts: descriptionOperations(textField, description, format) };
+  });
   const at = `/${encodeURIComponent(project)}/_apis/wit/workitems/$${encodeURIComponent(type)}`;
   const answer = await azureWrite(settings, {
     method: "POST",
     path: `${at}?api-version=${VERSION}`,
     contentType: "application/json-patch+json",
-    body: [
-      titleOperation(title),
-      ...(description === undefined ? [] : descriptionOperations(description, format)),
-    ],
+    body: [titleOperation(title), ...texts],
   });
   const made = writtenTicket(answer);
   return jsonResult({
@@ -120,7 +122,7 @@ function registerAdditions({ registerWriteTool }: Writes): void {
       scopeTargetOf: (p) => ({ kind: "project", value: p.project }),
       refuseBefore: (p) => refusalOf(() => settingsFor(p)),
     },
-    "Create a ticket (work item) in an Azure DevOps project, of a type the project has (see azure_devops_ticket_type_list). Only the title and, if given, the description are set; the description is Markdown unless `format` is html.",
+    "Create a ticket (work item) in an Azure DevOps project, of a type the project has (see azure_devops_ticket_type_list). Only the title and, if given, the description are set; the description (for a bug: its repro steps) is Markdown unless `format` is html.",
     z.object({
       project: projectSchema,
       type: typeSchema,
@@ -181,7 +183,7 @@ function registerChanges({ registerWriteTool }: Writes): void {
       refuseBefore: updateRefusal,
       ...changeGuards(planUpdate),
     },
-    `Replace the title, the description or both of an Azure DevOps ticket. The whole description is replaced; it is Markdown unless \`format\` is html. ${atRevision}`,
+    `Replace the title, the description or both of an Azure DevOps ticket. The whole description (of a bug: its repro steps) is replaced; it is Markdown unless \`format\` is html. ${atRevision}`,
     z.object({
       ...target,
       title: titleSchema.optional(),
