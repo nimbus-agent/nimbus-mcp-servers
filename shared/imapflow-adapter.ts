@@ -367,6 +367,11 @@ class NodemailerMailer implements EmailSendMailer {
     accepted: readonly string[];
     rejected: readonly string[];
   }> {
+    if (!this.from.includes("@")) {
+      throw new Error(
+        "Mail is sent from the SMTP sign-in name, and that name is not an e-mail address. Set it to the full address; most servers accept the address for signing in.",
+      );
+    }
     const info = await this.transport.sendMail({
       from: this.from,
       to: input.to,

@@ -59,7 +59,7 @@ Outside the gateway there is no Vault: set these in the environment your MCP cli
 | `IMAP_PASSWORD` | yes | The IMAP password. |
 | `IMAP_SMTP_HOST` | yes | The SMTP server's host name. |
 | `IMAP_SMTP_PORT` | no | The SMTP port. Default `465`. |
-| `IMAP_SMTP_USERNAME` | yes | The SMTP sign-in name. |
+| `IMAP_SMTP_USERNAME` | yes | The SMTP sign-in name. Mail is sent from it, so sending needs a full e-mail address here. |
 | `IMAP_SMTP_PASSWORD` | yes | The SMTP password. |
 
 All six required variables are read when the connector starts, the SMTP ones too: it does not start when one is unset, even to read mail.
