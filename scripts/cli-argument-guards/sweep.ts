@@ -177,11 +177,12 @@ const SWEEP_SEED: Record<string, unknown> = {
   thresholdAbsolute: 1,
   tags: [{ key: "team", status: "Active" }],
   // azure cost tools: an ARM scope, a subscription, an Advisor recommendation's ARM id and a
-  // budget start on the first of a month.
+  // budget start on the first of a month. Long past on purpose: a tool's default window (the last
+  // 30 days) puts dates into argv too, and one equal to this would count as this value arriving.
   scope: "/subscriptions/00000000-0000-0000-0000-000000000000",
   subscriptionId: "00000000-0000-0000-0000-000000000000",
   id: "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Advisor/recommendations/r1",
-  startDate: "2026-12-01",
+  startDate: "2018-02-01",
   // gcp cost tools: a billing account, full budget and cost recommendation names, a recommender
   // parent and location, an export table, and a threshold a budget create needs.
   billingAccountId: "01A2B3-C4D5E6-F7A8B9",
