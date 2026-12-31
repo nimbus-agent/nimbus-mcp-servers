@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.41.2](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.41.1...connectors-v0.41.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deps:** move the mail sender to nodemailer 11 ([#250](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/250)) ([c9488b0](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/c9488b0a6cf8d4df8ea1a4c3d136a3bd683964e2))
+
 ## [0.41.1](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.41.0...connectors-v0.41.1) (2026-12-31)
 
 
