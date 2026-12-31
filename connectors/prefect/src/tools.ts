@@ -46,7 +46,7 @@ async function prefectListDeployments(offset: number, limit: number): Promise<un
 }
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const PREFECT_TOOL_NAMES = ["prefect_get", "prefect_list", "prefect_search"] as const;
+export const PREFECT_TOOL_NAMES = ["prefect_list", "prefect_get", "prefect_search"] as const;
 
 export function registerPrefectTools(reg: ZodToolRegistrar): void {
   reg(

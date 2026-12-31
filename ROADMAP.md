@@ -101,6 +101,11 @@ them, which [`NOTICE`](./NOTICE) states exactly. Nothing below changes that spli
     create an item, comment, change the name or a text, long text or date column, set a status the
     board already has, and assign. Nothing is deleted or archived. Run against a real
     account (reads 2026-12-26, writes 2026-12-27).
+- [ ] **Azure DevOps (the gateway indexes its tickets, pull requests and builds itself).**
+  - [x] **The connector (`azure-devops`).** Two reads (one ticket, the ticket types of a project with
+    their states) and five writes behind consent: create a ticket, comment, change its title or
+    description, set a state its type has, and assign. A change is tied to the revision that was
+    read. Nothing is deleted.
 - [x] **Connector follow-ups the gateway's write work named.** The gateway's
   [Phase 9.7](https://github.com/nimbus-agent/Nimbus/blob/main/docs/roadmap.md#phase-97--connector-write-enablement-the-acting-roster)
   lists tools it needed and did not find here. Each is a small connector change with its own

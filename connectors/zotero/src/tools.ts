@@ -26,7 +26,7 @@ function itemsBasePath(): string {
 }
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const ZOTERO_TOOL_NAMES = ["zotero_get", "zotero_list", "zotero_search"] as const;
+export const ZOTERO_TOOL_NAMES = ["zotero_list", "zotero_get", "zotero_search"] as const;
 
 export function registerZoteroTools(reg: ZodToolRegistrar): void {
   reg(

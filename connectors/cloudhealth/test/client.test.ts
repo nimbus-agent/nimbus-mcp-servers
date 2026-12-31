@@ -124,7 +124,7 @@ describe("a GraphQL reply", () => {
     await configured(async () => {
       await expect(client.query(QUERY)).rejects.toThrow("CloudHealth: bad");
       await expect(client.mutate(QUERY)).rejects.toThrow(
-        "CloudHealth: bad; the change may have been made, read it back before retrying",
+        "CloudHealth: bad; the change may have been applied, read it back before retrying",
       );
     });
   });
@@ -140,7 +140,7 @@ describe("a GraphQL reply", () => {
 });
 
 describe("a change whose outcome is unknown", () => {
-  const UNSURE = "the change may have been made, read it back before retrying";
+  const UNSURE = "the change may have been applied, read it back before retrying";
   const mutate = () =>
     configured(() =>
       cloudhealthClient({ now: () => 0 })

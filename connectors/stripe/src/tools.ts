@@ -14,7 +14,7 @@ const stripeGet = createJsonGetter({
 });
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const STRIPE_TOOL_NAMES = ["stripe_get", "stripe_list", "stripe_search"] as const;
+export const STRIPE_TOOL_NAMES = ["stripe_list", "stripe_get", "stripe_search"] as const;
 
 export function registerStripeTools(reg: ZodToolRegistrar): void {
   reg(

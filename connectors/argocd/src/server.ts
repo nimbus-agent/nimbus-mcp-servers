@@ -14,6 +14,7 @@ import {
   runReadOnlyMcpConnector,
   type ZodToolRegistrar,
 } from "../../../shared/run-read-only-mcp-connector.ts";
+import { orMayHaveApplied } from "../../../shared/send-change.ts";
 import { filterArgocdApplications } from "./search-filter.ts";
 
 function apiBase(): string {
@@ -33,7 +34,12 @@ const api: JsonApiConfig = {
 };
 
 const agGet = createJsonGetter(api);
-const agPost = createJsonPoster(api);
+const post = createJsonPoster(api);
+
+/** A sync or a rollback: both POSTs of this connector change the application. */
+function agPost(path: string, body: unknown): Promise<unknown> {
+  return orMayHaveApplied(`ArgoCD ${path}`, () => post(path, body));
+}
 
 /**
  * What a sync or rollback is about to replace, from one GET of the application (the same call

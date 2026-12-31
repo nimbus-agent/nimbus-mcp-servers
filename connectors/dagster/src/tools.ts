@@ -137,7 +137,7 @@ async function listJobs(): Promise<FlatJob[]> {
 }
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const DAGSTER_TOOL_NAMES = ["dagster_get", "dagster_list", "dagster_search"] as const;
+export const DAGSTER_TOOL_NAMES = ["dagster_list", "dagster_get", "dagster_search"] as const;
 
 export function registerDagsterTools(reg: ZodToolRegistrar): void {
   reg(

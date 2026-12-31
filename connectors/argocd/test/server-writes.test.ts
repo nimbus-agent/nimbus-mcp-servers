@@ -128,3 +128,27 @@ describe("argocd write scope (standalone mode)", () => {
     }
   });
 });
+
+describe("an argocd write that times out", () => {
+  const origFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = origFetch;
+  });
+
+  it.each([
+    ["argocd_app_sync", { name: "web" }, "/applications/web/sync"],
+    ["argocd_app_rollback", { name: "web", id: 3 }, "/applications/web/rollback"],
+  ])("%s says the change may have been applied", async (tool, args, path) => {
+    globalThis.fetch = (async () => {
+      throw new DOMException("The operation was aborted.", "AbortError");
+    }) as unknown as typeof fetch;
+    await withEnv({ ARGOCD_URL: "https://argo.example.com", ARGOCD_TOKEN: "tok" }, async () => {
+      await expect((captureTools().get(tool) as Handler)(args)).rejects.toThrow(
+        `ArgoCD ${path}: no answer in time; the change may have been applied, read it back before retrying`,
+      );
+      await expect((captureTools().get("argocd_get") as Handler)({ name: "web" })).rejects.toThrow(
+        /^The operation was aborted\.$/,
+      );
+    });
+  });
+});

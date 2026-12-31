@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { consentFakeServer, payloadOf } from "../../../scripts/connector-tool-harness.ts";
+import { consentFakeServer, payloadOf, withEnv } from "../../../scripts/connector-tool-harness.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../../../shared/connector-mode.ts";
 import type { McpListResult, ZodObjectSchema } from "../../../shared/mcp-tool-kit.ts";
 import { registerMlflowTools } from "../src/server.ts";
@@ -90,5 +90,26 @@ describe("mlflow write tools", () => {
     await expect(
       (captureTools().get("mlflow_model_promote") as Handler)({ name: "ranker", version: "4" }),
     ).rejects.toThrow(/403/);
+  });
+});
+
+describe("an mlflow write that times out", () => {
+  const origFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = origFetch;
+  });
+
+  it.each([
+    ["mlflow_model_promote", { name: "ranker", version: "4" }],
+    ["mlflow_model_transition_stage", { name: "ranker", version: "4", stage: "Staging" }],
+  ])("%s says the change may have been applied", async (tool, args) => {
+    globalThis.fetch = (async () => {
+      throw new DOMException("The operation was aborted.", "AbortError");
+    }) as unknown as typeof fetch;
+    await withEnv({ MLFLOW_HOST: "https://mlflow.example.com", MLFLOW_TOKEN: "tok" }, async () => {
+      await expect((captureTools().get(tool) as Handler)(args)).rejects.toThrow(
+        "no answer in time; the change may have been applied, read it back before retrying",
+      );
+    });
   });
 });

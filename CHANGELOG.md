@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.41.1](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.41.0...connectors-v0.41.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* compare every connector's tool names, and say which were not ([#256](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/256)) ([104e244](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/104e2448df3e1be2c468177cd97ad8dbe6b3f308))
+* say that a change may have been applied when it times out ([#255](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/255)) ([11811af](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/11811af4b025ac153d3caf8f0144215f7c1d9143))
+
+## [0.41.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.40.1...connectors-v0.41.0) (2026-12-30)
+
+
+### Features
+
+* **azure-devops:** a connector for tickets, each change with approval ([#253](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/253)) ([c2bd4ab](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/c2bd4ab2fbbbde1824830c22536e669081a1add7))
+
+## [0.40.1](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.40.0...connectors-v0.40.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **deps:** update the packages of the connectors ([#247](https://github.com/nimbus-agent/nimbus-mcp-servers/issues/247)) ([88ce31f](https://github.com/nimbus-agent/nimbus-mcp-servers/commit/88ce31f434fd897d7f1b78f1a29f1fb04b77cc45))
+
 ## [0.40.0](https://github.com/nimbus-agent/nimbus-mcp-servers/compare/connectors-v0.39.4...connectors-v0.40.0) (2026-12-29)
 
 

@@ -22,7 +22,7 @@ const intercomGet = createJsonGetter({
 });
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const INTERCOM_TOOL_NAMES = ["intercom_get", "intercom_list", "intercom_search"] as const;
+export const INTERCOM_TOOL_NAMES = ["intercom_list", "intercom_get", "intercom_search"] as const;
 
 export function registerIntercomTools(reg: ZodToolRegistrar): void {
   reg(

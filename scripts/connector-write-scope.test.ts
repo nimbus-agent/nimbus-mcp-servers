@@ -15,7 +15,8 @@
  *   - IN scope: the exact term clears the scope check — the human is asked, about the tool's own
  *     action type — and a declined prompt still sends nothing. The Terraform applies are the one
  *     exception: they run `terraform show` on the saved plan first, to say in the prompt what it does.
- *     The monday.com column writes read the item first too, to show what is there now.
+ *     The monday.com column writes and the Azure DevOps ticket writes read first too, to show what
+ *     is there now; nothing but a read goes out.
  *
  * Together those pin both halves of the target, kind and value, and the action type the human is
  * shown. The variable is derived from the connector id, which is what the docs promise; writing the
@@ -33,6 +34,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { azure } from "../connectors/azure-devops/test/fake-azure-devops.ts";
 import { beforeReply } from "../connectors/monday/test/fake-monday.ts";
 import { resetConnectorModeForTests, setConnectorMode } from "../shared/connector-mode.ts";
 import { registersWriteTool } from "../standalone/src/launcher.ts";
@@ -75,11 +77,27 @@ const WRITES: ConnectorWrites = {
   ...WORK_WRITES,
 };
 
-/** Write tools that read their target before they ask, and how that read is answered. */
-const READS_BEFORE_ASKING: Readonly<Record<string, (request: RecordedRequest) => StubReply>> = {
-  monday_item_update: beforeReply,
-  monday_item_status_set: beforeReply,
-  monday_item_assign: beforeReply,
+interface ReadBefore {
+  readonly reply: (request: RecordedRequest) => StubReply | undefined;
+  readonly requests: number;
+  /** What a read is sent as: anything else would be a change nobody was asked about. */
+  readonly method: "GET" | "POST";
+}
+
+const mondayItem: ReadBefore = { reply: beforeReply, requests: 1, method: "POST" };
+/** Answers a GET only, so a change that went out unasked would fail the test. */
+const azureTicket: ReadBefore = { reply: azure(), requests: 1, method: "GET" };
+
+/** Write tools that read their target before they ask, and how that is answered. */
+const READS_BEFORE_ASKING: Readonly<Record<string, ReadBefore>> = {
+  monday_item_update: mondayItem,
+  monday_item_status_set: mondayItem,
+  monday_item_assign: mondayItem,
+  azure_devops_ticket_comment_add: azureTicket,
+  azure_devops_ticket_update: azureTicket,
+  // The ticket, then the states its type can have.
+  azure_devops_ticket_state_set: { ...azureTicket, requests: 2 },
+  azure_devops_ticket_assign: azureTicket,
 };
 
 /** The variable docs/configuration.md names for a connector: `NIMBUS_MCP_<SERVICE>_WRITE_SCOPE`. */
@@ -108,13 +126,16 @@ const REGISTRATION_ENV = {
  * Read at CALL time by a tool's `refuseBefore`: Firebase refuses an app outside FIREBASE_APP_IDS
  * before scope, so the census configures the app it calls (otherwise every row reads that refusal).
  * Kubecost's create is scoped to the host of KUBECOST_URL, which its `scopeTargetOf` reads,
- * and Flexera's to the organization FLEXERA_ORG_ID names. monday.com reads need a token.
+ * and Flexera's to the organization FLEXERA_ORG_ID names. monday.com and Azure DevOps reads need
+ * a token, and Azure DevOps an organization.
  */
 const CALL_ENV = {
   FIREBASE_APP_IDS: "1:123:android:zz",
   KUBECOST_URL: "http://kubecost.test:9090",
   FLEXERA_ORG_ID: "1105",
   MONDAY_API_TOKEN: "fake-token",
+  AZURE_DEVOPS_ORG: "contoso",
+  AZURE_DEVOPS_TOKEN: "fake-token",
 };
 
 /** Register `id` in standalone mode under `scope`, for a client that does or does not elicit. */
@@ -153,7 +174,13 @@ async function callUnplugged(
   tool: string,
   args: Record<string, unknown>,
   read: (request: RecordedRequest) => StubReply | undefined = () => undefined,
-): Promise<{ answer: unknown; requests: number; commands: string[]; sent: string[] }> {
+): Promise<{
+  answer: unknown;
+  requests: number;
+  commands: string[];
+  sent: string[];
+  methods: string[];
+}> {
   const http = stubFetch(read);
   const spawn = stubSpawn();
   try {
@@ -166,6 +193,7 @@ async function callUnplugged(
       requests: http.calls.length + spawn.calls.length,
       commands: spawn.calls.map((c) => c.command.filter((a) => /^[a-z]+$/.test(a)).join(" ")),
       sent: http.calls.map((c) => c.body ?? ""),
+      methods: http.calls.map((c) => c.method),
     };
   } finally {
     spawn.restore();
@@ -277,11 +305,11 @@ describe("standalone write scope", () => {
             const capture = await standalone(id, target, true);
             await withSavedPlan(given, async (args) => {
               const read = READS_BEFORE_ASKING[tool];
-              const { answer, requests, commands, sent } = await callUnplugged(
+              const { answer, requests, commands, sent, methods } = await callUnplugged(
                 capture,
                 tool,
                 completeArgs(capture, tool, args),
-                read,
+                read?.reply,
               );
               expect(answer).toEqual({
                 ok: false,
@@ -292,8 +320,9 @@ describe("standalone write scope", () => {
               ]);
               const readsPlan = args["planFile"] !== undefined;
               expect(commands).toEqual(readsPlan ? ["terraform show"] : []);
-              expect(requests).toBe(commands.length + (read === undefined ? 0 : 1));
+              expect(requests).toBe(commands.length + (read?.requests ?? 0));
               expect(sent.filter((body) => body.includes("mutation"))).toEqual([]);
+              expect(methods.filter((method) => method !== read?.method)).toEqual([]);
             });
           });
         });

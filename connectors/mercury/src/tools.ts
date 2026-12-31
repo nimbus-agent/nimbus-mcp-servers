@@ -14,7 +14,7 @@ const mercuryGet = createJsonGetter({
 });
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const MERCURY_TOOL_NAMES = ["mercury_get", "mercury_list", "mercury_search"] as const;
+export const MERCURY_TOOL_NAMES = ["mercury_list", "mercury_get", "mercury_search"] as const;
 
 export function registerMercuryTools(reg: ZodToolRegistrar): void {
   reg(

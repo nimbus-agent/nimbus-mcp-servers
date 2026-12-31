@@ -21,7 +21,7 @@ const mendeleyGet = createJsonGetter({
 });
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const MENDELEY_TOOL_NAMES = ["mendeley_get", "mendeley_list", "mendeley_search"] as const;
+export const MENDELEY_TOOL_NAMES = ["mendeley_list", "mendeley_get", "mendeley_search"] as const;
 
 export function registerMendeleyTools(reg: ZodToolRegistrar): void {
   reg(

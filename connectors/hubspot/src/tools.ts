@@ -21,7 +21,7 @@ function dealsFrom(root: unknown): unknown[] {
 }
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const HUBSPOT_TOOL_NAMES = ["hubspot_get", "hubspot_list", "hubspot_search"] as const;
+export const HUBSPOT_TOOL_NAMES = ["hubspot_list", "hubspot_get", "hubspot_search"] as const;
 
 export function registerHubspotTools(reg: ZodToolRegistrar): void {
   reg(

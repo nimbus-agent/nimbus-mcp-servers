@@ -14,6 +14,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { registerAzureDevopsTools } from "../connectors/azure-devops/src/tools.ts";
 import { registerBigeyeTools } from "../connectors/bigeye/src/server.ts";
 import { registerFluxTools } from "../connectors/flux/src/server.ts";
 import { registerLookerTools } from "../connectors/looker/src/server.ts";
@@ -158,6 +159,19 @@ describe("a credentialed request is never replayed at another origin", () => {
     expect(patches[0]?.redirect).toBe("manual");
   });
 
+  it("azure-devops: a read follows no redirect, not even on the same host", async () => {
+    const stub = stubFetch({ status: 302, headers: { Location: "/contoso/elsewhere" } });
+    http = stub;
+    const tools = captureTools(registerAzureDevopsTools);
+    await withEnv({ AZURE_DEVOPS_ORG: "contoso", AZURE_DEVOPS_TOKEN: "secret-value" }, () =>
+      expect(tools.call("azure_devops_ticket_get", { ticketId: 6 })).rejects.toThrow(
+        /answered with a redirect \(302\); refused/,
+      ),
+    );
+    expect(stub.calls).toHaveLength(1);
+    expect(stub.calls[0]?.redirect).toBe("manual");
+  });
+
   it("looker: a same-origin redirect on a read is still followed", async () => {
     const base = "https://looker.example.com";
     const stub = stubFetch((req) => {
@@ -185,6 +199,10 @@ describe("a credentialed request is never replayed at another origin", () => {
  * goes through `guardedFetch`. Bound: an aliased import (`fetchWithTimeout as f`) is not seen.
  */
 const DIRECT_CALL_ALLOWED: Readonly<Record<string, { reason: string; evidence: string }>> = {
+  "connectors/azure-devops/src/client.ts": {
+    reason: "the transport handed to the guarded sender, which turns every redirect into a refusal",
+    evidence: "{ fetch: transport }",
+  },
   "connectors/cloudhealth/src/client.ts": {
     reason: "the transport handed to the guarded GraphQL sender",
     evidence: "fetch ?? ((url, init) => fetchWithTimeout(url, init, ms))",

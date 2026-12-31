@@ -64,7 +64,7 @@ async function aggregatedIssues(
 }
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const SNYK_TOOL_NAMES = ["snyk_get", "snyk_list", "snyk_search"] as const;
+export const SNYK_TOOL_NAMES = ["snyk_list", "snyk_get", "snyk_search"] as const;
 
 export function registerSnykTools(reg: ZodToolRegistrar): void {
   reg(

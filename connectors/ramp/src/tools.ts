@@ -60,7 +60,7 @@ async function rampGet(path: string): Promise<unknown> {
 }
 
 /** Tool names exposed by this connector — for contract/introspection tests. */
-export const RAMP_TOOL_NAMES = ["ramp_get", "ramp_list", "ramp_search"] as const;
+export const RAMP_TOOL_NAMES = ["ramp_list", "ramp_get", "ramp_search"] as const;
 
 export function registerRampTools(reg: ZodToolRegistrar): void {
   reg(

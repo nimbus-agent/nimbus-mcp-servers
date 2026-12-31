@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
+  byToolName,
   type CapturedTools,
   captureTools,
   type FetchStub,
@@ -73,7 +74,7 @@ function asTeam(fn: () => Promise<void>): Promise<void> {
 
 describe("figma tools", () => {
   it("registers exactly FIGMA_TOOL_NAMES", () => {
-    expect(tools.names()).toEqual([...FIGMA_TOOL_NAMES]);
+    expect(tools.names()).toEqual([...FIGMA_TOOL_NAMES].sort(byToolName));
   });
 
   it("list flattens every project's files, tagged with the project they came from", async () => {

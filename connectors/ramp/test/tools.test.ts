@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
+  byToolName,
   type CapturedTools,
   captureTools,
   type FetchStub,
@@ -61,7 +62,7 @@ afterEach(() => {
 
 describe("ramp tools", () => {
   it("registers exactly RAMP_TOOL_NAMES", () => {
-    expect(tools.names()).toEqual([...RAMP_TOOL_NAMES]);
+    expect(tools.names()).toEqual([...RAMP_TOOL_NAMES].sort(byToolName));
   });
 
   it("exchanges the client credentials once, then sends the bearer token on every call", async () => {

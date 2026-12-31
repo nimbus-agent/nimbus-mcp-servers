@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
+  byToolName,
   type CapturedTools,
   captureTools,
   type FetchStub,
@@ -41,7 +42,7 @@ afterEach(() => {
 
 describe("dbt tools", () => {
   it("registers exactly DBT_TOOL_NAMES", () => {
-    expect(tools.names()).toEqual([...DBT_TOOL_NAMES]);
+    expect(tools.names()).toEqual([...DBT_TOOL_NAMES].sort(byToolName));
   });
 
   it("list with no account lists accounts, authenticating with the Token scheme", async () => {

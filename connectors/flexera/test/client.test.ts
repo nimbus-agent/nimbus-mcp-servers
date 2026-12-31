@@ -21,7 +21,7 @@ import {
 } from "./fixtures.ts";
 
 const MINUTE = 60_000;
-const UNSURE = "the change may have been made, read it back before retrying";
+const UNSURE = "the change may have been applied, read it back before retrying";
 
 let http: FetchStub | undefined;
 const realFetch = globalThis.fetch;

@@ -1,0 +1,15 @@
+{
+  "id": "com.nimbus.azure-devops",
+  "displayName": "Azure DevOps",
+  "version": "0.1.0",
+  "description": "Azure DevOps connector over its REST interface (version 7.1), fixed host `dev.azure.com`. Reads one ticket (work item) and the ticket types of a project with their states. Write tools (need owner approval): create a ticket, add a comment, change a ticket's title or description, set a state its type has, and assign it. A change is refused when the ticket is no longer at the revision that was read. Nothing is deleted.",
+  "author": "Nimbus",
+  "entrypoint": "dist/server.js",
+  "runtime": "bun",
+  "permissions": {
+    "network": ["dev.azure.com"]
+  },
+  "hitlRequired": ["write"],
+  "syncInterval": 600,
+  "minNimbusVersion": "0.2.0"
+}
