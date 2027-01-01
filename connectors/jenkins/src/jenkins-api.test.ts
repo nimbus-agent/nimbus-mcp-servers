@@ -142,6 +142,31 @@ describe("jenkinsFetchJson", () => {
 });
 
 describe("jenkinsPost", () => {
+  test.each(["AbortError", "TimeoutError"])(
+    "reports an uncertain write outcome for %s without resending it",
+    async (name) => {
+      let requests = 0;
+      globalThis.fetch = (async () => {
+        requests++;
+        throw new DOMException("Test timeout", name);
+      }) as unknown as typeof fetch;
+
+      await expect(jenkinsPost("https://jenkins.example.invalid/do", "", null)).rejects.toThrow(
+        "may have been applied, read it back before retrying",
+      );
+      expect(requests).toBe(1);
+    },
+  );
+
+  test("preserves a non-timeout write error", async () => {
+    const error = new TypeError("Test connection failure");
+    globalThis.fetch = (async () => {
+      throw error;
+    }) as unknown as typeof fetch;
+
+    await expect(jenkinsPost("https://jenkins.example.invalid/do", "", null)).rejects.toBe(error);
+  });
+
   // `jenkinsPost` builds a `Headers`, not a plain object, so the crumb name can never be a
   // computed property write. These assertions read the real transport shape rather than an object
   // literal; `Headers` lower-cases field names, hence "authorization".
