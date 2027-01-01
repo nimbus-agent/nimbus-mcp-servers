@@ -81,7 +81,17 @@ export function registerSnykTools(reg: ZodToolRegistrar): void {
     }),
     async (p) => {
       if (p.projectId === undefined) {
-        return jsonResult(await snykGet(`/v1/org/${encodeURIComponent(p.orgId)}/projects`));
+        const data = await snykGet(`/v1/org/${encodeURIComponent(p.orgId)}/projects`);
+        if (p.limit !== undefined && data !== null && typeof data === "object") {
+          const projects = (data as { projects?: unknown[] }).projects;
+          if (Array.isArray(projects) && projects.length > p.limit) {
+            return jsonResult({
+              ...(data as Record<string, unknown>),
+              projects: projects.slice(0, p.limit),
+            });
+          }
+        }
+        return jsonResult(data);
       }
       const data = await aggregatedIssues(p.orgId, p.projectId, p.severities);
       if (p.limit !== undefined && data !== null && typeof data === "object") {

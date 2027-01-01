@@ -110,6 +110,27 @@ describe("snyk_list", () => {
     expect(out.issues).toHaveLength(1);
   });
 
+  it("truncates the project list to the limit, keeping the rest of the envelope", async () => {
+    reply({
+      org: { id: "org-1" },
+      projects: [{ id: "p1" }, { id: "p2" }, { id: "p3" }],
+    });
+    const out = (await tools.callJson("snyk_list", { orgId: "org-1", limit: 2 })) as {
+      org: { id: string };
+      projects: { id: string }[];
+    };
+    expect(out.org).toEqual({ id: "org-1" });
+    expect(out.projects.map((p) => p.id)).toEqual(["p1", "p2"]);
+  });
+
+  it("leaves the project list alone when it is already within the limit", async () => {
+    reply({ projects: [{ id: "p1" }] });
+    const out = (await tools.callJson("snyk_list", { orgId: "org-1", limit: 5 })) as {
+      projects: unknown[];
+    };
+    expect(out.projects).toHaveLength(1);
+  });
+
   it("surfaces the Snyk status and body on failure", async () => {
     reply("forbidden", 403);
     await expect(tools.call("snyk_list", { orgId: "org-1" })).rejects.toThrow(
